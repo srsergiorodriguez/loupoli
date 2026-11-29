@@ -1298,10 +1298,14 @@ export class EditorRuntime {
       return;
     }
     const node = this.getActiveNode();
-    if (!node || node.reference || !node.textureId) {
+    if (!node || node.reference) {
       return;
     }
-    const asset = this.textureLibrary.get(node.textureId);
+    const textureId = this.effectiveNodeTextureId(node);
+    if (!textureId) {
+      return;
+    }
+    const asset = this.textureLibrary.get(textureId);
     if (!asset || asset.role === 'reference') {
       return;
     }
@@ -1346,6 +1350,9 @@ export class EditorRuntime {
     this.history.execute(
       new TextureAssetCommand(asset, before, after, 'Import image layer')
     );
+    this.renderer.clearTextureMaterials(asset.id);
+    this.syncScene();
+    this.renderer.refreshNodeMaterials();
     this.autosave.markTextureDirty();
     this.publish();
   }
@@ -1568,6 +1575,9 @@ export class EditorRuntime {
       this.history.execute(
         new TextureAssetCommand(asset, before, after, 'Import image layer')
       );
+      this.renderer.clearTextureMaterials(asset.id);
+      this.syncScene();
+      this.renderer.refreshNodeMaterials();
     }
     this.autosave.markTextureDirty();
     this.uvRevision += 1;
@@ -1597,8 +1607,25 @@ export class EditorRuntime {
     if (targets.length === 0) {
       return;
     }
+    const affected = new Set(
+      targets
+        .map((node) => this.effectiveNodeTextureId(node))
+        .filter((id): id is string => id !== null)
+    );
+    if (textureId) {
+      affected.add(textureId);
+    }
     this.history.execute(new AssignTextureCommand(targets, textureId));
+    for (const id of affected) {
+      this.renderer.clearTextureMaterials(id);
+    }
+    if (textureId) {
+      this.textureLibrary.setActive(textureId);
+    }
+    this.syncPaintTextureToActiveNode();
     this.syncScene();
+    this.renderer.refreshNodeMaterials(targets.map((node) => node.id));
+    this.renderer.refreshTexture();
     this.publish();
   }
 
@@ -2220,6 +2247,9 @@ export class EditorRuntime {
     this.history.execute(
       new TextureAssetCommand(this.textureStack, before, after, label)
     );
+    this.renderer.clearTextureMaterials(this.textureStack.id);
+    this.syncScene();
+    this.renderer.refreshNodeMaterials();
     this.autosave.markTextureDirty();
     this.renderer.refreshTexture();
     this.publish();
@@ -4406,18 +4436,18 @@ export class EditorRuntime {
       this.paintTool === 'ellipse' ||
       this.paintTool === 'gradient' ||
       this.paintTool === 'fill';
-    const hasTexture =
-      node !== null && this.textureLibrary.get(node.textureId) !== null;
+    const textureId = this.effectiveNodeTextureId(node);
+    const asset = textureId ? this.textureLibrary.get(textureId) : null;
     const hit =
-      supported && hasTexture
+      supported && asset
         ? this.renderer.pickSurface(sample.clientX, sample.clientY)
         : null;
     const tilt = this.paintCursorTilt(sample.tiltX, sample.tiltY);
-    const next = hit
+    const next = hit && asset
       ? {
           x: sample.clientX,
           y: sample.clientY,
-          size: this.brushScreenDiameter(hit, this.textureStack),
+          size: this.brushScreenDiameter(hit, asset),
           ...tilt
         }
       : null;
@@ -4752,7 +4782,8 @@ export class EditorRuntime {
     if (!node || node.reference) {
       return false;
     }
-    const asset = this.textureLibrary.get(node.textureId);
+    const textureId = this.effectiveNodeTextureId(node);
+    const asset = textureId ? this.textureLibrary.get(textureId) : null;
     if (!asset || !asset.activeLayerId) {
       this.projectError =
         'Assign a texture to the active object before painting in 3D.';
@@ -5260,7 +5291,8 @@ export class EditorRuntime {
     if (!node || node.reference) {
       return;
     }
-    const asset = this.textureLibrary.get(node.textureId);
+    const textureId = this.effectiveNodeTextureId(node);
+    const asset = textureId ? this.textureLibrary.get(textureId) : null;
     if (!asset || !asset.activeLayerId) {
       this.projectError =
         'Assign a texture and active paint layer before filling a selection.';
@@ -11253,7 +11285,17 @@ export class EditorRuntime {
     if (this.meshPoseEdit) {
       return;
     }
-    const node = this.document.createNode(kind, this.textureLibrary.activeAssetId);
+    const node = this.document.createNode(kind);
+    // Every authored primitive starts with its own paintable texture. The
+    // ownership flag lets deletion clean up this texture without touching
+    // textures the user later assigns by hand.
+    const texture = this.textureLibrary.build(
+      512,
+      512,
+      `${node.name} texture`.slice(0, 64)
+    );
+    node.textureId = texture.id;
+    node.textureOwned = true;
     // New primitives always begin at the world origin; overlapping an existing
     // object is expected and leaves placement entirely under user control.
     node.setPosition([0, 0, 0]);
@@ -11266,8 +11308,17 @@ export class EditorRuntime {
     this.selectedNodeIds.clear();
     this.selectedNodeIds.add(node.id);
     this.selection.setContext(node.id, 'vertex');
-    this.history.execute(new CreateMeshNodeCommand(this.document, node, index));
+    this.history.execute(
+      new CompositeCommand(`Add ${node.name}`, [
+        new CreateTextureAssetCommand(this.textureLibrary, texture),
+        new CreateMeshNodeCommand(this.document, node, index)
+      ])
+    );
+    this.textureLibrary.setActive(texture.id);
+    this.syncPaintTextureToActiveNode();
+    this.autosave.markTextureDirty();
     this.renderer.frameActiveNode();
+    this.renderer.refreshTexture();
     this.publish();
   }
 
@@ -11384,9 +11435,34 @@ export class EditorRuntime {
       }
       this.autosave.markTextureDirty();
     } else {
-      this.history.execute(new DeleteMeshNodeCommand(this.document, node, index));
+      const autoTexture =
+        node.textureOwned && node.textureId
+          ? this.textureLibrary.get(node.textureId)
+          : null;
+      const textureUsedElsewhere =
+        autoTexture !== null &&
+        this.document.nodes.some(
+          (other) => other !== node && other.textureId === autoTexture.id
+        );
+      const commands: import('./commands/EditorCommand').EditorCommand[] = [
+        new DeleteMeshNodeCommand(this.document, node, index)
+      ];
+      if (autoTexture && !textureUsedElsewhere) {
+        commands.push(new DeleteTextureAssetCommand(this.textureLibrary, autoTexture));
+      }
+      this.history.execute(
+        commands.length > 1
+          ? new CompositeCommand(`Delete ${node.name}`, commands)
+          : commands[0]
+      );
+      if (autoTexture && !textureUsedElsewhere) {
+        this.renderer.clearTextureMaterials(autoTexture.id);
+        this.autosave.markTextureDirty();
+      }
+      this.syncPaintTextureToActiveNode();
     }
     this.renderer.frameActiveNode();
+    this.renderer.refreshTexture();
     this.publish();
   }
 

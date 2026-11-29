@@ -130,6 +130,7 @@ export interface NodeSnapshot {
   readonly transform: NodeTransform;
   readonly parentId: string | null;
   readonly textureId: string | null;
+  readonly textureOwned?: boolean;
   readonly reference?: import('../scene/MeshNode').ReferenceSettings | null;
   readonly doubleSided?: boolean;
   readonly materialPalette?: readonly string[];
@@ -167,6 +168,7 @@ interface NodeManifest {
   readonly transform: NodeTransform;
   readonly parentId?: string | null;
   readonly textureId?: string | null;
+  readonly textureOwned?: boolean;
   readonly reference?: import('../scene/MeshNode').ReferenceSettings | null;
   readonly doubleSided?: boolean;
   readonly materialPalette?: readonly string[];
@@ -529,6 +531,7 @@ export function snapshotNode(node: MeshNode): NodeSnapshot {
     },
     parentId: node.parentId,
     textureId: node.textureId,
+    textureOwned: node.textureOwned,
     reference: node.reference,
     doubleSided: node.doubleSided,
     materialPalette: node.materialPalette,
@@ -594,6 +597,7 @@ export function restoreNode(snapshot: NodeSnapshot): MeshNode {
     snapshot.id,
     snapshot.textureId ?? null
   );
+  node.textureOwned = snapshot.textureOwned === true;
   node.visible = snapshot.visible;
   node.doubleSided = snapshot.doubleSided === true;
   node.setMaterialPalette(snapshot.materialPalette ?? []);
@@ -1635,6 +1639,7 @@ function encodeInternal(
     },
     parentId: node.parentId,
     textureId: node.textureId,
+    textureOwned: node.textureOwned,
     reference: node.reference,
     doubleSided: node.doubleSided,
     materialPalette: node.materialPalette,
@@ -2039,6 +2044,8 @@ export function decodeLpoly(bytes: Uint8Array): DecodedProject {
         node.textureId !== null &&
         (typeof node.textureId !== 'string' ||
           !textureAssetIds.has(node.textureId))) ||
+      (node.textureOwned !== undefined &&
+        typeof node.textureOwned !== 'boolean') ||
       (node.doubleSided !== undefined && typeof node.doubleSided !== 'boolean') ||
       (node.reference !== undefined &&
         node.reference !== null &&
@@ -2103,6 +2110,7 @@ export function decodeLpoly(bytes: Uint8Array): DecodedProject {
     restored.transform = transform;
     restored.parentId = node.parentId ?? null;
     restored.textureId = node.textureId ?? null;
+    restored.textureOwned = node.textureOwned === true;
     restored.setReference(node.reference ?? null);
     restored.setMaterialPalette(node.materialPalette ?? []);
     if (node.shapeKeys && node.shapeKeys.length > 0) {

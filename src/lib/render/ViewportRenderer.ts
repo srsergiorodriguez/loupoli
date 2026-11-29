@@ -1714,6 +1714,26 @@ export class ViewportRenderer {
     return materials;
   }
 
+  /**
+   * Rebind cached surface materials for matching views.
+   *
+   * Texture assignment and layer mutation invalidate the asset material cache;
+   * this also replaces double-sided clones that were cached against the old
+   * texture object. Without it, Paint can update the texture pane while the
+   * 3D projection keeps drawing the prior texture until the node is rebound.
+   */
+  refreshNodeMaterials(nodeIds?: readonly string[]): void {
+    const targets = nodeIds
+      ? nodeIds
+          .map((id) => this.nodeViews.get(id))
+          .filter((view): view is MeshNodeView => view !== undefined)
+      : [...this.nodeViews.values()];
+    for (const view of targets) {
+      view.refreshSurfaceMaterial();
+    }
+    this.schedule();
+  }
+
   /** Release per-asset material variants when an asset is deleted. */
   clearTextureMaterials(assetId: string): void {
     const record = this.textureMaterials.get(assetId);

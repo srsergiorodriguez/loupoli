@@ -127,7 +127,7 @@ export const DOCUMENTATION: readonly DocumentationPage[] = [
         heading: 'Assets and layers',
         paragraphs: [
           'A texture asset is a shared stack of layers. Each layer has a name, visibility, opacity, blend mode, and role: color, detail, or lighting. The active layer receives paint. Assets can be assigned to several objects, so a change to a shared atlas appears everywhere that asset is bound.',
-          'New creates a texture from a square preset or a custom width and height. Custom sizes accept any proportion up to 4096 px and the texture pixel budget; Paint displays that aspect ratio. Texture mode samples the composite atlas. Paint uses the same atlas, which makes the texture pane, UV view, and 3D surface consistent. Layer pixels are authoritative; metadata changes and undo do not redraw them.'
+          'New creates a texture from a square preset or a custom width and height. New primitives receive their own texture automatically, and deleting an object removes that auto-created texture when nothing else uses it. Custom sizes accept any proportion up to 4096 px and the texture pixel budget; Paint displays that aspect ratio. Texture mode samples the composite atlas. Paint uses the same atlas, which makes the texture pane, UV view, and 3D surface consistent. Layer pixels are authoritative; metadata changes and undo do not redraw them.'
         ],
         controls: [
           'Texture: choose the asset and active layer',

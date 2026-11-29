@@ -59,6 +59,8 @@ export class MeshNode {
   doubleSided = false;
   parentId: string | null = null;
   textureId: string | null;
+  /** True when textureId was created automatically with this primitive. */
+  textureOwned = false;
   materialPalette: string[] = [];
   modifiers: Modifier[] = [];
   shapeKeys: ShapeKey[] = [];

@@ -113,6 +113,7 @@ export type JournalPatch =
       readonly type: 'set-node-texture';
       readonly nodeId: string;
       readonly textureId: string | null;
+      readonly textureOwned?: boolean;
     }
   | {
       readonly type: 'set-node-reference';
@@ -308,6 +309,9 @@ export function applyJournalPatch(
         throw new Error(`Autosave references missing node ${patch.nodeId}.`);
       }
       node.textureId = patch.textureId;
+      if (patch.textureOwned !== undefined) {
+        node.textureOwned = patch.textureOwned;
+      }
       return;
     }
     case 'set-node-reference': {

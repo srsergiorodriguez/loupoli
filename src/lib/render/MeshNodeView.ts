@@ -142,6 +142,29 @@ function distanceToSegmentSq(
 }
 
 /**
+ * Clone a surface material for a two-sided object.
+ *
+ * Three's Material.clone() deep-clones texture uniforms. Rebind those uniforms
+ * to the source texture so live paint updates the clone instead of rendering
+ * the snapshot taken when the material was created.
+ */
+export function doubleSidedMaterialClone(material: Material): Material {
+  const clone = material.clone();
+  clone.side = DoubleSide;
+  const sourceMap = (material as Material & { readonly map?: unknown }).map;
+  if (sourceMap !== undefined) {
+    (clone as Material & { map?: unknown }).map = sourceMap;
+  }
+  if (material instanceof ShaderMaterial && clone instanceof ShaderMaterial) {
+    const sourceUniformMap = material.uniforms.uMap?.value;
+    if (sourceUniformMap !== undefined && clone.uniforms.uMap) {
+      clone.uniforms.uMap.value = sourceUniformMap;
+    }
+  }
+  return clone;
+}
+
+/**
  * One scene node's GPU-facing meshes and selection overlays.
  *
  * The view never owns topology. It derives buffers from the node's DCEL and
@@ -556,8 +579,7 @@ export class MeshNodeView {
     if (cached) {
       return cached;
     }
-    const clone = material.clone();
-    clone.side = DoubleSide;
+    const clone = doubleSidedMaterialClone(material);
     this.doubleSidedMaterials.set(material, clone);
     return clone;
   }
@@ -649,6 +671,21 @@ export class MeshNodeView {
     }
     this.doubleSidedMaterials.clear();
     this.surfaceMaterials = materials;
+    this.setShadingMode(this.shadingMode);
+  }
+
+  /**
+   * Rebind the two-sided material clones to the current surface materials.
+   *
+   * A texture can be rebound while the double-sided clone still points at the
+   * previous asset's texture. Reassigning the material alone does not recreate
+   * that cached clone, so texture assignment explicitly refreshes it.
+   */
+  refreshSurfaceMaterial(): void {
+    for (const material of this.doubleSidedMaterials.values()) {
+      material.dispose();
+    }
+    this.doubleSidedMaterials.clear();
     this.setShadingMode(this.shadingMode);
   }
 
@@ -1234,7 +1271,7 @@ export class MeshNodeView {
       .transformDirection(this.group.matrixWorld)
       .normalize();
     const viewDirection = hit.point.clone().sub(camera.position).normalize();
-    if (worldNormal.dot(viewDirection) > 0) {
+    if (!this.doubleSided && worldNormal.dot(viewDirection) > 0) {
       return null;
     }
     const uvPerCssPixel = this.surfaceUvDensity(
