@@ -57,6 +57,7 @@ import { MeshNodeView } from './MeshNodeView';
 import type { OutlineModifier } from '../geometry/modifiers';
 import { LightGizmos } from './LightGizmos';
 import { CameraGizmos } from './CameraGizmos';
+import { CameraOrbitGizmo, type CameraOrbitGuide } from './CameraOrbitGizmo';
 import { ambientVisibility, bakeNormalSign } from '../lighting/bake';
 import {
   DEFAULT_AMBIENT_OCCLUSION,
@@ -150,6 +151,7 @@ export class ViewportRenderer {
   private readonly objectGizmo: ObjectGizmo;
   private readonly lightGizmos = new LightGizmos();
   private readonly cameraGizmos = new CameraGizmos();
+  private readonly cameraOrbitGizmo = new CameraOrbitGizmo();
   private readonly annotations: AnnotationOverlay;
 
   private readonly vertexMaterial: PointsMaterial;
@@ -407,6 +409,7 @@ export class ViewportRenderer {
     );
     this.scene.add(this.lightGizmos.group);
     this.scene.add(this.cameraGizmos.group);
+    this.scene.add(this.cameraOrbitGizmo.group);
 
     this.resizeObserver = new ResizeObserver(this.handleWindowResize);
     // Observe the canvas itself, not its parent: the UV split changes the
@@ -591,6 +594,12 @@ export class ViewportRenderer {
     this.schedule();
   }
 
+  /** Show the active camera orbit path in Render. */
+  setCameraOrbitGuide(guide: CameraOrbitGuide | null): void {
+    this.cameraOrbitGizmo.sync(guide);
+    this.schedule();
+  }
+
   /** Show or hide the modeling grid without touching the document. */
   setGridVisible(visible: boolean): void {
     if (this.grid.group.visible === visible) {
@@ -754,6 +763,7 @@ export class ViewportRenderer {
     const previousGizmo = this.objectGizmo.group.visible;
     const previousLights = this.lightGizmos.group.visible;
     const previousCameras = this.cameraGizmos.group.visible;
+    const previousOrbit = this.cameraOrbitGizmo.group.visible;
     const previousAnnotations = this.annotations.group.visible;
     const previousClear = this.renderer.getClearColor(new Color());
     const previousClearAlpha = this.renderer.getClearAlpha();
@@ -772,6 +782,7 @@ export class ViewportRenderer {
     this.objectGizmo.group.visible = false;
     this.lightGizmos.group.visible = false;
     this.cameraGizmos.group.visible = false;
+    this.cameraOrbitGizmo.group.visible = false;
     this.annotations.group.visible = false;
 
     const target = new WebGLRenderTarget(width, height, {
@@ -837,6 +848,7 @@ export class ViewportRenderer {
       this.objectGizmo.group.visible = previousGizmo;
       this.lightGizmos.group.visible = previousLights;
       this.cameraGizmos.group.visible = previousCameras;
+      this.cameraOrbitGizmo.group.visible = previousOrbit;
       this.annotations.group.visible = previousAnnotations;
       for (const view of views) {
         view.setCleanRender(false);
@@ -1959,6 +1971,7 @@ export class ViewportRenderer {
     }
     this.documentLights.clear();
     disposeViewportMaterials(this.materials);
+    this.cameraOrbitGizmo.dispose();
 
     this.scene.clear();
     this.renderer.dispose();

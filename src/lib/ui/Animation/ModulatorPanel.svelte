@@ -11,32 +11,58 @@
   import CreateRow from '../Primitives/CreateRow.svelte';
   import IconButton from '../Primitives/IconButton.svelte';
   import NumberField from '../Primitives/NumberField.svelte';
+  import Vector3Field from '../Primitives/Vector3Field.svelte';
+
+  /** Which target domain this panel edits. */
+  type ModulatorScope = 'all' | 'camera' | 'non-camera';
 
   interface Props {
     session: EditorSession;
     showHeader?: boolean;
+    scope?: ModulatorScope;
+    targetId?: string;
   }
 
-  let { session, showHeader = true }: Props = $props();
+  let {
+    session,
+    showHeader = true,
+    scope = 'all',
+    targetId = ''
+  }: Props = $props();
 
-  const kindOptions = [
+  const allKindOptions = [
     { value: 'lfo', label: 'LFO' },
     { value: 'noise', label: 'Noise' },
     { value: 'audio-envelope', label: 'Audio envelope' },
     { value: 'orbit', label: 'Camera orbit' }
   ];
+  const kindOptions = $derived(
+    scope === 'non-camera'
+      ? allKindOptions.filter((option) => option.value !== 'orbit')
+      : allKindOptions
+  );
   let modulatorKind = $state<AnimationModulatorKind>('lfo');
+  $effect(() => {
+    if (!kindOptions.some((option) => option.value === modulatorKind)) {
+      modulatorKind = 'lfo';
+    }
+  });
+
   const kindHint = $derived(
-    modulatorKind === 'lfo'
-      ? 'Waves and BPM-synced pulses; target an object, camera, or light.'
+    (modulatorKind === 'lfo'
+      ? 'Waves and BPM-synced pulses.'
       : modulatorKind === 'noise'
-        ? 'Deterministic seeded drift; target an object, camera, or light.'
+        ? 'Deterministic seeded drift.'
         : modulatorKind === 'audio-envelope'
           ? 'Follow the active audio peaks with attack and release.'
-          : 'Move the active camera around a pivot and keep it aimed at the pivot.'
+          : 'Move the active camera around a pivot and keep it aimed at the pivot.') +
+      (scope === 'camera'
+        ? ' This panel targets cameras.'
+        : scope === 'non-camera'
+          ? ' Camera-targeted modulators live in Render → Camera animation.'
+          : ' Target an object, camera, or light.')
   );
 
-  const modulators = $derived(session.snapshot.animationModulators);
   const targets = $derived.by(() => {
     const snapshot = session.snapshot;
     return [
@@ -55,8 +81,23 @@
         label: `Light · ${light.name}`,
         kind: 'light' as ModulatorTargetKind
       }))
-    ];
+    ].filter((target) =>
+      scope === 'camera'
+        ? target.kind === 'camera'
+        : scope === 'non-camera'
+          ? target.kind !== 'camera'
+          : true
+    );
   });
+  const modulators = $derived(
+    session.snapshot.animationModulators.filter((modulator) =>
+      scope === 'camera'
+        ? modulator.targetKind === 'camera'
+        : scope === 'non-camera'
+          ? modulator.targetKind !== 'camera'
+          : true
+    )
+  );
 
   const audioOptions = $derived([
     { value: '', label: 'No audio' },
@@ -131,6 +172,21 @@
         : 'Offset (units)';
   }
 
+  function addModulator(): void {
+    const target =
+      targets.find(
+        (item) => item.value.split(':').slice(1).join(':') === targetId
+      ) ?? targets[0];
+    if (!target) {
+      return;
+    }
+    session.addAnimationModulator(
+      modulatorKind,
+      target.kind,
+      target.value.split(':').slice(1).join(':')
+    );
+  }
+
   function changeTarget(
     modulator: AnimationModulatorSnapshot,
     value: string
@@ -138,6 +194,9 @@
     const [kind, ...rest] = value.split(':');
     const targetKind = kind as ModulatorTargetKind;
     const targetId = rest.join(':');
+    if (targetKind === 'camera' && scope === 'camera') {
+      session.selectCamera(targetId);
+    }
     const allowed = propertyOptions(targetKind).map((option) => option.value);
     session.updateAnimationModulator(modulator.id, {
       targetKind,
@@ -168,7 +227,7 @@
     value={modulatorKind}
     options={kindOptions}
     addLabel="Add"
-    onAdd={() => session.addAnimationModulator(modulatorKind)}
+    onAdd={addModulator}
     onChange={(value) => (modulatorKind = value as AnimationModulatorKind)}
   />
   <p class="mod-hint">{kindHint}</p>
@@ -492,49 +551,13 @@
               </label>
             </div>
           {:else if modulator.kind === 'orbit'}
+            <Vector3Field
+              label="Pivot"
+              values={modulator.pivot}
+              step={0.1}
+              onCommit={(value) => update(modulator, { pivot: value })}
+            />
             <div class="mod-number-grid">
-              <label class="mod-number">
-                <span>Pivot X</span>
-                <NumberField
-                  label="Orbit pivot X"
-                  value={modulator.pivot[0]}
-                  step={0.1}
-                  precision={2}
-                  framed
-                  onCommit={(value) =>
-                    update(modulator, {
-                      pivot: [value, modulator.pivot[1], modulator.pivot[2]]
-                    })}
-                />
-              </label>
-              <label class="mod-number">
-                <span>Pivot Y</span>
-                <NumberField
-                  label="Orbit pivot Y"
-                  value={modulator.pivot[1]}
-                  step={0.1}
-                  precision={2}
-                  framed
-                  onCommit={(value) =>
-                    update(modulator, {
-                      pivot: [modulator.pivot[0], value, modulator.pivot[2]]
-                    })}
-                />
-              </label>
-              <label class="mod-number">
-                <span>Pivot Z</span>
-                <NumberField
-                  label="Orbit pivot Z"
-                  value={modulator.pivot[2]}
-                  step={0.1}
-                  precision={2}
-                  framed
-                  onCommit={(value) =>
-                    update(modulator, {
-                      pivot: [modulator.pivot[0], modulator.pivot[1], value]
-                    })}
-                />
-              </label>
               <label class="mod-number">
                 <span>Radius (units)</span>
                 <NumberField

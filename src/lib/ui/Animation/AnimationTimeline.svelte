@@ -1,17 +1,14 @@
 <script lang="ts">
+  import Icon from '../Icons/Icon.svelte';
   import IconButton from '../Primitives/IconButton.svelte';
   import ActionButton from '../Primitives/ActionButton.svelte';
   import ActionMenu from '../Primitives/ActionMenu.svelte';
   import SelectField from '../Primitives/SelectField.svelte';
-  import CompactAction from '../Primitives/CompactAction.svelte';
   import type { EditorSession } from '../../editor/EditorSession.svelte';
   import { onMount } from 'svelte';
   import { shortcutBus } from '../../input/ShortcutBus';
   import { shortcut } from '../../input/shortcuts';
-  import type {
-    AnimationKeyReference,
-    AnimationTrackSummary
-  } from '../../editor/types';
+  import type { AnimationTrackSummary } from '../../editor/types';
 
   /** Animation transport and scrubbable keyframe lane. */
   interface Props {
@@ -21,8 +18,8 @@
   let { session }: Props = $props();
   let timelineHost = $state<HTMLElement>();
   let scrubbing = $state(false);
-  let selectedTrackId = $state<string | null>(null);
-  let selectedKeys = $state<AnimationKeyReference[]>([]);
+  const selectedTrackId = $derived(session.selectedAnimationTrackId);
+  const selectedKeys = $derived(session.selectedAnimationKeys);
   let additiveKeys = $state(false);
   let selectionClipId = $state<string | null>(null);
   let keyDrag = $state<{
@@ -36,7 +33,21 @@
   } | null>(null);
   let zoomStart = $state<number | null>(null);
   let zoomEnd = $state<number | null>(null);
-  let audioInput = $state<HTMLInputElement>();
+  let showEmptyTracks = $state(false);
+  let timelineHeight = $state(230);
+  let resizePointerId = $state<number | null>(null);
+  let resizeStartY = 0;
+  let resizeStartHeight = 0;
+  const collapsedGroups = $state<Record<string, boolean>>({
+    transform: false,
+    shape: true,
+    mesh: true,
+    texture: true,
+    camera: false,
+    light: false,
+    modulator: true,
+    audio: false
+  });
 
   const snapshot = $derived(session.snapshot);
   function modulatorKindLabel(kind: string): string {
@@ -145,23 +156,105 @@
     snapshot.animationTracks.find((track) => track.id === selectedTrackId) ?? null
   );
   const readoutTrack = $derived(selectedTrack ?? activeTrack);
-  const selectedKeyData = $derived.by(() => {
-    if (selectedKeys.length !== 1) {
-      return null;
-    }
-    const selection = selectedKeys[0];
-    const track = snapshot.animationTracks.find(
-      (item) => item.id === selection.trackId
-    );
-    const key = track?.keyframes.find(
-      (item) => item.frame === selection.frame
-    );
-    return track && key ? { track, key } : null;
-  });
 
-  onMount(() =>
-    shortcutBus.register((event) => handleTimelineShortcut(event))
+  const trackGroups = $derived.by(() => {
+    const groups = [
+      { id: 'transform', label: 'Transforms' },
+      { id: 'shape', label: 'Shape keys' },
+      { id: 'mesh', label: 'Mesh motion' },
+      { id: 'texture', label: 'Texture' },
+      { id: 'camera', label: 'Cameras' },
+      { id: 'light', label: 'Lights' }
+    ].map((group) => ({
+      ...group,
+      tracks: snapshot.animationTracks.filter((track) => {
+        if (track.kind !== group.id) {
+          return false;
+        }
+        if (showEmptyTracks || track.hasTrack) {
+          return true;
+        }
+        return (
+          track.kind === 'transform' ||
+          track.id.startsWith('pending-camera:') ||
+          track.id.startsWith('pending-light:')
+        );
+      })
+    }));
+    return groups.filter((group) => group.tracks.length > 0);
+  });
+  const modulatorCount = $derived(snapshot.animationModulators.length);
+  const audioGroupVisible = $derived(activeAudio !== null);
+  const hasTimelineRows = $derived(
+    trackGroups.length > 0 || modulatorCount > 0 || audioGroupVisible
   );
+  let timelineCollapsed = $state(false);
+
+  function toggleGroup(id: string): void {
+    collapsedGroups[id] = !collapsedGroups[id];
+  }
+
+  function setDefaultTimelineHeight(): number {
+    return window.matchMedia('(max-width: 899px)').matches
+      ? Math.min(480, Math.max(300, Math.round(window.innerHeight * 0.42)))
+      : 280;
+  }
+
+  function beginResize(event: PointerEvent): void {
+    if (event.button !== 0) {
+      return;
+    }
+    event.preventDefault();
+    resizePointerId = event.pointerId;
+    resizeStartY = event.clientY;
+    resizeStartHeight = timelineHeight;
+    (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+  }
+
+  function moveResize(event: PointerEvent): void {
+    if (resizePointerId !== event.pointerId) {
+      return;
+    }
+    const next = resizeStartHeight + resizeStartY - event.clientY;
+    timelineHeight = Math.max(
+      150,
+      Math.min(Math.round(window.innerHeight * 0.62), next)
+    );
+  }
+
+  function endResize(event: PointerEvent): void {
+    if (resizePointerId !== event.pointerId) {
+      return;
+    }
+    resizePointerId = null;
+  }
+
+  function toggleTimelineCollapsed(): void {
+    timelineCollapsed = !timelineCollapsed;
+  }
+
+  onMount(() => {
+    timelineHeight = setDefaultTimelineHeight();
+    const unregister = shortcutBus.register((event) => handleTimelineShortcut(event));
+    const host = timelineHost;
+    let observer: ResizeObserver | null = null;
+    if (host) {
+      const publishHeight = (): void => {
+        document.documentElement.style.setProperty(
+          '--animation-timeline-height',
+          `${host.getBoundingClientRect().height}px`
+        );
+      };
+      observer = new ResizeObserver(publishHeight);
+      observer.observe(host);
+      publishHeight();
+    }
+    return () => {
+      observer?.disconnect();
+      document.documentElement.style.removeProperty('--animation-timeline-height');
+      unregister();
+    };
+  });
 
   $effect(() => {
     if (selectionClipId === null) {
@@ -172,8 +265,7 @@
       return;
     }
     selectionClipId = snapshot.animationClipId;
-    selectedKeys = [];
-    selectedTrackId = null;
+    session.clearAnimationSelection();
   });
 
   function niceStep(spanFrames: number, targetTicks: number): number {
@@ -232,6 +324,18 @@
   }
 
   function wheelTimeline(event: WheelEvent): void {
+    const target = event.target;
+    if (
+      !event.ctrlKey &&
+      !event.metaKey &&
+      target instanceof HTMLElement &&
+      target.closest('.timeline-tracks') !== null &&
+      Math.abs(event.deltaY) >= Math.abs(event.deltaX)
+    ) {
+      // The lane list is the scroll surface; keep vertical wheel for scrolling
+      // grouped tracks instead of panning the time axis.
+      return;
+    }
     if (event.ctrlKey || event.metaKey) {
       event.preventDefault();
       zoomBy(event.deltaY > 0 ? 1.25 : 0.8);
@@ -293,7 +397,7 @@
   }
 
   function selectTrack(track: AnimationTrackSummary): void {
-    selectedTrackId = track.id;
+    session.selectAnimationTrack(track.id);
     if (track.targetKind === 'node') {
       session.selectNode(track.targetId);
     } else if (track.targetKind === 'group') {
@@ -306,14 +410,6 @@
     if (track.kind === 'shape' && track.shapeKeyId) {
       session.selectShapeKey(track.shapeKeyId);
     }
-  }
-
-  function deleteTrack(track: AnimationTrackSummary): void {
-    selectedKeys = selectedKeys.filter((key) => key.trackId !== track.id);
-    if (selectedTrackId === track.id) {
-      selectedTrackId = null;
-    }
-    session.deleteAnimationTrack(track);
   }
 
   function isKeySelected(trackId: string, frame: number): boolean {
@@ -331,25 +427,20 @@
     if (additive) {
       toggleKey(track.id, frame);
     } else {
-      selectedKeys = [{ trackId: track.id, frame }];
+      session.selectAnimationKeys([{ trackId: track.id, frame }]);
     }
     session.setAnimationFrame(frame);
   }
 
   function toggleKey(trackId: string, frame: number): void {
     if (isKeySelected(trackId, frame)) {
-      selectedKeys = selectedKeys.filter(
+      session.selectAnimationKeys(selectedKeys.filter(
         (selection) =>
           selection.trackId !== trackId || selection.frame !== frame
-      );
+      ));
     } else {
-      selectedKeys = [...selectedKeys, { trackId, frame }];
+      session.selectAnimationKeys([...selectedKeys, { trackId, frame }]);
     }
-  }
-
-  function keyTrack(track: AnimationTrackSummary): void {
-    selectedTrackId = track.id;
-    session.keyAnimationTrack(track);
   }
 
   function deleteSelectedKeys(): void {
@@ -357,7 +448,7 @@
       return;
     }
     session.deleteAnimationKeys(selectedKeys);
-    selectedKeys = [];
+    session.selectAnimationKeys([]);
   }
 
   function copySelectedKeys(): void {
@@ -369,7 +460,7 @@
 
   function pasteKeys(): void {
     if (session.pasteAnimationKeys() > 0) {
-      selectedKeys = [];
+      session.selectAnimationKeys([]);
       zoomStart = null;
       zoomEnd = null;
     }
@@ -445,7 +536,7 @@
     const additive =
       additiveKeys || event.shiftKey || event.metaKey || event.ctrlKey;
     if (!additive) {
-      selectedKeys = [{ trackId: track.id, frame }];
+      session.selectAnimationKeys([{ trackId: track.id, frame }]);
     }
     const element = event.currentTarget as HTMLElement;
     element.focus({ preventScroll: true });
@@ -497,8 +588,8 @@
     keyDrag = null;
     if (drag.moved && drag.to !== drag.from) {
       session.moveAnimationKey(drag.track, drag.from, drag.to);
-      selectedKeys = [{ trackId: drag.track.id, frame: drag.to }];
-      selectedTrackId = drag.track.id;
+      session.selectAnimationKeys([{ trackId: drag.track.id, frame: drag.to }]);
+      session.selectAnimationTrack(drag.track.id);
     } else if (!drag.moved) {
       selectKey(drag.track, drag.from, drag.additive);
     }
@@ -507,22 +598,27 @@
   function cancelKeyDrag(): void {
     keyDrag = null;
   }
-  async function chooseAudio(event: Event): Promise<void> {
-    const input = event.currentTarget as HTMLInputElement;
-    const file = input.files?.[0] ?? null;
-    input.value = '';
-    if (file) {
-      await session.importAudioFile(file);
-    }
-  }
 </script>
 
 <section
   class="animation-timeline loupoli-panel"
+  class:is-collapsed={timelineCollapsed}
   aria-label="Animation timeline"
   bind:this={timelineHost}
+  style={`--timeline-height:${timelineHeight}px`}
   onwheel={wheelTimeline}
 >
+  <div
+    class="timeline-resize"
+    role="separator"
+    aria-label="Resize animation timeline"
+    aria-orientation="horizontal"
+    onpointerdown={beginResize}
+    onpointermove={moveResize}
+    onpointerup={endResize}
+    onpointercancel={endResize}
+  ></div>
+
   <div class="timeline-clipbar">
     <SelectField
       label="Clip"
@@ -534,50 +630,23 @@
       disabled={snapshot.meshPoseEditing}
       onChange={(value) => session.setActiveAnimationClip(value)}
     />
-    <ActionMenu
-      label="Clip actions"
-      icon="more"
-      menuTitle="Animation clips"
-      disabled={snapshot.meshPoseEditing}
-      options={[
-        {
-          label: 'New clip',
-          icon: 'plus',
-          onSelect: () => session.addAnimationClip()
-        },
-        {
-          label: 'Duplicate clip',
-          icon: 'copy',
-          onSelect: () => session.duplicateAnimationClip()
-        },
-        {
-          label: 'Delete clip',
-          icon: 'trash',
-          destructive: true,
-          separatorBefore: true,
-          disabled: animationClips.length <= 1,
-          onSelect: () => session.deleteAnimationClip()
-        }
-      ]}
-    />
-    <input
-      bind:this={audioInput}
-      class="visually-hidden"
-      type="file"
-      accept="audio/*"
-      aria-label="Import audio"
-      onchange={chooseAudio}
-    />
-    <ActionButton
-      label={activeAudio ? 'Replace audio' : 'Add audio'}
-      disabled={snapshot.meshPoseEditing || snapshot.fileBusy}
-      onActivate={() => audioInput?.click()}
-    />
     {#if activeClip}
       <span class="timeline-clip-meta">
         {activeClip.trackCount} track{activeClip.trackCount === 1 ? '' : 's'}{activeAudio ? ' + audio' : ''}
       </span>
     {/if}
+    <ActionButton
+      label={showEmptyTracks ? 'All lanes' : 'Keyed lanes'}
+      icon="rows"
+      active={showEmptyTracks}
+      onActivate={() => (showEmptyTracks = !showEmptyTracks)}
+    />
+    <IconButton
+      label={timelineCollapsed ? 'Expand timeline' : 'Collapse timeline'}
+      icon={timelineCollapsed ? 'chevron-up' : 'chevron-down'}
+      tooltip={timelineCollapsed ? 'Expand timeline' : 'Collapse timeline'}
+      onActivate={toggleTimelineCollapsed}
+    />
   </div>
 
   <div class="timeline-head">
@@ -608,25 +677,34 @@
         disabled={snapshot.meshPoseEditing}
         onActivate={() => (additiveKeys = !additiveKeys)}
       />
-      <ActionButton
-        label="Copy"
-        icon="copy"
-        disabled={selectedKeys.length === 0 || snapshot.meshPoseEditing}
-        onActivate={copySelectedKeys}
-      />
-      <ActionButton
-        label="Paste"
-        icon="paste"
-        disabled={
-          snapshot.animationClipboardCount === 0 || snapshot.meshPoseEditing
-        }
-        onActivate={pasteKeys}
-      />
-      <ActionButton
-        label={selectedKeys.length > 1 ? 'Delete keys' : 'Delete key'}
-        icon="trash"
-        disabled={selectedKeys.length === 0 || snapshot.meshPoseEditing}
-        onActivate={deleteSelectedKeys}
+      <ActionMenu
+        label="Key actions"
+        icon="more"
+        menuTitle="Selected keys"
+        options={[
+          {
+            label: 'Copy keys',
+            icon: 'copy',
+            disabled: selectedKeys.length === 0 || snapshot.meshPoseEditing,
+            onSelect: copySelectedKeys
+          },
+          {
+            label: 'Paste keys',
+            icon: 'paste',
+            disabled:
+              snapshot.animationClipboardCount === 0 ||
+              snapshot.meshPoseEditing,
+            onSelect: pasteKeys
+          },
+          {
+            label: selectedKeys.length > 1 ? 'Delete keys' : 'Delete key',
+            icon: 'trash',
+            destructive: true,
+            separatorBefore: true,
+            disabled: selectedKeys.length === 0 || snapshot.meshPoseEditing,
+            onSelect: deleteSelectedKeys
+          }
+        ]}
       />
     </div>
     <div class="timeline-zoom">
@@ -664,25 +742,7 @@
     </div>
   </div>
 
-  {#if selectedKeyData && !snapshot.meshPoseEditing && selectedKeyData.track.kind !== 'texture'}
-    <div class="timeline-key-editor">
-      <SelectField
-        label="Key interpolation"
-        value={selectedKeyData.key.interpolation}
-        options={[
-          { value: 'linear', label: 'Linear' },
-          { value: 'step', label: 'Step' }
-        ]}
-        onChange={(value) =>
-          session.setAnimationKeyInterpolation(
-            selectedKeyData.track,
-            selectedKeyData.key.frame,
-            value as 'linear' | 'step'
-          )}
-      />
-    </div>
-  {/if}
-
+  {#if !timelineCollapsed}
   <div class="timeline-ruler" aria-hidden="true">
     <div class="timeline-ruler-lane">
       {#each ticks as tick (tick.frame)}
@@ -713,151 +773,164 @@
         ></span>
       </span>
     {/if}
-    {#if snapshot.animationTracks.length === 0 && !activeAudio && snapshot.animationModulators.length === 0}
+    {#if !hasTimelineRows}
       <p class="timeline-empty">
-        Select an object or group. Use the + button on a track to add a key.
+        Select an object or group. Use Track / key in the Inspector to add a key.
       </p>
     {:else}
-      {#each snapshot.animationTracks as track (track.id)}
-        <div
-          class="timeline-track"
-          class:active={selectedTrack?.id === track.id ||
-            (!selectedTrack && activeTrack?.id === track.id)}
-          class:shape-track={track.kind === 'shape'}
-          class:mesh-track={track.kind === 'mesh'}
-          class:texture-track={track.kind === 'texture'}
-          class:camera-track={track.kind === 'camera'}
-          class:light-track={track.kind === 'light'}
-        >
-          <span class="track-label">
-            <button
-              type="button"
-              class="track-select"
-              aria-label={`Select ${track.targetName} track`}
-              aria-pressed={selectedTrack?.id === track.id ||
+      {#each trackGroups as group (group.id)}
+        {#if group.tracks.length > 1}
+          <button
+            type="button"
+            class="track-group-head"
+            class:collapsed={collapsedGroups[group.id]}
+            aria-expanded={!collapsedGroups[group.id]}
+            onpointerdown={(event) => event.stopPropagation()}
+            onclick={() => toggleGroup(group.id)}
+          >
+            <Icon name="chevron-down" size={12} />
+            <span>{group.label}</span>
+            <span class="track-group-count">{group.tracks.length}</span>
+          </button>
+        {/if}
+        {#if group.tracks.length === 1 || !collapsedGroups[group.id]}
+          {#each group.tracks as track (track.id)}
+            <div
+              class="timeline-track"
+              class:active={selectedTrack?.id === track.id ||
                 (!selectedTrack && activeTrack?.id === track.id)}
-              title={track.targetName}
-              onpointerdown={(event) => event.stopPropagation()}
-              onclick={() => selectTrack(track)}
+              class:shape-track={track.kind === 'shape'}
+              class:mesh-track={track.kind === 'mesh'}
+              class:texture-track={track.kind === 'texture'}
+              class:camera-track={track.kind === 'camera'}
+              class:light-track={track.kind === 'light'}
             >
-              <span class="track-name" title={track.targetName}>{track.targetName}</span>
-            </button>
-            <CompactAction
-              label={`Key ${track.targetName}`}
-              icon="plus"
-              disabled={snapshot.meshPoseEditing}
-              onActivate={() => keyTrack(track)}
-            />
-            <CompactAction
-              label={`Remove ${track.targetName} track`}
-              icon="trash"
-              destructive
-              disabled={snapshot.meshPoseEditing}
-              onActivate={() => deleteTrack(track)}
-            />
-          </span>
-          <span class="track-lane">
-            {#each track.keyframes.filter((key) => key.frame >= viewStart && key.frame <= viewEnd) as key (key.frame)}
-              <button
-                type="button"
-                class="track-key"
-                class:selected={isKeySelected(track.id, key.frame)}
-                class:dragging={keyDrag?.track.id === track.id &&
-                  keyDrag.from === key.frame}
-                style:left={`${percent(
-                  keyDrag?.track.id === track.id && keyDrag.from === key.frame
-                    ? keyDrag.to
-                    : key.frame
-                )}%`}
-                aria-label={`Frame ${key.frame}`}
-                title={`Frame ${key.frame} · ${key.interpolation}`}
-                onpointerdown={(event) => beginKeyDrag(event, track, key.frame)}
-                onpointermove={moveKeyDrag}
-                onpointerup={endKeyDrag}
-                onpointercancel={cancelKeyDrag}
-                onkeydown={(event) => {
-                  if (
-                    (event.key === 'Delete' || event.key === 'Backspace') &&
-                    !snapshot.meshPoseEditing
-                  ) {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    if (selectedKeys.length > 1) {
-                      deleteSelectedKeys();
-                    } else {
-                      session.deleteAnimationKeyAt(track, key.frame);
-                      selectedKeys = [];
-                    }
-                  }
-                }}
-              ></button>
-            {/each}
-          </span>
-        </div>
-      {/each}
-      {#each snapshot.animationModulators as modulator (modulator.id)}
-        <div
-          class="timeline-track modulator-track"
-          class:disabled={!modulator.enabled}
-          class:modulator-orbit={modulator.kind === 'orbit'}
-        >
-          <span class="track-label">
-            <span
-              class="track-name"
-              title={`${modulatorKindLabel(modulator.kind)} · ${modulatorTargetName(modulator)}`}
-            >
-              {modulatorKindLabel(modulator.kind)} · {modulatorTargetName(modulator)}
-            </span>
-          </span>
-          <span class="track-lane">
-            <span
-              class="modulator-band"
-              title={`${modulatorKindLabel(modulator.kind)} · ${modulatorTargetName(modulator)}`}
-            ></span>
-          </span>
-        </div>
-      {/each}
-      {#if activeAudio}
-        <div class="timeline-track audio-track">
-          <span class="track-label">
-            <span class="track-name" title={activeAudio.name}>{activeAudio.name}</span>
-            <CompactAction
-              label={activeAudio.muted ? 'Unmute audio' : 'Mute audio'}
-              icon={activeAudio.muted ? 'volume-off' : 'volume'}
-              pressed={!activeAudio.muted}
-              onActivate={() =>
-                session.setClipAudioMuted(!activeAudio.muted)}
-            />
-            <CompactAction
-              label="Remove clip audio"
-              icon="trash"
-              destructive
-              onActivate={() => session.removeClipAudio()}
-            />
-          </span>
-          <span class="track-lane">
-            <span
-              class="audio-lane"
-              style:left={`${audioLeft}%`}
-              style:width={`${audioWidth}%`}
-              title={`${activeAudio.name} · ${activeAudio.duration.toFixed(1)}s`}
-            >
-              {#if audioWavePath}
-                <svg
-                  class="audio-wave"
-                  viewBox="0 0 100 20"
-                  preserveAspectRatio="none"
-                  aria-hidden="true"
+              <span class="track-label">
+                <button
+                  type="button"
+                  class="track-select"
+                  aria-label={`Select ${track.targetName} track`}
+                  aria-pressed={selectedTrack?.id === track.id ||
+                    (!selectedTrack && activeTrack?.id === track.id)}
+                  title={track.targetName}
+                  onpointerdown={(event) => event.stopPropagation()}
+                  onclick={() => selectTrack(track)}
                 >
-                  <path d={audioWavePath}></path>
-                </svg>
-              {/if}
+                  <span class="track-name" title={track.targetName}>{track.targetName}</span>
+                </button>
+              </span>
+              <span class="track-lane">
+                {#each track.keyframes.filter((key) => key.frame >= viewStart && key.frame <= viewEnd) as key (key.frame)}
+                  <button
+                    type="button"
+                    class="track-key"
+                    class:selected={isKeySelected(track.id, key.frame)}
+                    class:dragging={keyDrag?.track.id === track.id &&
+                      keyDrag.from === key.frame}
+                    style:left={`${percent(
+                      keyDrag?.track.id === track.id && keyDrag.from === key.frame
+                        ? keyDrag.to
+                        : key.frame
+                    )}%`}
+                    aria-label={`Frame ${key.frame}`}
+                    title={`Frame ${key.frame} · ${key.interpolation}`}
+                    onpointerdown={(event) => beginKeyDrag(event, track, key.frame)}
+                    onpointermove={moveKeyDrag}
+                    onpointerup={endKeyDrag}
+                    onpointercancel={cancelKeyDrag}
+                    onkeydown={(event) => {
+                      if (
+                        (event.key === 'Delete' || event.key === 'Backspace') &&
+                        !snapshot.meshPoseEditing
+                      ) {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        if (selectedKeys.length > 1) {
+                          deleteSelectedKeys();
+                        } else {
+                          session.deleteAnimationKeyAt(track, key.frame);
+                          session.selectAnimationKeys([]);
+                        }
+                      }
+                    }}
+                  ></button>
+                {/each}
+              </span>
+            </div>
+          {/each}
+        {/if}
+      {/each}
+      {#if modulatorCount > 0}
+        {#if modulatorCount > 1}
+          <button
+            type="button"
+            class="track-group-head"
+            class:collapsed={collapsedGroups.modulator}
+            aria-expanded={!collapsedGroups.modulator}
+            onpointerdown={(event) => event.stopPropagation()}
+            onclick={() => toggleGroup('modulator')}
+          >
+            <Icon name="chevron-down" size={12} />
+            <span>Modulators</span>
+            <span class="track-group-count">{modulatorCount}</span>
+          </button>
+        {/if}
+        {#if modulatorCount === 1 || !collapsedGroups.modulator}
+          {#each snapshot.animationModulators as modulator (modulator.id)}
+            <div
+              class="timeline-track modulator-track"
+              class:disabled={!modulator.enabled}
+              class:modulator-orbit={modulator.kind === 'orbit'}
+            >
+              <span class="track-label">
+                <span
+                  class="track-name"
+                  title={`${modulatorKindLabel(modulator.kind)} · ${modulatorTargetName(modulator)}`}
+                >
+                  {modulatorKindLabel(modulator.kind)} · {modulatorTargetName(modulator)}
+                </span>
+              </span>
+              <span class="track-lane">
+                <span
+                  class="modulator-band"
+                  title={`${modulatorKindLabel(modulator.kind)} · ${modulatorTargetName(modulator)}`}
+                ></span>
+              </span>
+            </div>
+          {/each}
+        {/if}
+      {/if}
+      {#if activeAudio}
+        {#if !collapsedGroups.audio}
+          <div class="timeline-track audio-track">
+            <span class="track-label">
+              <span class="track-name" title={activeAudio.name}>{activeAudio.name}</span>
             </span>
-          </span>
-        </div>
+            <span class="track-lane">
+              <span
+                class="audio-lane"
+                style:left={`${audioLeft}%`}
+                style:width={`${audioWidth}%`}
+                title={`${activeAudio.name} · ${activeAudio.duration.toFixed(1)}s`}
+              >
+                {#if audioWavePath}
+                  <svg
+                    class="audio-wave"
+                    viewBox="0 0 100 20"
+                    preserveAspectRatio="none"
+                    aria-hidden="true"
+                  >
+                    <path d={audioWavePath}></path>
+                  </svg>
+                {/if}
+              </span>
+            </span>
+          </div>
+        {/if}
       {/if}
     {/if}
   </div>
+  {/if}
 </section>
 
 <style>
@@ -869,9 +942,38 @@
     z-index: 30;
     display: flex;
     flex-direction: column;
+    width: auto;
+    height: auto;
+    max-height: min(var(--timeline-height, 260px), calc(100dvh - 80px));
     min-width: 0;
-    padding: 8px 10px 10px;
+    padding: 10px 10px 10px;
     pointer-events: auto;
+    overflow: hidden;
+  }
+
+  .animation-timeline.is-collapsed {
+    height: auto;
+  }
+
+  .timeline-resize {
+    position: relative;
+    flex: 0 0 14px;
+    height: 14px;
+    margin: -8px 0 2px;
+    cursor: ns-resize;
+    touch-action: none;
+  }
+
+  .timeline-resize::after {
+    content: '';
+    position: absolute;
+    top: 5px;
+    left: 50%;
+    width: 42px;
+    height: 3px;
+    border-radius: 2px;
+    background: var(--border-strong);
+    transform: translateX(-50%);
   }
 
   .timeline-clipbar {
@@ -879,7 +981,7 @@
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-2);
-    margin: 0 4px var(--space-1) 132px;
+    margin: 0 4px var(--space-1) 4px;
   }
 
   .timeline-clipbar :global(.select-field) {
@@ -939,15 +1041,6 @@
     white-space: nowrap;
   }
 
-  .timeline-key-editor {
-    margin: 2px 4px 0 132px;
-  }
-
-  .timeline-key-editor :global(.select-field) {
-    grid-template-columns: auto minmax(90px, 140px);
-    justify-content: start;
-  }
-
   .timeline-ruler {
     position: relative;
     height: 14px;
@@ -997,13 +1090,56 @@
     position: relative;
     display: flex;
     flex-direction: column;
+    flex: 0 1 auto;
     gap: 2px;
-    min-height: 28px;
-    max-height: 110px;
+    min-height: 0;
+    max-height: max(64px, calc(var(--timeline-height) - 170px));
     padding-top: 2px;
     overflow-y: auto;
-    cursor: ew-resize;
-    touch-action: none;
+    overscroll-behavior: contain;
+    cursor: default;
+    touch-action: pan-y;
+  }
+
+  .track-group-head {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    width: 100%;
+    min-height: 24px;
+    padding: 0 4px;
+    border: 0;
+    border-radius: var(--radius-xs);
+    background: var(--bg-panel);
+    color: var(--text-tertiary);
+    font-family: var(--font-ui);
+    font-size: var(--text-2xs);
+    letter-spacing: 0.04em;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .track-group-head:hover {
+    background: var(--bg-hover);
+    color: var(--text-secondary);
+  }
+
+  .track-group-head :global(svg) {
+    flex: 0 0 auto;
+    margin-right: 4px;
+    transition: transform var(--motion-fast) var(--ease-out);
+  }
+
+  .track-group-head.collapsed :global(svg) {
+    transform: rotate(-90deg);
+  }
+
+  .track-group-count {
+    margin-left: auto;
+    color: var(--text-disabled);
+    font-family: var(--font-mono);
   }
 
   .timeline-track.shape-track .track-name {
@@ -1114,7 +1250,7 @@
     grid-template-columns: 120px minmax(0, 1fr);
     align-items: center;
     gap: 8px;
-    min-height: 20px;
+    min-height: 22px;
     padding: 1px 4px;
     border-radius: var(--radius-xs);
   }
@@ -1208,4 +1344,16 @@
     inset: -13px;
   }
 
+  :global(:root[data-density='touch']) .timeline-track {
+    min-height: var(--hit-min);
+  }
+
+  :global(:root[data-density='touch']) .track-group-head {
+    min-height: var(--hit-min);
+  }
+
+  :global(:root[data-density='touch']) .timeline-resize {
+    flex-basis: var(--hit-min);
+    height: var(--hit-min);
+  }
 </style>

@@ -12,7 +12,9 @@ export type InspectorSectionId =
   | 'light'
   | 'environment'
   | 'camera'
+  | 'camera-animation'
   | 'animation'
+  | 'track'
   | 'render'
   | 'selection'
   | 'mesh'
@@ -38,7 +40,9 @@ export const INSPECTOR_SECTIONS: readonly InspectorSectionDefinition[] = [
   { id: 'light', requires: 'bakeLighting', order: 15, defaultOpen: true },
   { id: 'environment', requires: 'editEnvironment', order: 16, defaultOpen: false },
   { id: 'camera', requires: 'editCamera', order: 20, defaultOpen: true },
+  { id: 'camera-animation', requires: 'editCamera', order: 21, defaultOpen: true },
   { id: 'animation', requires: 'editAnimation', order: 22, defaultOpen: true },
+  { id: 'track', requires: 'editAnimation', order: 23, defaultOpen: true },
   { id: 'modulators', requires: 'editAnimation', order: 24, defaultOpen: false },
   { id: 'render', requires: 'editCamera', order: 25, defaultOpen: true },
   { id: 'effects', requires: 'editCamera', order: 24, defaultOpen: true },

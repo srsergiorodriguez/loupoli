@@ -44,6 +44,8 @@ Do not add a duplicate button to a pane because it is convenient. Shared primiti
 
 Scene fog is an Environment property, not an ordered Render effect: it applies to the interactive viewport and final output, and ray-traced finals composite it once after all light passes. Rain and Snow are deterministic post effects at virtual resolution.
 
+Camera-targeted modulators, including camera orbit, belong in Render → Camera animation because camera framing and the Render preview are the relevant visual context. Object-targeted modulators belong in Animate → Modulators. The shared timeline must not own semantic property forms; it selects lanes and keys for contextual Inspector editing.
+
 Replace / Multi are mutually exclusive, sticky modes in the Selection Bar. Replace replaces the current set; Multi toggles individual picks (whole edge loops where Loop is active) and works with Shift/Cmd as a temporary toggle. An empty click clears the set in both modes; None / Alt+A is the explicit clear command. They apply to clicks and lasso in both editors. UV must not own a second combination control.
 
 ## 4. One disclosure
@@ -154,7 +156,7 @@ These are mandatory reuse rules. A new surface that duplicates one of these patt
 - Use `ActionButton` for icon+text actions, `IconButton` for icon-only actions, and `ThreeDotMenu`/`ActionMenu` for overflow.
 - Use `DangerAction` for every destructive action. It requires a visible label and renders last/end-aligned; do not hand-build destructive rows.
 - Use `CreateRow` for selector + Add creation rows, with an optional trailing action snippet.
-- Use `CompactAction` for timeline and other dense track-row actions. It owns the compact hit area; destructive uses must include visible `Remove` text.
+- Use `CompactAction` only where a dense row genuinely owns its actions. Timeline lanes use the full row as the track selector; key and delete actions for the selected lane belong in Track / key, so iPad lanes stay at 44 px instead of expanding around per-row controls.
 - Action Dock commands must be registered in `commands.ts`; use its label, shortcut, and presentation metadata for tooltips and `aria-keyshortcuts` instead of a parallel action table.
 - Use `ActionRow` for grouped commands. Do not create per-section action layouts or button skins.
 - `ActionButton` and `IconButton` set `aria-pressed` only when `active`/`pressed` is explicitly provided; set it only for toggle actions.
@@ -170,18 +172,19 @@ These are mandatory reuse rules. A new surface that duplicates one of these patt
 | Texture layers | Add layer | selection properties | Delete layer, last/right |
 | Clip | — | clip name, FPS, range, loop, interpolation | — |
 | Object animation | — | Mesh motion, Texture, Shape keys | Delete shape key in the shape-keys block, last/right |
-| Modulators | Add modulator | target, property, axis, amplitude, offset | Remove modulator |
+| Modulators | Add modulator | object-targeted target, property, axis, amplitude, offset | Remove modulator |
 | Camera | Add from view above list | selected camera name/position/target/FOV; compact Frame/From view/Through toggle on one row | Delete camera isolated last/right |
+| Camera animation | Add modulator | camera-targeted modulators, orbit pivot/radius/height/rate/phase; Show timeline | Remove modulator |
 | Render effects | preset buttons + Add effect | material/post cards with enable, parameters, reorder | Remove effect |
 | Render | — | output settings below header; Render action in the final row; live preview lives in the pane | — |
 | Shape keys | Add shape key | selected key: name, weight, Key weight, Edit target, Capture current mesh; rows support visibility and drag reorder | Delete shape key, last/right |
 
-- Timeline tracks own key creation: each row has a **+ Key** control. Key deletion lives in the timeline header or Delete/Backspace on a focused diamond. Diamonds can be dragged between integer frames.
-- Track selection is a real button in the track label, separate from Key/Remove actions. Never put `role="button"` on a row that contains buttons or other interactive controls.
-- Shape-key weight keys remain timeline-owned for selection, deletion, dragging, and interpolation. The Shape keys block also exposes **Key weight** to write the current weight at the playhead. Shape-key rows use the same outliner grouping, visibility, and drag-reorder behavior as scene objects and texture layers.
+- Timeline lanes own time and keys; the contextual Track / key Inspector owns Key at playhead, key interpolation, and Delete track. Timeline lanes are full-row selectors and do not repeat compact action buttons in every lane. Diamonds can be dragged between integer frames; copy/paste/delete live in the timeline’s key-action menu or keyboard.
+- Track selection is a real button in the track label. Never put `role="button"` on a row that contains buttons or other interactive controls.
+- Shape-key weight keys are selected and dragged in the timeline; Track / key owns interpolation and lane deletion. The Shape keys block also exposes **Key weight** to write the current weight at the playhead. Shape-key rows use the same outliner grouping, visibility, and drag-reorder behavior as scene objects and texture layers.
 - A more-actions (`ThreeDotMenu`) or overflow menu is always the last control in its action row.
 - Camera and Render use `ActionRow` rather than per-section button wrappers; primary/destructive actions sit last and right. The render preview is an always-open PaneHost pane beside the camera view, built from the same PaneFrame as UV and Paint, with live output and a play/pause control.
-- Timeline zoom uses minus/Fit/plus in the timeline header. Ruler ticks adapt to the visible range; wheel pans and Ctrl/Cmd+wheel zooms.
+- Timeline zoom uses minus/Fit/plus in the timeline header. Ruler ticks adapt to the visible range; Ctrl/Cmd+wheel zooms, wheel over the lane list scrolls grouped tracks, and wheel over the header pans the time axis.
 - Labels name the noun: `Delete object`, `Delete layer`, `Delete texture`, `Delete shape key`, `Delete key`, `Delete elements`.
 - Destructive controls are neutral at rest and use `--accent-danger` on hover/focus. Overflow destructive items follow the same neutral/red-hover rule.
 - `--accent-warning` is reserved for warnings and recoverable errors; never use amber for deletion.

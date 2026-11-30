@@ -31,6 +31,7 @@ import {
   type TransformMode,
   type AxisLock,
   type ModifierPatch,
+  type AnimationKeyReference,
   type TransformOrientation,
   type MeshActionKind,
   type ToastKind
@@ -269,6 +270,8 @@ function readSidebarPreference(): boolean {
 export class EditorSession {
   snapshot = $state<EditorSnapshot>(INITIAL_SNAPSHOT);
   inspectorOpen = $state(false);
+  selectedAnimationTrackId = $state<string | null>(null);
+  selectedAnimationKeys = $state<AnimationKeyReference[]>([]);
   sidebarOpen = $state(readSidebarPreference());
   newProjectConfirmOpen = $state(false);
   compactLayout = $state(false);
@@ -1342,6 +1345,19 @@ export class EditorSession {
 
   deleteAnimationTrack(track: import('./types').AnimationTrackSummary): void {
     this.runtime?.deleteAnimationTrack(track);
+  }
+
+  selectAnimationTrack(trackId: string | null): void {
+    this.selectedAnimationTrackId = trackId;
+  }
+
+  selectAnimationKeys(keys: readonly AnimationKeyReference[]): void {
+    this.selectedAnimationKeys = keys.map((key) => ({ ...key }));
+  }
+
+  clearAnimationSelection(): void {
+    this.selectedAnimationTrackId = null;
+    this.selectedAnimationKeys = [];
   }
 
   deleteAnimationClip(): void {

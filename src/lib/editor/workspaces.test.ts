@@ -73,6 +73,7 @@ describe('inspector layout', () => {
       'scene',
       'environment',
       'camera',
+      'camera-animation',
       'effects',
       'render'
     ]);
@@ -87,6 +88,7 @@ describe('inspector layout', () => {
       'scene',
       'clip',
       'animation',
+      'track',
       'modulators',
       'transform',
       'selection'

@@ -40,6 +40,7 @@
   import type { EditorSession } from '../../editor/EditorSession.svelte';
   import type { TextureEffect } from '../../texture/effects';
   import {
+    type AnimationTrackSummary,
     type AxisLock,
     type ModifierPatch
   } from '../../editor/types';
@@ -122,6 +123,22 @@
     cameras.find((camera) => camera.id === session.snapshot.activeCameraId) ?? null
   );
   const animationTracks = $derived(session.snapshot.animationTracks);
+  const selectedAnimationKeys = $derived(session.selectedAnimationKeys);
+  const selectedAnimationTrack = $derived(
+    animationTracks.find(
+      (track) => track.id === session.selectedAnimationTrackId
+    ) ?? null
+  );
+  const selectedAnimationKeyData = $derived.by(() => {
+    if (selectedAnimationKeys.length !== 1) {
+      return null;
+    }
+    const selection = selectedAnimationKeys[0];
+    const track = animationTracks.find((item) => item.id === selection.trackId);
+    const key = track?.keyframes.find((item) => item.frame === selection.frame);
+    return track && key ? { track, key } : null;
+  });
+  const activeClipAudio = $derived(session.snapshot.activeClipAudio);
   const animationClips = $derived(session.snapshot.animationClips);
   const activeClip = $derived(
     animationClips.find(
@@ -243,6 +260,7 @@
   );
   let textureImportInput: HTMLInputElement;
   let pendingTextureFile = $state<File | null>(null);
+  let animationAudioInput = $state<HTMLInputElement>();
   let referenceImportInput: HTMLInputElement;
   let referenceReplaceInput: HTMLInputElement;
   const textureLayers = $derived(session.snapshot.textureLayers);
@@ -659,6 +677,56 @@
       localStorage.setItem(SECTION_STORAGE_KEY, JSON.stringify(sections));
     } catch {
       // Persistence is best-effort.
+    }
+  }
+
+  function trackKindLabel(track: AnimationTrackSummary): string {
+    return track.kind === 'shape'
+      ? 'Shape key'
+      : track.kind === 'mesh'
+        ? 'Mesh motion'
+        : track.kind === 'texture'
+          ? 'Texture'
+          : track.kind === 'camera'
+            ? 'Camera'
+            : track.kind === 'light'
+              ? 'Light'
+              : 'Transform';
+  }
+
+  function keySelectedTrack(): void {
+    const track = selectedAnimationTrack;
+    if (!track) {
+      return;
+    }
+    session.keyAnimationTrack(track);
+    const next = session.snapshot.animationTracks.find(
+      (candidate) =>
+        candidate.targetId === track.targetId &&
+        candidate.targetKind === track.targetKind &&
+        candidate.kind === track.kind &&
+        candidate.shapeKeyId === track.shapeKeyId
+    );
+    if (next && next.id !== track.id) {
+      session.selectAnimationTrack(next.id);
+      session.selectAnimationKeys([]);
+    }
+  }
+
+  function deleteSelectedTrack(): void {
+    if (!selectedAnimationTrack) {
+      return;
+    }
+    session.deleteAnimationTrack(selectedAnimationTrack);
+    session.clearAnimationSelection();
+  }
+
+  async function chooseAnimationAudio(event: Event): Promise<void> {
+    const input = event.currentTarget as HTMLInputElement;
+    const file = input.files?.[0] ?? null;
+    input.value = '';
+    if (file) {
+      await session.importAudioFile(file);
     }
   }
 
@@ -1090,6 +1158,34 @@
               {plural(animationClips.length, 'clip')}
             </span>
           </div>
+          <ActionRow>
+            <ActionMenu
+              label="Clip actions"
+              icon="more"
+              menuTitle="Animation clips"
+              disabled={meshPoseEditing}
+              options={[
+                {
+                  label: 'New clip',
+                  icon: 'plus',
+                  onSelect: () => session.addAnimationClip()
+                },
+                {
+                  label: 'Duplicate clip',
+                  icon: 'copy',
+                  onSelect: () => session.duplicateAnimationClip()
+                },
+                {
+                  label: 'Delete clip',
+                  icon: 'trash',
+                  destructive: true,
+                  separatorBefore: true,
+                  disabled: animationClips.length <= 1,
+                  onSelect: () => session.deleteAnimationClip()
+                }
+              ]}
+            />
+          </ActionRow>
           <div class="render-field">
             <span>Frames per second</span>
             <NumberField
@@ -1144,6 +1240,49 @@
             onChange={(value) =>
               session.setAnimationInterpolation(value as 'linear' | 'step')}
           />
+          <input
+            bind:this={animationAudioInput}
+            class="visually-hidden"
+            type="file"
+            accept="audio/*"
+            aria-label="Import clip audio"
+            onchange={chooseAnimationAudio}
+          />
+          <div class="render-look">
+            <div class="render-look-head">
+              <span>Audio</span>
+              <span>{activeClipAudio ? 'Clip audio' : 'No audio'}</span>
+            </div>
+            {#if activeClipAudio}
+              <span class="texture-note">{activeClipAudio.name}</span>
+              <Switch
+                label="Mute clip audio"
+                checked={activeClipAudio.muted}
+                onChange={(value) => session.setClipAudioMuted(value)}
+              />
+              <ActionRow>
+                <ActionButton
+                  label="Replace audio"
+                  icon="volume"
+                  disabled={session.snapshot.fileBusy}
+                  onActivate={() => animationAudioInput?.click()}
+                />
+                <ActionButton
+                  label="Remove audio"
+                  icon="trash"
+                  variant="danger"
+                  onActivate={() => session.removeClipAudio()}
+                />
+              </ActionRow>
+            {:else}
+              <ActionButton
+                label="Add audio"
+                icon="volume"
+                disabled={session.snapshot.fileBusy}
+                onActivate={() => animationAudioInput?.click()}
+              />
+            {/if}
+          </div>
         </div>
       </InspectorSection>
     {/snippet}
@@ -1394,15 +1533,143 @@
       </InspectorSection>
     {/snippet}
 
+    {#snippet cameraAnimationSection()}
+      <InspectorSection
+        title="Camera animation"
+        meta={activeCamera
+          ? `${activeCamera.name} · ${session.snapshot.animationModulators.filter((modulator) => modulator.targetKind === 'camera').length} modulator${session.snapshot.animationModulators.filter((modulator) => modulator.targetKind === 'camera').length === 1 ? '' : 's'}`
+          : 'No camera'}
+        open={sections['camera-animation']}
+        onToggle={(open) => {
+          setSection('camera-animation', open);
+          if (open) {
+            session.setTimelineVisible(true);
+          }
+        }}
+      >
+        <div class="module-body">
+          {#if activeCamera}
+            <p class="hint">
+              Camera-targeted modulators are edited here, where the camera and
+              Render preview are visible.
+            </p>
+            <ModulatorPanel
+              {session}
+              showHeader={false}
+              scope="camera"
+              targetId={activeCamera.id}
+            />
+            <ActionRow>
+              <ActionButton
+                label={session.snapshot.timelineVisible ? 'Timeline shown' : 'Show timeline'}
+                icon="rows"
+                active={session.snapshot.timelineVisible}
+                onActivate={() => session.setTimelineVisible(!session.snapshot.timelineVisible)}
+              />
+            </ActionRow>
+          {:else}
+            <p class="hint">Add or select a camera to animate it.</p>
+          {/if}
+        </div>
+      </InspectorSection>
+    {/snippet}
+
+    {#snippet trackSection()}
+      <InspectorSection
+        title="Track / key"
+        meta={selectedAnimationTrack
+          ? selectedAnimationTrack.targetName
+          : 'No lane selected'}
+        open={sections.track}
+        onToggle={(open) => setSection('track', open)}
+      >
+        <div class="module-body">
+          {#if selectedAnimationTrack}
+            <div class="render-look-head">
+              <span>{trackKindLabel(selectedAnimationTrack)}</span>
+              <span>
+                {selectedAnimationTrack.keyframes.length} key{selectedAnimationTrack.keyframes.length === 1 ? '' : 's'}
+              </span>
+            </div>
+            {#if selectedAnimationKeys.length > 0}
+              <p class="hint">{selectedAnimationKeys.length} key selected.</p>
+            {/if}
+            <ActionRow>
+              <ActionButton
+                label="Key at playhead"
+                icon="plus"
+                disabled={meshPoseEditing}
+                onActivate={keySelectedTrack}
+              />
+            </ActionRow>
+            {#if selectedAnimationKeyData && selectedAnimationKeyData.track.kind !== 'texture'}
+              <div class="render-field">
+                <span>Selected key</span>
+                <span>Frame {selectedAnimationKeyData.key.frame}</span>
+              </div>
+              <SelectField
+                label="Key interpolation"
+                value={selectedAnimationKeyData.key.interpolation}
+                options={[
+                  { value: 'linear', label: 'Linear' },
+                  { value: 'step', label: 'Step' }
+                ]}
+                onChange={(value) =>
+                  session.setAnimationKeyInterpolation(
+                    selectedAnimationKeyData.track,
+                    selectedAnimationKeyData.key.frame,
+                    value as 'linear' | 'step'
+                  )}
+              />
+            {/if}
+            {#if selectedAnimationTrack.kind === 'camera'}
+              <ActionButton
+                label="Edit in Render"
+                icon="camera"
+                onActivate={() => {
+                  session.setWorkspace('render');
+                  session.setTimelineVisible(true);
+                }}
+              />
+            {/if}
+            <DangerAction
+              label="Delete track"
+              disabled={!selectedAnimationTrack.hasTrack || meshPoseEditing}
+              onActivate={deleteSelectedTrack}
+            />
+          {:else}
+            <p class="hint">
+              Select a lane in the timeline to key it, inspect its keys, or remove it.
+            </p>
+          {/if}
+        </div>
+      </InspectorSection>
+    {/snippet}
+
     {#snippet modulatorsSection()}
       <InspectorSection
         title="Modulators"
-        meta={plural(session.snapshot.animationModulators.length, 'modulator')}
+        meta={plural(
+          session.snapshot.animationModulators.filter(
+            (modulator) => modulator.targetKind !== 'camera'
+          ).length,
+          'modulator'
+        )}
         open={sections.modulators}
         onToggle={(open) => setSection('modulators', open)}
       >
         <div class="module-body">
-          <ModulatorPanel {session} showHeader={false} />
+          <ModulatorPanel
+            {session}
+            showHeader={false}
+            scope="non-camera"
+            targetId={activeNode?.id ?? ''}
+          />
+          {#if session.snapshot.animationModulators.some((modulator) => modulator.targetKind === 'camera')}
+            <p class="hint">
+              Camera-targeted modulators live in Render → Camera animation.
+            </p>
+          {/if}
         </div>
       </InspectorSection>
     {/snippet}
@@ -3315,8 +3582,10 @@
           {#if section === 'scene'}{@render sceneSection()}
           {:else if section === 'clip'}{@render clipSection()}
           {:else if section === 'animation'}{@render animationSection()}
+          {:else if section === 'track'}{@render trackSection()}
           {:else if section === 'modulators'}{@render modulatorsSection()}
           {:else if section === 'camera'}{@render cameraSection()}
+          {:else if section === 'camera-animation'}{@render cameraAnimationSection()}
           {:else if section === 'render'}{@render renderSection()}
           {:else if section === 'effects'}{@render effectsSection()}
           {:else if section === 'light'}{@render lightSection()}
@@ -4104,6 +4373,22 @@
 
     .inspector .panel-body {
       padding-bottom: var(--safe-bottom);
+    }
+  }
+
+  @media (max-width: 899px) {
+    :global(.app-shell.timeline-visible) .inspector {
+      bottom: calc(
+        var(--safe-bottom) + var(--status-h) + var(--space-3) +
+          var(--animation-timeline-height, 0px) + var(--space-2)
+      );
+      max-height: min(
+        55dvh,
+        calc(
+          100dvh - var(--topbar-h) - var(--status-h) -
+            var(--animation-timeline-height, 0px) - 32px
+        )
+      );
     }
   }
 

@@ -320,6 +320,7 @@ import {
   videoLabel,
   videoMimeFor
 } from '../render/videoExport';
+import type { CameraOrbitGuide } from '../render/CameraOrbitGizmo';
 import type {
   RenderShadowMode,
   RenderShading,
@@ -3096,6 +3097,14 @@ export class EditorRuntime {
         const camera = this.getActiveCamera();
         if (camera) {
           this.renderer.frameCameraView(camera.position, camera.target);
+        }
+        if (
+          this.document.animation.activeClip.cameraTracks.length > 0 ||
+          this.document.animation.activeClip.modulators.some(
+            (modulator) => modulator.targetKind === 'camera'
+          )
+        ) {
+          this.timelineVisible = true;
         }
       }
       if (
@@ -7061,6 +7070,7 @@ export class EditorRuntime {
       this.workspace === 'render' && !this.renderCameraView,
       this.renderVirtualWidth / Math.max(1, this.renderVirtualHeight)
     );
+    this.renderer.setCameraOrbitGuide(this.activeCameraOrbitGuide());
     this.publish();
   }
 
@@ -7879,6 +7889,9 @@ export class EditorRuntime {
     this.history.execute(
       new SetAnimationCommand(animation, before, after, 'Add modulator')
     );
+    if (kind === 'orbit' && this.workspace === 'render') {
+      this.timelineVisible = true;
+    }
     this.applyAnimationPose();
     this.publish();
   }
@@ -16749,6 +16762,31 @@ export class EditorRuntime {
     );
   }
 
+  /** Orbit guide for the active camera in Render. */
+  private activeCameraOrbitGuide(): CameraOrbitGuide | null {
+    if (
+      this.workspace !== 'render' ||
+      this.renderCameraView ||
+      this.activeCameraId === null
+    ) {
+      return null;
+    }
+    const modulator = this.document.animation.activeClip.modulators.find(
+      (item) =>
+        item.enabled &&
+        item.kind === 'orbit' &&
+        item.targetKind === 'camera' &&
+        item.targetId === this.activeCameraId
+    );
+    return modulator
+      ? {
+          pivot: [...modulator.pivot] as [number, number, number],
+          radius: modulator.radius,
+          height: modulator.height
+        }
+      : null;
+  }
+
   private syncScene(): void {
     this.updateSelectionGizmoFrame();
     this.renderer.setLighting(
@@ -16780,6 +16818,7 @@ export class EditorRuntime {
       this.workspace === 'render' && !this.renderCameraView,
       this.renderVirtualWidth / Math.max(1, this.renderVirtualHeight)
     );
+    this.renderer.setCameraOrbitGuide(this.activeCameraOrbitGuide());
     this.syncAnnotationOverlay();
   }
 

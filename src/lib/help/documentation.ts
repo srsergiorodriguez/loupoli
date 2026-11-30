@@ -230,30 +230,32 @@ export const DOCUMENTATION: readonly DocumentationPage[] = [
       {
         heading: 'Tracks and keys',
         paragraphs: [
-          'The timeline shows one transform row for the active object or group and one weight row for each shape key. Move the playhead to a whole frame, change the transform or weight, then use + Key on the row. A key stores the visible pose at that frame.',
-          'Diamonds can be dragged between whole frames and selected for interpolation editing. Linear blends between values; Step holds the previous value until the next key. Delete removes the selected key. The Clip section controls the clip name, FPS, start and end frames, looping, and the default interpolation for new keys. The Object animation section controls Mesh motion, Texture, and Shape keys for the active object. Modulators have their own collapsed section. Camera and light animation use the same clip timeline. In Light and Render, the timeline is hidden by default and can be opened from the top-bar Timeline button; Animate always shows it.',
-          'Modulators add procedural motion on top of the keyed pose: LFO waves and BPM-synced square pulses, deterministic noise, audio-peak envelope following, and camera orbit around a pivot. Each modulator targets an object, camera, or light and can add to or replace the keyed/rest value. Modulators appear as timeline rows and in the Animate inspector; they persist with the clip and are evaluated during playback, stills, and video export. Add audio imports one audio file for the active clip. The waveform lane follows the clip range, starts and stops with playback, and offers mute and remove controls. Audio assets are stored in the project. Browser WebM/MP4 recording and native Apple MP4 export mux the active clip audio; PNG stills and frame sequences are silent.'
+          'The timeline shows grouped, collapsible tracks for transforms, shape keys, Mesh motion, texture, cameras, lights, modulators, and audio. Only keyed and active lanes show by default; switch to All lanes to reveal empty pending tracks. Drag the top handle to resize the timeline. Move the playhead to a whole frame, select a lane, then use Key at playhead in Track / key. A key stores the visible pose at that frame.',
+          'Diamonds can be dragged between whole frames and selected for interpolation editing. Linear blends between values; Step holds the previous value until the next key. Key actions in the timeline header copy, paste, or delete selected keys. The Clip section controls the clip name, FPS, start and end frames, looping, default interpolation, audio import/replace, and clip actions. The Object animation section controls Mesh motion, Texture, and Shape keys for the active object. Track / key controls the lane selected in the timeline. Object-targeted modulators remain in Animate; camera-targeted modulators live in Render → Camera animation. Camera and light animation use the same clip timeline. In Light and Render, the timeline is hidden by default and can be opened from the top-bar Timeline button; Animate always shows it.',
+          'Modulators add procedural motion on top of the keyed pose: LFO waves and BPM-synced square pulses, deterministic noise, audio-peak envelope following, and camera orbit around a pivot. Object-targeted modulators are edited in Animate → Modulators. Camera orbit and other camera-targeted modulators are edited in Render → Camera animation, where the camera path and Render preview are visible. Each modulator appears as a timeline band and can add to or replace the keyed/rest value. Modulators persist with the clip and are evaluated during playback, stills, and video export. Add audio imports one audio file for the active clip in the Clip inspector. The waveform lane follows the clip range, starts and stops with playback, and the Clip inspector handles mute and removal. Audio assets are stored in the project. Browser WebM/MP4 recording and native Apple MP4 export mux the active clip audio; PNG stills and frame sequences are silent.'
         ],
         controls: [
           'Play / pause: transport buttons',
-          'Wheel: pan the timeline; Ctrl/Cmd + wheel: zoom',
-          'Delete key: remove the selected diamond',
-          'Interpolation: Linear or Step on the selected key',
-          'Add modulator: LFO, Noise, Audio envelope, or Orbit in the Modulators inspector\n          Add / Replace audio: timeline clip bar; mute or remove it on the waveform lane'
+          'Wheel over the lane list: scroll grouped tracks; Ctrl/Cmd + wheel: zoom',
+          'Key actions menu: copy, paste, or delete selected keys',
+          'Track / key: key at playhead, selected-key interpolation, and Delete track',
+          'Add modulator: LFO, Noise, or Audio envelope in Animate → Modulators; camera-targeted modulators in Render → Camera animation',
+          'Track / key: Key at playhead, selected-key interpolation, and Delete track',
+          'Add / Replace audio: Clip inspector; mute or remove it in the Audio block'
         ]
       },
       {
         heading: 'Shape keys',
         paragraphs: [
           'A shape key stores a complete target position set for one mesh. Add shape key creates a key at zero weight. Edit target captures a live edited mesh into that key and restores the base when you Finish. Capture current mesh stores the current edited base as the target.',
-          'Weight blends the target positions into the evaluated mesh. Shape keys evaluate beneath modifiers. The Shape keys block inside Object animation provides rename, visibility, drag reorder, weight, Key weight, Edit target, Capture current mesh, and Delete controls. Key weight writes the current weight at the playhead; the timeline still owns key selection, deletion, dragging, and interpolation.'
+          'Weight blends the target positions into the evaluated mesh. Shape keys evaluate beneath modifiers. The Shape keys block inside Object animation provides rename, visibility, drag reorder, weight, Key weight, Edit target, Capture current mesh, and Delete controls. Key weight writes the current weight at the playhead. The timeline selects and drags keys; Track / key edits the selected key and deletes the lane.'
         ],
         controls: [
           'Add shape key: create a zero-weight target',
           'Edit target: edit the target directly, then Finish',
           'Key weight: store the current weight at the playhead',
           'Capture current mesh: capture the current base mesh',
-          '+ Key on a shape row: also stores the weight at the frame'
+          'Key at playhead on a shape lane: also stores the weight at the frame'
         ]
       },
       {
@@ -300,6 +302,20 @@ export const DOCUMENTATION: readonly DocumentationPage[] = [
           'Virtual size: camera frame aspect; Output size: delivery canvas with letterboxing when aspects differ',
           'Upscale: nearest or smooth; Shading: Lit, Texture, or Solid; Final shadows: PCF, Ray traced, or Baked',
           'Loop repeats: repeat the source render range up to 1200 output frames; audio repeats with each loop'
+        ]
+      },
+      {
+        heading: 'Camera animation',
+        paragraphs: [
+          'Camera-targeted modulators live in Render rather than Animate. The Camera animation section lists only modulators whose target is a camera, including Camera orbit. The camera, frustum, Render preview, and timeline stay visible while you tune orbit pivot, radius, height, angular rate, and phase.',
+          'When the active camera has an enabled orbit modulator, Render draws its orbit ring, pivot marker, and radial stem. Show timeline makes the shared clip timeline visible; scrubbing updates the camera and preview immediately. Object-targeted modulators remain in Animate.'
+        ],
+        controls: [
+          'Add modulator: LFO, Noise, Audio envelope, or Camera orbit targeting a camera',
+          'Orbit pivot: Vector3 pivot point',
+          'Radius / Height: orbit distance and vertical offset',
+          'Angular rate / Phase: orbit speed and starting phase',
+          'Show timeline: reveal the shared clip timeline in Render'
         ]
       },
       {

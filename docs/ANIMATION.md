@@ -1,6 +1,6 @@
 # Animation workspace
 
-**Status:** Foundation implemented. The Animation workspace has transform tracks for objects and groups, keyframe insertion/deletion, linear/step interpolation, scrubbable timeline, and explicit scheduler-driven playback. Transform tracks and shape-weight tracks are implemented. Camera and light animation are not implemented yet.
+**Status:** Implemented. The Animation workspace has transform, shape-weight, mesh-motion, texture, camera, and light tracks; keyframe insertion/deletion; linear/step interpolation; grouped scrubbable timeline; procedural modulators; and explicit scheduler-driven playback. Camera-targeted modulation is edited in Render → Camera animation.
 
 ## Model
 
@@ -33,31 +33,46 @@ The `Animate` workspace is a 3D workspace with a bottom timeline.
 ![Animation workspace](media/animation-workspace.png)
 
 - Scene outliner remains available for target selection.
-- Inspector sections are ordered **Scene**, **Clip**, **Object animation**, **Modulators**, **Transform**, and **Selection**. Animate does not expose Mesh, Modifiers, or PS1 look, and it does not show the ActionDock. Shape keys are authored in Animate only and live inside **Object animation**.
-- **Clip** owns the active clip name, FPS, start/end frame, loop, and default interpolation. **Object animation** owns the selected object's Mesh motion, Texture track, and Shape keys. **Modulators** is separate and collapsed by default.
-- Animate always shows the timeline. Light and Render hide it by default; the top-bar **Timeline** toggle reveals it, and hiding it pauses playback.
+- Inspector sections are ordered **Scene**, **Clip**, **Object animation**, **Track / key**, **Modulators**, **Transform**, and **Selection**. Animate does not expose Mesh, Modifiers, or PS1 look, and it does not show the ActionDock. Shape keys are authored in Animate only and live inside **Object animation**.
+- **Clip** owns the active clip name, FPS, start/end frame, loop, default interpolation, clip actions, and audio import/replace/mute/remove. **Object animation** owns the selected object's Mesh motion, Texture track, and Shape keys. **Track / key** owns Key at playhead, selected-key interpolation, and Delete track for the lane selected in the timeline. **Modulators** owns object-targeted modulators. Camera-targeted modulators live in Render → Camera animation.
+- Animate always shows the timeline. Light and Render hide it by default; the top-bar **Timeline** toggle reveals it, and entering Render with camera animation reveals it automatically. On compact layouts the Inspector stacks above the timeline instead of covering it.
 - Timeline:
-  - Play/pause
-  - Scrubbable ruler
-  - Tracks and key diamonds
+  - Play/pause and rewind
+  - Scrubbable ruler and playhead
+  - Resizable height; collapsed transport state
+  - Grouped, collapsible Transforms, Shape keys, Mesh motion, Texture, Cameras, Lights, Modulators, and Audio lanes
+  - Keyed lanes / All lanes filter
+  - Tracks and draggable key diamonds
   - Current frame and FPS
   - Adaptive ruler ticks
-  - Minus/Fit/plus zoom; wheel pans and Ctrl/Cmd+wheel zooms
-  - Selected-key interpolation editor
-- The timeline sits above the status bar and uses the full width because Animate has no ActionDock. It shows an empty transform row for the active object/group and a weight row for every shape key, so the first transform and shape-weight keys are created in the timeline. Each row has a **+ Key** button. Selecting a diamond enables **Delete key**, Delete/Backspace, and an interpolation selector for that key. Diamonds can be dragged horizontally, snap to integer frames, and commit one undo step. Ruler ticks adapt to the visible range; minus/Fit/plus zoom, wheel panning, and Ctrl/Cmd+wheel zooming are available. Key insertion rounds to the exact frame. Transform edits show from the current animated pose; an existing key at the current frame updates automatically, while an unkeyed frame requires a timeline key.
+  - Minus/Fit/plus zoom; Ctrl/Cmd+wheel zooms and wheel over the lane list scrolls grouped tracks
+  - Key actions menu for copy/paste/delete
+- The timeline sits above the status bar and uses the full width because Animate has no ActionDock. It shows keyed/active lanes by default, with All lanes revealing empty pending tracks. Select a lane to target Track / key, then use Key at playhead there for the first key or another key. Selecting a diamond updates Track / key for interpolation. Diamonds can be dragged horizontally, snap to integer frames, and commit one undo step. Ruler ticks adapt to the visible range. Key insertion rounds to the exact frame. Transform edits show from the current animated pose; an existing key at the current frame updates automatically, while an unkeyed frame requires Key at playhead.
 - Clip Inspector:
-  - Clip name
+  - Clip name and New/Duplicate/Delete actions
   - FPS, start/end frame
   - Loop toggle
-  - Default interpolation for new keys; select a diamond to edit its existing interpolation in the timeline
+  - Default interpolation for new keys
+  - Audio add/replace, mute, and remove
+- Track / key Inspector:
+  - Selected lane name/kind and key count
+  - Key at playhead
+  - Selected key frame and interpolation
+  - Delete track
+  - Edit in Render for camera tracks
 - Object animation Inspector:
   - Mesh motion: Edit mesh pose, Finish/Cancel, key count
   - Texture: texture track and Key current
   - Shape keys: add/select/rename/weight/visibility/reorder, Edit target, Capture current mesh, Key weight, Delete
-  - Shape-weight key deletion and interpolation stay in the timeline
+  - Shape-weight key deletion and interpolation use Track / key
 - Modulators Inspector:
-  - LFO, noise, audio-envelope, and camera-orbit modulators
+  - Object-targeted LFO, noise, and audio-envelope modulators
   - Add, target, property, axis, amplitude, offset, and remove controls
+- Render → Camera animation Inspector:
+  - Camera-targeted LFO, noise, audio-envelope, and camera-orbit modulators
+  - Orbit pivot (Vector3), radius, height, angular rate, and phase
+  - Orbit ring, pivot marker, and radial stem in the Render viewport
+  - Show timeline for scrubbing and playback
 
 ## Playback rules
 

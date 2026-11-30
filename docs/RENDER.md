@@ -8,9 +8,10 @@
 2. [Render workspace](#2-render-workspace)
 3. [Virtual resolution](#3-virtual-resolution)
 4. [Still output](#4-still-output)
-5. [Render effects](#5-render-effects)
-6. [Video and sequences](#6-video-and-sequences)
-7. [Next](#7-next)
+5. [Camera animation](#5-camera-animation)
+6. [Render effects](#6-render-effects)
+7. [Video and sequences](#7-video-and-sequences)
+8. [Next](#8-next)
 
 ## 1. Camera
 
@@ -33,7 +34,7 @@ interface CameraSnapshot {
 - The camera frustum marker uses the virtual-resolution aspect, so changing the virtual width or height reshapes the camera rectangle immediately. The output dimensions do not reshape the camera: output is a delivery canvas for the same composition.
 - Virtual and output aspect ratios can differ. Output preserves the virtual aspect and letterboxes or pillarboxes the remainder, using the render background or transparent pixels; it never stretches the frame. The live preview uses the same output-frame fitting.
 - The render preview pane is always present in Render. It uses the shared PaneHost/PaneFrame, displays the live virtual-resolution frame through the active camera, and refreshes whenever the camera, scene, lighting, or animation pose changes. Its header shows virtual → output size and the current frame. The play/pause button runs the existing animation playback; the width is remembered separately from the UV split. It has the same maximize/restore control as UV and Paint; maximize hides the 3D viewport, Inspector, and timeline while keeping the Application Bar and Status Bar. There is no separate Preview action or floating portal.
-- Camera animation tracks will be added with the animation timeline.
+- Camera and light animation tracks use the shared clip timeline. Camera-targeted modulators are edited in the Camera animation section, not in Animate.
 
 ## 2. Render workspace
 
@@ -48,6 +49,7 @@ Inspector sections:
 - **Scene**
 - **Environment**
 - **Camera**
+- **Camera animation**
 - **Render effects**
 - **Render**
 
@@ -89,7 +91,19 @@ The still path:
 
 Rendered focus shadows are baked by the renderer's current light state; baked lighting remains a static-texture result. The offscreen target is sRGB so PNG, sequence, and video colors match the editor preview path.
 
-## 5. Render effects
+## 5. Camera animation
+
+Camera-targeted modulators are authored in Render:
+
+- LFO, Noise, Audio envelope, and Camera orbit targeting a camera
+- Orbit pivot as a Vector3, radius, height, angular rate, and phase
+- The active camera's frustum and the Render preview provide framing feedback
+- An orbit ring, pivot marker, and radial stem show the path in free camera editing
+- **Show timeline** reveals the shared clip timeline; entering Render with camera animation reveals it automatically
+
+Camera orbit moves the camera around the pivot and keeps it aimed at the pivot. Object-targeted modulators remain in Animate, while the timeline is shared.
+
+## 6. Render effects
 
 Render effects are a project-wide, ordered stack. They are optional and are off by default.
 
@@ -140,7 +154,7 @@ Post stage
 - Color depth and dither are separate effects. Dither performs its own quantized pass; Color depth is useful for comparing quantization without a dither pattern.
 - The stack is part of the project file and autosave checkpoint. Add, remove, reorder, enable, and parameter edits are undoable.
 
-## 6. Video and sequences
+## 7. Video and sequences
 
 - **PNG frame sequence:** renders each frame at the exact animation time, upscales it, and saves a folder on native platforms or a ZIP in the browser. Verified with a 64×36 sequence and valid PNG entries.
 - **WebM:** uses `MediaRecorder` on a canvas capture and is enabled only when the WebView reports support.
@@ -151,9 +165,8 @@ Post stage
 - **Loop repeats:** video exports repeat the source frame range 1–20 times, limited to 1200 output frames. The source range is rendered once; browser video reuses the cached frame blobs for the repeated frame plan, while native Apple MP4 repeats the finished video track directly. Clip audio repeats with each visual loop. PNG frame sequences remain single-pass.
 - The render preview, stills, frame sequences, and video evaluate the Environment fog. Ray traced finals apply fog once after per-light compositing from camera depth; the interactive viewport uses the same fog settings.
 
-## 7. Next
+## 8. Next
 
-- Camera animation tracks
 - Render progress/cancel UI and progress reporting
 
 AO is previewable in Lit as per-corner visibility and bakeable into the lighting layer at texel resolution. Bake memory is bounded by streaming crack repair, reusing one blur scratch buffer, and deriving coverage directly from the raster loop. Shadow and AO rays use a parity-tested flat BVH. MP4/WebM exports include the active clip audio when present; repeated video loops repeat the audio with the frame plan.

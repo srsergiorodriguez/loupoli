@@ -225,7 +225,17 @@
   <title>loupoli</title>
 </svelte:head>
 
-<div class="app-shell" data-sidebar-open={session.sidebarOpen}>
+<div
+  class="app-shell"
+  class:animation-timeline-docked={!session.snapshot.paneMaximized &&
+    session.snapshot.workspace === 'animation'}
+  class:timeline-visible={!session.snapshot.paneMaximized &&
+    (session.snapshot.workspace === 'animation' ||
+      ((session.snapshot.workspace === 'render' ||
+        session.snapshot.workspace === 'light') &&
+        session.snapshot.timelineVisible))}
+  data-sidebar-open={session.sidebarOpen}
+>
   <main
     class="viewport"
     class:uv-open={session.snapshot.uvOpen}
@@ -534,6 +544,13 @@
     height: 100%;
     overflow: hidden;
     background: var(--bg-canvas);
+  }
+
+  .app-shell.animation-timeline-docked .viewport-stage {
+    padding-bottom: calc(
+      var(--animation-timeline-height, 0px) + 38px +
+        env(safe-area-inset-bottom) + var(--space-2)
+    );
   }
 
   @media (min-width: 900px) {

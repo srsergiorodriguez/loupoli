@@ -56,6 +56,9 @@ The Pencil toggle sits before Snap in the status bar and is stored in `localStor
 | Texture + Wire | Texture surface plus a front-only topological wire overlay. Back edges are depth-occluded. |
 | Select object in Paint | Activates that object's assigned texture for painting; selecting another object switches to its texture automatically. |
 | Hide a pane | Use the eye-off control in a UV, Paint, Render preview, or Inspector header. The 3D stage expands into the freed space; restore the pane from the **Panes** menu in the Application Bar. |
+| Animation lanes | In Animate, click a group header to fold a lane category. Use **Keyed lanes / All lanes** to hide or show empty tracks; drag the top handle to resize the timeline. On iPad, the Inspector stacks above the timeline rather than covering it. |
+| Track / key | Select a lane in the timeline, then use **Track / key** in the Inspector for Key at playhead, selected-key interpolation, or Delete track. |
+| Camera orbit | In Render, open **Camera animation**; camera-targeted modulators and orbit are edited there with the camera and Render preview visible. The ring and pivot marker show the orbit path. Use **Show timeline** to scrub or play. |
 | Fog | Open Environment in Light or Render. Linear uses Near/Far; Exponential uses Density. Fog affects the viewport and final stills/sequences/video, and editor overlays stay clear. |
 | Rain / Snow | Add either as a post effect in Render effects. They are deterministic 2D weather overlays at virtual resolution; use Drops/Flakes, Speed, Wind, Length/Size, and Opacity. |
 | Toast notifications | Import/export/save/render results close automatically after a few seconds; error toasts remain for 7 s and can also be dismissed manually. |
