@@ -29,7 +29,9 @@
         ? 'Drag along the selected edge'
         : state?.kind === 'loop-slide'
           ? 'Drag either way to slide'
-          : 'Drag up or right'
+          : state?.kind === 'extrude'
+            ? 'Drag out; reverse for inward'
+            : 'Drag up or right'
   );
 
   const value = $derived.by(() => {

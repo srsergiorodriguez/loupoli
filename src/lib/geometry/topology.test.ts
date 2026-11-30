@@ -4,6 +4,7 @@ import { createCubeMesh, createGridMesh, createQuadSphereMesh } from './primitiv
 import {
   bridgeSelectedEdges,
   deleteSelectedElements,
+  extrudeSelectedEdges,
   extrudeSelectedFaces,
   insetSelectedFace,
   loopCutFromEdge,
@@ -118,6 +119,64 @@ describe('destructive element deletion', () => {
     const result = extrudeSelectedFaces(grid, [0, 1], 0.25);
     expect(result.faceCount).toBeGreaterThan(grid.faceCount);
     expect(() => result.validate()).not.toThrow();
+  });
+
+  it('extrudes a face inward with negative distance', () => {
+    const cube = createCubeMesh(1);
+    const result = extrudeSelectedFaces(cube, [0], -0.5);
+    expect(result.faceCount).toBe(cube.faceCount + 4);
+    expect(result.vertexCount).toBe(cube.vertexCount + 4);
+    expect(result.boundaryEdgeCount).toBe(0);
+    expect(() => result.validate()).not.toThrow();
+  });
+
+  it('extrudes a boundary edge into a new quad strip', () => {
+    const grid = createGridMesh(2, 2);
+    const boundary: number[] = [];
+    for (let edge = 0; edge < grid.edgeCount; edge += 1) {
+      const halfEdge = grid.edgeHalfEdge[edge];
+      if (grid.heFace[halfEdge] === -1 || grid.heFace[grid.heTwin[halfEdge]] === -1) {
+        boundary.push(edge);
+      }
+    }
+    expect(boundary.length).toBeGreaterThan(0);
+    const result = extrudeSelectedEdges(grid, [boundary[0]], 0.25);
+    expect(result.faceCount).toBe(grid.faceCount + 1);
+    expect(result.vertexCount).toBe(grid.vertexCount + 2);
+    expect(() => result.validate()).not.toThrow();
+  });
+
+  it('extrudes a connected boundary edge chain as one strip', () => {
+    const grid = createGridMesh(2, 2);
+    const boundary: number[] = [];
+    for (let edge = 0; edge < grid.edgeCount; edge += 1) {
+      const halfEdge = grid.edgeHalfEdge[edge];
+      if (grid.heFace[halfEdge] === -1 || grid.heFace[grid.heTwin[halfEdge]] === -1) {
+        boundary.push(edge);
+      }
+    }
+    let pair: [number, number] | null = null;
+    for (let i = 0; i < boundary.length && !pair; i += 1) {
+      const [a, b] = grid.getEdgeVertices(boundary[i]);
+      for (let j = i + 1; j < boundary.length; j += 1) {
+        const [c, d] = grid.getEdgeVertices(boundary[j]);
+        if (a === c || a === d || b === c || b === d) {
+          pair = [boundary[i], boundary[j]];
+          break;
+        }
+      }
+    }
+    expect(pair).not.toBeNull();
+    const result = extrudeSelectedEdges(grid, pair!, 0.2);
+    expect(result.faceCount).toBe(grid.faceCount + 2);
+    expect(() => result.validate()).not.toThrow();
+  });
+
+  it('rejects edge extrusion on an interior edge', () => {
+    const cube = createCubeMesh(1);
+    expect(() => extrudeSelectedEdges(cube, [0], 0.25)).toThrow(
+      /boundary edges/
+    );
   });
 
   it('insets one face into an inner face and ring', () => {

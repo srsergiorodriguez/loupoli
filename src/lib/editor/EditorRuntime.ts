@@ -27,6 +27,7 @@ import {
   bridgeSelectedEdges,
   deleteSelectedElements,
   deletionLabel,
+  extrudeSelectedEdges,
   extrudeSelectedFaces,
   collectEdgeLoop,
   collectEdgeLoops,
@@ -1166,6 +1167,7 @@ export class EditorRuntime {
       actionState: this.actionSnapshot(),
       loopSlideAvailable: this.activeLoopSlidePlan() !== null,
       bevelAvailable: this.canBevelSelection(),
+      extrudeEdgesAvailable: this.canExtrudeEdges(),
       timelineVisible: this.timelineVisible,
       boundaryEdges: mesh?.boundaryEdgeCount ?? 0,
       seamCount,
@@ -11777,6 +11779,32 @@ export class EditorRuntime {
   }
 
   /** Whether the current selection can be beveled without changing modes. */
+  /** True when every selected edge is on an open boundary. */
+  private canExtrudeEdges(): boolean {
+    const node = this.getActiveNode();
+    if (
+      !node ||
+      node.reference ||
+      this.selection.mode !== 'edge' ||
+      this.selection.count === 0
+    ) {
+      return false;
+    }
+    for (const edge of this.selection.values()) {
+      if (edge < 0 || edge >= node.mesh.edgeCount) {
+        return false;
+      }
+      const halfEdge = node.mesh.edgeHalfEdge[edge];
+      if (
+        node.mesh.heFace[halfEdge] !== -1 &&
+        node.mesh.heFace[node.mesh.heTwin[halfEdge]] !== -1
+      ) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   private canBevelSelection(): boolean {
     const node = this.getActiveNode();
     if (
@@ -11841,8 +11869,13 @@ export class EditorRuntime {
       }
       return false;
     }
-    if (this.selection.mode === 'edge' && kind === 'loop-cut') {
-      return this.selection.count >= 1;
+    if (this.selection.mode === 'edge') {
+      if (kind === 'extrude') {
+        return this.canExtrudeEdges();
+      }
+      if (kind === 'loop-cut') {
+        return this.selection.count >= 1;
+      }
     }
     return false;
   }
@@ -11915,12 +11948,16 @@ export class EditorRuntime {
     let value = this.defaultActionValue(kind);
 
     if (kind === 'extrude') {
-      if (this.selection.mode !== 'face' || this.selection.count === 0) {
+      if (
+        (this.selection.mode === 'face' && this.selection.count > 0) ||
+        (this.selection.mode === 'edge' && this.canExtrudeEdges())
+      ) {
+        selection = this.selection.values();
+      } else {
         this.armedAction = null;
         this.publish();
         return false;
       }
-      selection = this.selection.values();
     } else if (kind === 'inset') {
       if (this.selection.mode !== 'face' || this.selection.count !== 1) {
         this.armedAction = null;
@@ -12022,7 +12059,9 @@ export class EditorRuntime {
     value: number
   ): HalfEdgeMesh {
     if (drag.kind === 'extrude') {
-      return extrudeSelectedFaces(drag.before, drag.selection, value);
+      return drag.selectionMode === 'edge'
+        ? extrudeSelectedEdges(drag.before, drag.selection, value)
+        : extrudeSelectedFaces(drag.before, drag.selection, value);
     }
     if (drag.kind === 'inset') {
       if (drag.faceIndex === null) {
@@ -12163,7 +12202,14 @@ export class EditorRuntime {
         sample.clientY +
         (sample.clientX - drag.startX) * 0.5;
       if (drag.kind === 'extrude') {
-        value = Math.min(8, Math.max(0.001, drag.startValue + travel * 0.005));
+        const raw = drag.startValue + travel * 0.005;
+        const bounded = Math.min(8, Math.max(-8, raw));
+        value =
+          Math.abs(bounded) < 0.001
+            ? raw < 0
+              ? -0.001
+              : 0.001
+            : bounded;
       } else {
         value = Math.min(0.9, Math.max(0.01, drag.startValue + travel * 0.002));
       }
@@ -14539,7 +14585,10 @@ export class EditorRuntime {
     let value = drag.startValue;
     if (drag.numeric.length > 0 && Number.isFinite(parsed)) {
       if (drag.kind === 'extrude') {
-        value = Math.min(8, Math.max(0.001, parsed));
+        value = Math.min(8, Math.max(-8, parsed));
+        if (Math.abs(value) < 0.001) {
+          value = parsed < 0 ? -0.001 : 0.001;
+        }
       } else if (drag.kind === 'bevel') {
         value = Math.min(4, Math.max(0.001, parsed));
       } else {

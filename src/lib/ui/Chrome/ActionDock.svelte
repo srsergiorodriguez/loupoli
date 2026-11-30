@@ -40,6 +40,13 @@
     if (action.kind === 'bevel' && !available(action.kind)) {
       return `${action.label} — select an interior edge with valence-three endpoints`;
     }
+    if (
+      action.kind === 'extrude' &&
+      session.snapshot.selectionMode === 'edge' &&
+      !session.snapshot.extrudeEdgesAvailable
+    ) {
+      return `${action.label} — select boundary edges`;
+    }
     return commandTooltipFor(action.command);
   }
 
@@ -61,7 +68,10 @@
     }
     const count = snapshot.selectedElements.length;
     if (kind === 'extrude') {
-      return snapshot.selectionMode === 'face' && count > 0;
+      return (
+        (snapshot.selectionMode === 'face' && count > 0) ||
+        (snapshot.selectionMode === 'edge' && snapshot.extrudeEdgesAvailable)
+      );
     }
     if (kind === 'inset') {
       return snapshot.selectionMode === 'face' && count === 1;

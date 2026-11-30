@@ -409,6 +409,7 @@ export interface EditorSnapshot {
   readonly actionState: MeshActionSnapshot | null;
   readonly loopSlideAvailable: boolean;
   readonly bevelAvailable: boolean;
+  readonly extrudeEdgesAvailable: boolean;
   readonly timelineVisible: boolean;
   readonly modifiers: readonly Modifier[];
   readonly modifiersActive: boolean;

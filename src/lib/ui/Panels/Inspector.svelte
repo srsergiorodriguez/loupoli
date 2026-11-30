@@ -327,8 +327,8 @@
       }
       if (mode === 'edge') {
         return session.snapshot.workspace === 'model'
-          ? 'Use the Action Dock to bevel this edge.'
-          : 'Bevel is available in the Model workspace.';
+          ? 'Extrude boundary edges or bevel from the Action Dock.'
+          : 'Extrude and bevel are available in the Model workspace.';
       }
       if (mode === 'face') {
         return 'Use Extrude or Inset below.';
@@ -339,7 +339,7 @@
       return 'Shared with the 3D viewport.';
     }
     if (mode === 'edge') {
-      return 'Select one edge to bevel; Bridge uses multiple edges.';
+      return 'Extrude boundary edges; Bridge uses multiple edges.';
     }
     if (mode === 'vertex') {
       return 'Merge or transform the selected vertices.';
@@ -2066,7 +2066,7 @@
                 />
               {/if}
             </ActionRow>
-            <p class="hint">Bevel: one edge at a time, from the Action Dock.</p>
+            <p class="hint">Extrude: boundary edges. Bevel: one edge from the Action Dock.</p>
           </div>
         {/if}
 

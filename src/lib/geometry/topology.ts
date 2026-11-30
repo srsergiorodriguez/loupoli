@@ -393,8 +393,8 @@ export function extrudeSelectedFaces(
   if (selected.size === 0) {
     throw new Error('Select at least one face to extrude.');
   }
-  if (!Number.isFinite(distance) || distance <= 0) {
-    throw new Error('Extrude distance must be positive.');
+  if (!Number.isFinite(distance) || distance === 0) {
+    throw new Error('Extrude distance must be non-zero.');
   }
   for (const face of selected) {
     if (face >= mesh.faceCount) {
@@ -520,6 +520,150 @@ export function extrudeSelectedFaces(
     } while (current !== start);
   }
 
+  return HalfEdgeMesh.fromPolygons(faces);
+}
+
+/**
+ * Extrude selected boundary edges into a new quad strip.
+ *
+ * Edge extrusion is only meaningful on an open boundary in a manifold DCEL.
+ * Duplicating an interior edge would attach a third face to that edge, which
+ * this kernel deliberately rejects. Selected boundary edges keep their
+ * adjacent face and gain a new quad; the new outer edge becomes the boundary.
+ */
+export function extrudeSelectedEdges(
+  mesh: HalfEdgeMesh,
+  indices: readonly number[],
+  distance = 0.25
+): HalfEdgeMesh {
+  const selected = new Set(
+    indices.filter((index) => Number.isInteger(index) && index >= 0)
+  );
+  if (selected.size === 0) {
+    throw new Error('Select at least one boundary edge to extrude.');
+  }
+  if (!Number.isFinite(distance) || distance === 0) {
+    throw new Error('Extrude distance must be non-zero.');
+  }
+
+  let ox = 0;
+  let oy = 0;
+  let oz = 0;
+  let nx = 0;
+  let ny = 0;
+  let nz = 0;
+  let faceCount = 0;
+  const boundaries: {
+    readonly from: number;
+    readonly to: number;
+    readonly face: number;
+    readonly faceHalfEdge: number;
+  }[] = [];
+  for (const edge of selected) {
+    if (edge < 0 || edge >= mesh.edgeCount) {
+      throw new RangeError(`Edge ${edge} is outside the mesh.`);
+    }
+    const halfEdge = mesh.edgeHalfEdge[edge];
+    const twin = mesh.heTwin[halfEdge];
+    let boundary: number;
+    let faceHalfEdge: number;
+    if (mesh.heFace[halfEdge] === -1) {
+      boundary = halfEdge;
+      faceHalfEdge = twin;
+    } else if (mesh.heFace[twin] === -1) {
+      boundary = twin;
+      faceHalfEdge = halfEdge;
+    } else {
+      throw new Error(
+        'Edge extrusion requires boundary edges; interior edges would become non-manifold.'
+      );
+    }
+    const from = mesh.heOrigin[boundary];
+    const to = mesh.halfEdgeDestination(boundary);
+    const dx = mesh.positions[to * 3] - mesh.positions[from * 3];
+    const dy = mesh.positions[to * 3 + 1] - mesh.positions[from * 3 + 1];
+    const dz = mesh.positions[to * 3 + 2] - mesh.positions[from * 3 + 2];
+    const normal = mesh.computeFaceNormal(mesh.heFace[faceHalfEdge]);
+    // The face normal crossed with the boundary direction points out of the
+    // face in its own plane, which is the natural continuation for an open
+    // strip. The opposite cross product would fold the new strip inward.
+    ox += normal[1] * dz - normal[2] * dy;
+    oy += normal[2] * dx - normal[0] * dz;
+    oz += normal[0] * dy - normal[1] * dx;
+    nx += normal[0];
+    ny += normal[1];
+    nz += normal[2];
+    faceCount += 1;
+    boundaries.push({
+      from,
+      to,
+      face: mesh.heFace[faceHalfEdge],
+      faceHalfEdge
+    });
+  }
+  let length = Math.hypot(ox, oy, oz);
+  let direction: Vec3;
+  if (length > 1e-9) {
+    direction = [ox / length, oy / length, oz / length];
+  } else {
+    length = Math.hypot(nx, ny, nz);
+    if (length <= 1e-9) {
+      throw new Error('The selected boundary edges have no extrusion direction.');
+    }
+    direction = [nx / length, ny / length, nz / length];
+  }
+
+  const duplicate = new Map<number, Vec3>();
+  for (const boundary of boundaries) {
+    for (const vertex of [boundary.from, boundary.to]) {
+      if (!duplicate.has(vertex)) {
+        duplicate.set(vertex, [
+          mesh.positions[vertex * 3] + direction[0] * distance,
+          mesh.positions[vertex * 3 + 1] + direction[1] * distance,
+          mesh.positions[vertex * 3 + 2] + direction[2] * distance
+        ]);
+      }
+    }
+  }
+
+  const faces = meshFaceSpecs(mesh);
+  for (const boundary of boundaries) {
+    const topFrom = duplicate.get(boundary.from);
+    const topTo = duplicate.get(boundary.to);
+    if (!topFrom || !topTo) {
+      throw new Error('Edge extrude duplicate vertex is missing.');
+    }
+    const uvFromOffset = mesh.heNext[boundary.faceHalfEdge] * 2;
+    const uvToOffset = boundary.faceHalfEdge * 2;
+    const fromUv: Vec2 = [
+      mesh.heUv[uvFromOffset],
+      mesh.heUv[uvFromOffset + 1]
+    ];
+    const toUv: Vec2 = [mesh.heUv[uvToOffset], mesh.heUv[uvToOffset + 1]];
+    faces.push({
+      material: mesh.faceMaterial[boundary.face],
+      corners: [
+        {
+          position: [
+            mesh.positions[boundary.from * 3],
+            mesh.positions[boundary.from * 3 + 1],
+            mesh.positions[boundary.from * 3 + 2]
+          ] as Vec3,
+          uv: fromUv
+        },
+        {
+          position: [
+            mesh.positions[boundary.to * 3],
+            mesh.positions[boundary.to * 3 + 1],
+            mesh.positions[boundary.to * 3 + 2]
+          ] as Vec3,
+          uv: toUv
+        },
+        { position: [...topTo] as Vec3, uv: toUv },
+        { position: [...topFrom] as Vec3, uv: fromUv }
+      ]
+    });
+  }
   return HalfEdgeMesh.fromPolygons(faces);
 }
 

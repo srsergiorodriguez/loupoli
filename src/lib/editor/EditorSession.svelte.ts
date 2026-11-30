@@ -122,6 +122,7 @@ const INITIAL_SNAPSHOT: EditorSnapshot = {
   actionState: null,
   loopSlideAvailable: false,
   bevelAvailable: false,
+  extrudeEdgesAvailable: false,
   timelineVisible: false,
   modifiers: [],
   modifiersActive: false,
