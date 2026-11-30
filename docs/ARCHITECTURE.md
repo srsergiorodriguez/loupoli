@@ -333,9 +333,9 @@ These are checked in development builds and in tests after every structural oper
 
 | Operation | Core shape | Key risk |
 |---|---|---|
-| Extrude | Duplicate a face/region boundary loop, create side quads, update twins/next. | Correct boundary stitching for region vs individual faces. |
+| Extrude | Duplicate a face/region boundary loop, create side quads, update twins/next, and carry compatible seams onto duplicated edges. | Correct boundary stitching for region vs individual faces; keep the new cap selected. |
 | Inset | Create an inner offset loop and a ring of quads. | Self-intersection on unusually small/non-convex faces; clamp or reject. |
-| Loop cut | Walk a quad ring, split each crossed edge and face. | Non-quad blockers; stop cleanly and preview the blocked point. |
+| Loop cut | Walk a quad ring, split each crossed edge and face, and transfer seams across split segments. | Non-quad blockers; stop cleanly and preview the blocked point. |
 | Weld | Merge vertices by tolerance, remove degenerate faces, repair twins. | Non-manifold results; reject or surface a warning. |
 | Seam toggle | Flip an edge flag only. | No topology effect; still a command for undo and persistence. |
 

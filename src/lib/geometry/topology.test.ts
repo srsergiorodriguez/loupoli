@@ -4,6 +4,7 @@ import { createCubeMesh, createGridMesh, createQuadSphereMesh } from './primitiv
 import {
   bridgeSelectedEdges,
   deleteSelectedElements,
+  extrudeFaceRegion,
   extrudeSelectedEdges,
   extrudeSelectedFaces,
   insetSelectedFace,
@@ -170,6 +171,90 @@ describe('destructive element deletion', () => {
     const result = extrudeSelectedEdges(grid, pair!, 0.2);
     expect(result.faceCount).toBe(grid.faceCount + 2);
     expect(() => result.validate()).not.toThrow();
+  });
+
+  it('reports the new cap faces from a face extrusion', () => {
+    const cube = createCubeMesh(1);
+    const result = extrudeFaceRegion(cube, [0], 0.25);
+    expect(result.capFaces).toHaveLength(1);
+    expect(result.capFaces[0]).toBeGreaterThanOrEqual(0);
+    expect(result.capFaces[0]).toBeLessThan(result.mesh.faceCount);
+  });
+
+  it('preserves unrelated seams when deleting a face', () => {
+    const grid = createGridMesh(3, 3);
+    let boundary = -1;
+    for (let edge = 0; edge < grid.edgeCount; edge += 1) {
+      const halfEdge = grid.edgeHalfEdge[edge];
+      if (grid.heFace[halfEdge] === -1 || grid.heFace[grid.heTwin[halfEdge]] === -1) {
+        boundary = edge;
+        break;
+      }
+    }
+    expect(boundary).toBeGreaterThanOrEqual(0);
+    grid.setEdgeSeam(boundary, true);
+    const result = deleteSelectedElements(grid, 'face', [grid.faceCount - 1]);
+    expect(
+      Array.from({ length: result.edgeCount }, (_, index) =>
+        result.isEdgeSeam(index)
+      )
+    ).toContain(true);
+  });
+
+  it('preserves a seam through a loop cut', () => {
+    const cube = createCubeMesh(1);
+    const edge = 0;
+    cube.setEdgeSeam(edge, true);
+    const result = loopCutFromEdge(cube, edge);
+    expect(
+      Array.from({ length: result.edgeCount }, (_, index) =>
+        result.isEdgeSeam(index)
+      )
+    ).toContain(true);
+  });
+
+  it('carries a boundary seam through face extrusion', () => {
+    const cube = createCubeMesh(1);
+    const start = cube.faceHalfEdge[0];
+    cube.setEdgeSeam(cube.heEdge[start], true);
+    const result = extrudeSelectedFaces(cube, [0], 0.25);
+    expect(
+      Array.from({ length: result.edgeCount }, (_, index) =>
+        result.isEdgeSeam(index)
+      )
+    ).toContain(true);
+  });
+
+  it('carries a boundary seam through inset', () => {
+    const cube = createCubeMesh(1);
+    const start = cube.faceHalfEdge[0];
+    cube.setEdgeSeam(cube.heEdge[start], true);
+    const result = insetSelectedFace(cube, 0, 0.2);
+    expect(
+      Array.from({ length: result.edgeCount }, (_, index) =>
+        result.isEdgeSeam(index)
+      )
+    ).toContain(true);
+  });
+
+  it('carries a boundary seam through edge extrusion', () => {
+    const grid = createGridMesh(2, 2);
+    let boundary = -1;
+    for (let edge = 0; edge < grid.edgeCount; edge += 1) {
+      const halfEdge = grid.edgeHalfEdge[edge];
+      if (grid.heFace[halfEdge] === -1 || grid.heFace[grid.heTwin[halfEdge]] === -1) {
+        boundary = edge;
+        break;
+      }
+    }
+    expect(boundary).toBeGreaterThanOrEqual(0);
+    grid.setEdgeSeam(boundary, true);
+    const result = extrudeSelectedEdges(grid, [boundary], 0.25);
+    expect(
+      Array.from({ length: result.edgeCount }, (_, index) =>
+        result.isEdgeSeam(index)
+      )
+    ).toContain(true);
   });
 
   it('rejects edge extrusion on an interior edge', () => {

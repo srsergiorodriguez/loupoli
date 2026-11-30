@@ -986,6 +986,15 @@ export class EditorSession {
     return this.runtime?.beginUvDrag(x, y, width, height) ?? false;
   }
 
+  beginUvGizmoDrag(
+    x: number,
+    y: number,
+    width: number,
+    height: number
+  ): boolean {
+    return this.runtime?.beginUvGizmoDrag(x, y, width, height) ?? false;
+  }
+
   updateUvDrag(
     x: number,
     y: number,
@@ -1014,6 +1023,10 @@ export class EditorSession {
 
   unwrapUv(): void {
     this.runtime?.unwrapUv();
+  }
+
+  projectUvFromView(): void {
+    this.runtime?.projectUvFromView();
   }
 
   setPixelArtMode(enabled: boolean): void {

@@ -55,6 +55,10 @@ The Pencil toggle sits before Snap in the status bar and is stored in `localStor
 | Two-sided (Mesh Inspector) | Render backfaces for billboard/foliage cards. Works with Cutout or Blend texture alpha. |
 | Texture + Wire | Texture surface plus a front-only topological wire overlay. Back edges are depth-occluded. |
 | Select object in Paint | Activates that object's assigned texture for painting; selecting another object switches to its texture automatically. |
+| UV Unwrap | In the UV toolbar, unwraps the selected faces only when a face selection exists; otherwise unwraps all charts. Unselected UVs stay untouched. |
+| Project from view | In the UV toolbar, maps the selected faces from the current 3D view into 0–1. Useful for placing a window, door, sign, or button on a reference texture. |
+| UV transform gizmo | Edge, face, island, and multi-corner vertex selections show a 2D gizmo at their median: drag U/V for move or scale, or the ring to rotate. Single vertices are dragged directly. |
+| UV selection drag | Drag starts from an already selected element without changing the selection. Multi toggles an element on a click without movement, never during a drag. |
 | Merge textures | With two or more textured objects selected, pack their UV layouts into one shared atlas. Texture layers are flattened; the operation is undoable. |
 | Export model | Import / Export opens the shared OBJ/GLB dialog. Choose active/selected/scene scope, texture or export-time atlas, OBJ axis/scale, or GLB clip/range/FPS, camera/light, and procedural-modulator options. |
 | ActionDock | Tap/click Extrude, Inset, Bevel, Loop Cut, or Loop Slide to arm it. Drag up/right to set the amount; release applies. Drag down/left or type a negative amount to extrude inward. Extrude treats connected selected faces as one region (Blender's Extrude Region); edge extrusion works only on boundary edges. Type an exact amount then Enter; Esc cancels. Bevel amount is a world-space width. Subdivide splits the selected faces into triangles, or the whole mesh into quads when nothing is selected. |

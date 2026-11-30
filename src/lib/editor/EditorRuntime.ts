@@ -27,6 +27,7 @@ import {
   bridgeSelectedEdges,
   deleteSelectedElements,
   deletionLabel,
+  extrudeFaceRegion,
   extrudeSelectedEdges,
   extrudeSelectedFaces,
   collectEdgeLoop,
@@ -107,6 +108,12 @@ import {
 } from '../texture/TextureAsset';
 import { TextureLibrary } from '../texture/TextureLibrary';
 import { rotateUv, scaleUv, uvMedian, uvScaleFactor } from '../uv/uvTransform';
+import {
+  pickUvGizmoHandle,
+  uvGizmoLayout,
+  type UvGizmoHandle
+} from '../uv/uvGizmo';
+import { fitProjectedUvs } from '../uv/projectFromView';
 import {
   applyPostEffects,
   createRenderEffect,
@@ -602,6 +609,7 @@ interface UvDrag {
   readonly startUv: Vec2;
   readonly startAngle: number;
   readonly startDistance: number;
+  readonly axisLock: UvAxisLock;
 }
 
 /** Most recent loop cut, used by the separate Loop Slide action. */
@@ -805,6 +813,7 @@ export class EditorRuntime {
     pointerType: PointerSample['pointerType'];
   } | null = null;
   private uvDrag: UvDrag | null = null;
+  private uvGizmoHandle: UvGizmoHandle | null = null;
   private pointerSelectionHit = false;
   private uvPendingClick: {
     corners: number[];
@@ -812,6 +821,7 @@ export class EditorRuntime {
     startX: number;
     startY: number;
     chart: number;
+    action: 'replace' | 'remove';
   } | null = null;
   private uvRevision = 0;
   private uvError: string | null = null;
@@ -3494,7 +3504,11 @@ export class EditorRuntime {
       additive,
       before
     );
+    const pending = this.uvPendingClick;
     this.recordSelection(before, 'Select UV element');
+    if (pending) {
+      this.uvPendingClick = pending;
+    }
     return result;
   }
 
@@ -3525,41 +3539,50 @@ export class EditorRuntime {
       return false;
     }
     this.uvActiveChart = hit.chart;
-    const allSelected = hit.corners.every((corner) =>
+    const selectionHit = hit.corners.some((corner) =>
       this.uvSelection.has(corner)
     );
     const combine: SelectionCombineMode = additive
       ? 'add'
       : this.selectionCombineMode;
-    const exactMode =
-      this.uvSelectionMode === 'vertex' || this.uvSelectionMode === 'edge';
-    if (combine === 'subtract') {
-      for (const corner of hit.corners) {
-        this.uvSelection.delete(corner);
-      }
-    } else if (combine === 'add') {
-      if (allSelected) {
-        for (const corner of hit.corners) {
-          this.uvSelection.delete(corner);
-        }
-      } else {
-        for (const corner of hit.corners) {
-          this.uvSelection.add(corner);
-        }
-      }
-    } else if (!allSelected || exactMode) {
-      this.uvSelection.clear();
-      for (const corner of hit.corners) {
-        this.uvSelection.add(corner);
-      }
-    } else if (this.uvSelection.size > hit.corners.length) {
-      this.uvPendingClick = {
+    // Pointer-down on an existing selection must not mutate it: it can become
+    // a drag. The click/toggle decision waits for pointer-up without motion.
+    if (selectionHit) {
+      const pending = {
         corners: [...hit.corners],
         before,
         startX: x,
         startY: y,
-        chart: hit.chart
+        chart: hit.chart,
+        action:
+          (combine === 'add' || combine === 'subtract'
+            ? 'remove'
+            : 'replace') as 'replace' | 'remove'
       };
+      this.uvRevision += 1;
+      this.linkUvSelectionTo3d();
+      this.publish();
+      // Publish may synchronize the 3D selection into the UV set. Restore the
+      // deferred click after that sync so the click is resolved on pointer-up.
+      this.uvPendingClick = pending;
+      return true;
+    }
+    if (combine === 'subtract') {
+      // Subtracting an unselected element is a no-op; do not start a drag on
+      // an unrelated existing selection.
+      this.uvRevision += 1;
+      this.publish();
+      return false;
+    }
+    if (combine === 'add') {
+      for (const corner of hit.corners) {
+        this.uvSelection.add(corner);
+      }
+    } else {
+      this.uvSelection.clear();
+      for (const corner of hit.corners) {
+        this.uvSelection.add(corner);
+      }
     }
     this.uvRevision += 1;
     this.linkUvSelectionTo3d();
@@ -3620,6 +3643,7 @@ export class EditorRuntime {
     this.uvSelection.clear();
     this.uvActiveChart = null;
     this.uvRevision += 1;
+    this.linkUvSelectionTo3d();
     this.publish();
     this.recordSelection(before, 'Clear UV selection');
   }
@@ -4185,9 +4209,18 @@ export class EditorRuntime {
     if (!node) {
       return;
     }
+    const selectedFaces =
+      this.selection.mode === 'face'
+        ? this.selection
+            .values()
+            .filter((face) => face >= 0 && face < node.mesh.faceCount)
+        : [];
     try {
       const before = node.mesh.heUv.slice();
-      const charts = extractUvCharts(node.mesh);
+      const charts = extractUvCharts(
+        node.mesh,
+        selectedFaces.length > 0 ? new Set(selectedFaces) : undefined
+      );
       const pinnedCorners = [...this.uvPins].filter(
         (corner) => corner >= 0 && corner < node.mesh.halfEdgeCount
       );
@@ -4200,10 +4233,18 @@ export class EditorRuntime {
         node.mesh,
         node.id,
         before,
-        after
+        after,
+        selectedFaces.length > 0
+          ? `Unwrap ${selectedFaces.length} selected face${selectedFaces.length === 1 ? '' : 's'}`
+          : 'Unwrap UV charts'
       );
       this.uvError = null;
       this.history.execute(command);
+      if (selectedFaces.length > 0) {
+        this.selectUvCornersForFaces(node, selectedFaces);
+        this.selection.setContext(node.id, 'face');
+        this.selection.setValues(selectedFaces);
+      }
       this.uvBaseProjection = null;
       this.uvRevision += 1;
       this.publish();
@@ -4224,6 +4265,99 @@ export class EditorRuntime {
     }
   }
 
+  /**
+   * Planar-project the selected faces through the current 3D view.
+   *
+   * The selected screen bounds are fitted into 0–1 while preserving the view
+   * aspect. This is the quick path for windows, signs, buttons, and other
+   * reference-derived details that need their own atlas island.
+   */
+  projectUvFromView(): void {
+    const node = this.getActiveNode();
+    if (
+      !node ||
+      this.selection.mode !== 'face' ||
+      this.selection.count === 0
+    ) {
+      this.uvError = 'Select faces to project into UV space.';
+      this.publish();
+      return;
+    }
+    const faces = this.selection
+      .values()
+      .filter((face) => face >= 0 && face < node.mesh.faceCount);
+    if (faces.length === 0) {
+      return;
+    }
+    const parent = node.parentId
+      ? this.document.getGroup(node.parentId)
+      : null;
+    const matrix = transformMatrix(
+      worldTransformForNode(node.transform, parent?.transform ?? null)
+    );
+    const projected = new Map<number, { x: number; y: number }>();
+    for (const face of faces) {
+      const start = node.mesh.faceHalfEdge[face];
+      let current = start;
+      do {
+        const vertex = node.mesh.heOrigin[current];
+        if (!projected.has(vertex)) {
+          const world = new Vector3(
+            node.mesh.positions[vertex * 3],
+            node.mesh.positions[vertex * 3 + 1],
+            node.mesh.positions[vertex * 3 + 2]
+          ).applyMatrix4(matrix);
+          const screen = this.renderer.worldToClient(world);
+          if (!screen) {
+            this.uvError = 'The selected faces are outside the current view.';
+            this.publish();
+            return;
+          }
+          projected.set(vertex, screen);
+        }
+        current = node.mesh.heNext[current];
+      } while (current !== start);
+    }
+    const fitted = fitProjectedUvs(projected);
+    const before = node.mesh.heUv.slice();
+    const after = before.slice();
+    const corners: number[] = [];
+    for (const face of faces) {
+      const start = node.mesh.faceHalfEdge[face];
+      let current = start;
+      do {
+        const vertex = node.mesh.heOrigin[current];
+        const uv = fitted.get(vertex);
+        if (uv) {
+          after[current * 2] = uv[0];
+          after[current * 2 + 1] = uv[1];
+        }
+        corners.push(current);
+        current = node.mesh.heNext[current];
+      } while (current !== start);
+    }
+    try {
+      this.history.execute(
+        new ReplaceUvCommand(node.mesh, node.id, before, after, 'Project UVs from view')
+      );
+      this.uvSelection.clear();
+      for (const corner of corners) this.uvSelection.add(corner);
+      this.uvActiveChart = extractUvCharts(node.mesh).findIndex((chart) =>
+        chart.faces.some((face) => faces.includes(face))
+      );
+      this.uvError = null;
+      this.uvBaseProjection = null;
+      this.uvRevision += 1;
+      this.selection.setContext(node.id, 'face');
+      this.selection.setValues(faces);
+      this.syncScene();
+      this.publish();
+    } catch (error) {
+      this.uvError = this.errorMessage(error);
+      this.publish();
+    }
+  }
+
   /** Draw the UV layout into the panel canvas. */
   drawUvView(canvas: HTMLCanvasElement, width: number, height: number): void {
     const node = this.getActiveNode();
@@ -4234,6 +4368,22 @@ export class EditorRuntime {
     const nodeTexture = this.textureLibrary.get(
       this.effectiveNodeTextureId(node) ?? node.textureId
     );
+    const gizmo =
+      this.uvSelection.size > 0 &&
+      (this.uvSelectionMode !== 'vertex' || this.uvSelection.size > 1)
+        ? {
+            layout: uvGizmoLayout(
+              uvMedian(
+                [...this.uvSelection].map((corner) =>
+                  node.mesh.getCornerUv(corner)
+                )
+              ),
+              projection
+            ),
+            mode: this.uvTransformMode,
+            active: this.uvGizmoHandle
+          }
+        : undefined;
     drawUvCanvas(
       canvas,
       node.mesh,
@@ -4251,7 +4401,8 @@ export class EditorRuntime {
             textureWidth: nodeTexture?.width ?? this.textureStack.width,
             textureHeight: nodeTexture?.height ?? this.textureStack.height
           }
-        : undefined
+        : undefined,
+      gizmo
     );
   }
 
@@ -5471,7 +5622,26 @@ export class EditorRuntime {
     width: number,
     height: number
   ): boolean {
+    return this.startUvDrag(
+      x,
+      y,
+      width,
+      height,
+      this.uvTransformMode,
+      this.uvAxisLock
+    );
+  }
+
+  private startUvDrag(
+    x: number,
+    y: number,
+    width: number,
+    height: number,
+    mode: UvTransformMode,
+    axisLock: UvAxisLock
+  ): boolean {
     const node = this.getActiveNode();
+    this.uvGizmoHandle = null;
     if (!node || this.uvSelection.size === 0) {
       return false;
     }
@@ -5496,17 +5666,68 @@ export class EditorRuntime {
       1e-6,
       Math.hypot(startUv[0] - pivot[0], startUv[1] - pivot[1])
     );
-    this.uvDragScale = this.uvTransformMode === 'scale' ? 1 : null;
+    this.uvDragScale = mode === 'scale' ? 1 : null;
     this.uvDrag = {
       node,
-      mode: this.uvTransformMode,
+      mode,
       corners,
       before,
       pivot,
       startUv,
       startAngle,
-      startDistance
+      startDistance,
+      axisLock
     };
+    return true;
+  }
+
+  /**
+   * Start a transform from a 2D UV gizmo handle.
+   *
+   * A single vertex remains direct-manipulation only; multi-corner vertex,
+   * edge, face, and island selections get the explicit U/V and rotation
+   * handles.
+   */
+  beginUvGizmoDrag(
+    x: number,
+    y: number,
+    width: number,
+    height: number
+  ): boolean {
+    const node = this.getActiveNode();
+    if (
+      !node ||
+      !this.uvOpen ||
+      this.uvSelection.size === 0 ||
+      (this.uvSelectionMode === 'vertex' && this.uvSelection.size < 2)
+    ) {
+      return false;
+    }
+    const corners = Array.from(this.uvSelection)
+      .filter((corner) => corner >= 0 && corner < node.mesh.halfEdgeCount);
+    if (corners.length === 0) {
+      return false;
+    }
+    const pivot = uvMedian(corners.map((corner) => node.mesh.getCornerUv(corner)));
+    const projection = this.uvProjection(node.mesh, width, height);
+    const layout = uvGizmoLayout(pivot, projection);
+    const handle = pickUvGizmoHandle(
+      layout,
+      this.uvTransformMode,
+      x,
+      y
+    );
+    if (!handle) {
+      return false;
+    }
+    const axisLock = handle === 'u' ? 'u' : handle === 'v' ? 'v' : null;
+    if (!this.startUvDrag(x, y, width, height, this.uvTransformMode, axisLock)) {
+      return false;
+    }
+    this.uvGizmoHandle = handle;
+    this.uvPendingClick = null;
+    this.uvRevision += 1;
+    this.publish();
     return true;
   }
 
@@ -5595,9 +5816,9 @@ export class EditorRuntime {
     if (drag.mode === 'move') {
       let du = (current[0] - drag.startUv[0]) * precision;
       let dv = (current[1] - drag.startUv[1]) * precision;
-      if (this.uvAxisLock === 'u') {
+      if (drag.axisLock === 'u') {
         dv = 0;
-      } else if (this.uvAxisLock === 'v') {
+      } else if (drag.axisLock === 'v') {
         du = 0;
       }
       if (this.snapEnabled) {
@@ -5645,7 +5866,7 @@ export class EditorRuntime {
           drag.before[index],
           drag.pivot,
           factor,
-          this.uvAxisLock
+          drag.axisLock
         );
       }
     }
@@ -5688,9 +5909,15 @@ export class EditorRuntime {
     if (!pending) {
       return;
     }
-    this.uvSelection.clear();
-    for (const corner of pending.corners) {
-      this.uvSelection.add(corner);
+    if (pending.action === 'remove') {
+      for (const corner of pending.corners) {
+        this.uvSelection.delete(corner);
+      }
+    } else {
+      this.uvSelection.clear();
+      for (const corner of pending.corners) {
+        this.uvSelection.add(corner);
+      }
     }
     this.uvActiveChart = pending.chart;
     this.uvRevision += 1;
@@ -5708,6 +5935,7 @@ export class EditorRuntime {
     }
     this.uvDrag = null;
     this.uvDragScale = null;
+    this.uvGizmoHandle = null;
     const after = drag.corners.map((corner) => drag.node.mesh.getCornerUv(corner));
     const changed = after.some((uv, index) =>
       uv.some(
@@ -5832,6 +6060,7 @@ export class EditorRuntime {
   cancelUvDrag(): void {
     this.uvPendingClick = null;
     this.uvDragScale = null;
+    this.uvGizmoHandle = null;
     const drag = this.uvDrag;
     if (!drag) {
       return;
@@ -11566,15 +11795,20 @@ export class EditorRuntime {
     }
     const indices = this.selection.values();
     try {
-      const after = extrudeSelectedFaces(node.mesh, indices);
+      const result = extrudeFaceRegion(node.mesh, indices);
       const command = new ReplaceMeshCommand(
         node,
         node.mesh,
-        after,
+        result.mesh,
         `Extrude ${indices.length} face${indices.length === 1 ? '' : 's'}`
       );
       this.selection.clear();
       this.history.execute(command);
+      this.selection.setContext(node.id, 'face');
+      this.selection.setValues(result.capFaces);
+      this.selectUvCornersForFaces(node, result.capFaces);
+      this.syncScene();
+      this.publish();
     } catch (error) {
       this.projectError = this.errorMessage(error);
       this.publish();
@@ -12520,12 +12754,25 @@ export class EditorRuntime {
 
     const label =
       drag.kind === 'extrude'
-        ? `Extrude ${drag.selection.length} face${drag.selection.length === 1 ? '' : 's'}`
+        ? drag.selection.length === 1
+          ? drag.selectionMode === 'edge'
+            ? 'Extrude 1 edge'
+            : 'Extrude 1 face'
+          : drag.selectionMode === 'edge'
+            ? `Extrude ${drag.selection.length} edges`
+            : `Extrude ${drag.selection.length} faces`
         : drag.kind === 'inset'
           ? 'Inset face'
           : drag.kind === 'bevel'
             ? 'Bevel edge'
             : 'Loop cut';
+    const capFaces =
+      drag.kind === 'extrude' && drag.selectionMode === 'face'
+        ? Array.from(
+            { length: drag.selection.length },
+            (_, index) => drag.before.faceCount - drag.selection.length + index
+          )
+        : null;
     this.selection.clear();
     const loopTransition: ReplaceMeshLoopTransition | null =
       drag.kind === 'loop-cut' && drag.edgeIndex !== null
@@ -12555,6 +12802,12 @@ export class EditorRuntime {
         this.syncScene();
         this.publish();
       }
+    } else if (capFaces) {
+      this.selection.setContext(drag.node.id, 'face');
+      this.selection.setValues(capFaces);
+      this.selectUvCornersForFaces(drag.node, capFaces);
+      this.syncScene();
+      this.publish();
     }
   }
 
@@ -16454,6 +16707,30 @@ export class EditorRuntime {
     this.rebuildUvSelection();
   }
 
+  /** Select all corners of the given faces in the UV editor. */
+  private selectUvCornersForFaces(node: MeshNode, faces: readonly number[]): void {
+    this.uvSelection.clear();
+    const selected = new Set(faces);
+    let chart: number | null = null;
+    const charts = extractUvCharts(node.mesh);
+    for (let index = 0; index < charts.length; index += 1) {
+      if (charts[index].faces.some((face) => selected.has(face))) {
+        chart = index;
+        break;
+      }
+    }
+    for (const face of faces) {
+      const start = node.mesh.faceHalfEdge[face];
+      let current = start;
+      do {
+        this.uvSelection.add(current);
+        current = node.mesh.heNext[current];
+      } while (current !== start);
+    }
+    this.uvActiveChart = chart;
+    this.uvRevision += 1;
+  }
+
   /**
    * Highlight the 3D faces owning the selected UV corners.
    *
@@ -16464,7 +16741,13 @@ export class EditorRuntime {
    */
   private linkUvSelectionTo3d(): void {
     const node = this.getActiveNode();
-    if (!node || this.uvSelection.size === 0) {
+    if (!node) {
+      return;
+    }
+    if (this.uvSelection.size === 0) {
+      this.selection.clear();
+      this.lastUvSourceSignature = this.uvSourceSignature();
+      this.syncScene();
       return;
     }
     const faces = new Set<number>();

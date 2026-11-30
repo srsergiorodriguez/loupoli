@@ -7,6 +7,133 @@ import {
 } from './HalfEdgeMesh';
 import type { SelectionMode } from '../scene/MeshNode';
 
+/** Squared distance from a point to a 3D segment. */
+function pointSegmentDistanceSq(
+  px: number,
+  py: number,
+  pz: number,
+  ax: number,
+  ay: number,
+  az: number,
+  bx: number,
+  by: number,
+  bz: number
+): number {
+  const dx = bx - ax;
+  const dy = by - ay;
+  const dz = bz - az;
+  const lengthSq = dx * dx + dy * dy + dz * dz;
+  if (lengthSq <= 1e-18) {
+    return (px - ax) ** 2 + (py - ay) ** 2 + (pz - az) ** 2;
+  }
+  const t = Math.max(
+    0,
+    Math.min(1, ((px - ax) * dx + (py - ay) * dy + (pz - az) * dz) / lengthSq)
+  );
+  return (
+    (px - (ax + dx * t)) ** 2 +
+    (py - (ay + dy * t)) ** 2 +
+    (pz - (az + dz * t)) ** 2
+  );
+}
+
+/**
+ * Transfer seams that survive as whole edges or split segments.
+ *
+ * This covers loop cuts and other rebuilds that split edges without changing
+ * their supporting line. New perpendicular edges are intentionally unseamed.
+ */
+function transferSegmentSeams(
+  source: HalfEdgeMesh,
+  result: HalfEdgeMesh
+): void {
+  const sourceSeams: {
+    readonly ax: number;
+    readonly ay: number;
+    readonly az: number;
+    readonly bx: number;
+    readonly by: number;
+    readonly bz: number;
+    readonly tolerance: number;
+  }[] = [];
+  for (let edge = 0; edge < source.edgeCount; edge += 1) {
+    if (!source.isEdgeSeam(edge)) {
+      continue;
+    }
+    const [a, b] = source.getEdgeVertices(edge);
+    const ax = source.positions[a * 3];
+    const ay = source.positions[a * 3 + 1];
+    const az = source.positions[a * 3 + 2];
+    const bx = source.positions[b * 3];
+    const by = source.positions[b * 3 + 1];
+    const bz = source.positions[b * 3 + 2];
+    sourceSeams.push({
+      ax,
+      ay,
+      az,
+      bx,
+      by,
+      bz,
+      tolerance: 1e-7 * (1 + Math.hypot(bx - ax, by - ay, bz - az))
+    });
+  }
+  if (sourceSeams.length === 0) {
+    return;
+  }
+  for (let edge = 0; edge < result.edgeCount; edge += 1) {
+    const [a, b] = result.getEdgeVertices(edge);
+    const ax = result.positions[a * 3];
+    const ay = result.positions[a * 3 + 1];
+    const az = result.positions[a * 3 + 2];
+    const bx = result.positions[b * 3];
+    const by = result.positions[b * 3 + 1];
+    const bz = result.positions[b * 3 + 2];
+    for (const seam of sourceSeams) {
+      if (
+        pointSegmentDistanceSq(ax, ay, az, seam.ax, seam.ay, seam.az, seam.bx, seam.by, seam.bz) <=
+          seam.tolerance ** 2 &&
+        pointSegmentDistanceSq(bx, by, bz, seam.ax, seam.ay, seam.az, seam.bx, seam.by, seam.bz) <=
+          seam.tolerance ** 2
+      ) {
+        result.setEdgeSeam(edge, true);
+        break;
+      }
+    }
+  }
+}
+
+/** Mark a result edge between two exact positions when it exists. */
+function markSeamByPosition(
+  mesh: HalfEdgeMesh,
+  a: Vec3,
+  b: Vec3
+): void {
+  const key = (position: Vec3): string =>
+    `${Math.fround(position[0])}|${Math.fround(position[1])}|${Math.fround(position[2])}`;
+  const from = key(a);
+  const to = key(b);
+  for (let edge = 0; edge < mesh.edgeCount; edge += 1) {
+    const [first, second] = mesh.getEdgeVertices(edge);
+    const firstKey = key([
+      mesh.positions[first * 3],
+      mesh.positions[first * 3 + 1],
+      mesh.positions[first * 3 + 2]
+    ]);
+    const secondKey = key([
+      mesh.positions[second * 3],
+      mesh.positions[second * 3 + 1],
+      mesh.positions[second * 3 + 2]
+    ]);
+    if (
+      (firstKey === from && secondKey === to) ||
+      (firstKey === to && secondKey === from)
+    ) {
+      mesh.setEdgeSeam(edge, true);
+      return;
+    }
+  }
+}
+
 /** Human-readable plural labels for element deletion. */
 export function deletionLabel(
   mode: SelectionMode,
@@ -109,7 +236,9 @@ export function deleteSelectedElements(
     remaining.push({ corners, material: mesh.faceMaterial[face] });
   }
 
-  return HalfEdgeMesh.fromPolygons(remaining);
+  const result = HalfEdgeMesh.fromPolygons(remaining);
+  transferSegmentSeams(mesh, result);
+  return result;
 }
 
 /** Rebuild every face of a mesh into immutable builder specs. */
@@ -143,7 +272,8 @@ export function meshFaceSpecs(mesh: HalfEdgeMesh): MeshFaceSpec[] {
  *
  * Collapsed faces are dropped; the DCEL builder then rejects non-manifold
  * results instead of leaving a silently broken mesh. Per-corner UVs of
- * surviving corners are preserved, while edge seam flags are not yet remapped.
+ * surviving corners are preserved, and seams on edges that did not move are
+ * transferred when they remain coherent.
  */
 export function mergeSelectedVertices(
   mesh: HalfEdgeMesh,
@@ -218,7 +348,9 @@ export function mergeSelectedVertices(
   if (faces.length === 0) {
     throw new Error('Merging those vertices would remove every face.');
   }
-  return HalfEdgeMesh.fromPolygons(faces);
+  const result = HalfEdgeMesh.fromPolygons(faces);
+  transferSegmentSeams(mesh, result);
+  return result;
 }
 
 /** One selected boundary edge in its outward boundary direction. */
@@ -371,7 +503,18 @@ export function bridgeSelectedEdges(
     });
   }
 
-  return HalfEdgeMesh.fromPolygons(faces);
+  const result = HalfEdgeMesh.fromPolygons(faces);
+  transferSegmentSeams(mesh, result);
+  return result;
+}
+
+/** Result of a face-region extrusion, including its new cap faces. */
+export interface FaceExtrudeResult {
+  readonly mesh: HalfEdgeMesh;
+  /** Indices of the new cap faces, in the selected-face order. */
+  readonly capFaces: readonly number[];
+  /** Indices of the new boundary side walls. */
+  readonly sideFaces: readonly number[];
 }
 
 /**
@@ -380,19 +523,21 @@ export function bridgeSelectedEdges(
  * Every vertex of the region is duplicated by the extrusion distance. The
  * original selected faces are removed, duplicate vertices form the new top
  * faces, and boundary half-edges generate side quads. UVs and materials are
- * copied; edge seam flags are not yet remapped.
+ * copied; compatible seam flags are carried onto unchanged and duplicated
+ * edges.
  */
-export function extrudeSelectedFaces(
+export function extrudeFaceRegion(
   mesh: HalfEdgeMesh,
   indices: readonly number[],
   distance = 0.25
-): HalfEdgeMesh {
+): FaceExtrudeResult {
   const selected = new Set(
     indices.filter((index) => Number.isInteger(index) && index >= 0)
   );
   if (selected.size === 0) {
     throw new Error('Select at least one face to extrude.');
   }
+  const selectedFaces = [...selected];
   if (!Number.isFinite(distance) || distance === 0) {
     throw new Error('Extrude distance must be non-zero.');
   }
@@ -447,7 +592,9 @@ export function extrudeSelectedFaces(
     }
   }
 
-  for (const face of selected) {
+  const capFaces: number[] = [];
+  for (const face of selectedFaces) {
+    capFaces.push(faces.length);
     const corners: MeshCornerSpec[] = [];
     const start = mesh.faceHalfEdge[face];
     let current = start;
@@ -467,7 +614,8 @@ export function extrudeSelectedFaces(
     faces.push({ corners, material: mesh.faceMaterial[face] });
   }
 
-  for (const face of selected) {
+  const sideFaces: number[] = [];
+  for (const face of selectedFaces) {
     const start = mesh.faceHalfEdge[face];
     let current = start;
     do {
@@ -487,6 +635,7 @@ export function extrudeSelectedFaces(
       }
       const uvAOffset = current * 2;
       const uvBOffset = next * 2;
+      sideFaces.push(faces.length);
       faces.push({
         material: mesh.faceMaterial[face],
         corners: [
@@ -520,7 +669,35 @@ export function extrudeSelectedFaces(
     } while (current !== start);
   }
 
-  return HalfEdgeMesh.fromPolygons(faces);
+  const result = HalfEdgeMesh.fromPolygons(faces);
+  // Preserve seams that survive unchanged and copy seams on the extruded
+  // boundary onto their duplicate top edge.
+  transferSegmentSeams(mesh, result);
+  for (let edge = 0; edge < mesh.edgeCount; edge += 1) {
+    if (!mesh.isEdgeSeam(edge)) {
+      continue;
+    }
+    const [a, b] = mesh.getEdgeVertices(edge);
+    const topA = duplicate.get(a);
+    const topB = duplicate.get(b);
+    if (topA && topB) {
+      markSeamByPosition(result, topA, topB);
+    }
+  }
+  return {
+    mesh: result,
+    capFaces,
+    sideFaces
+  };
+}
+
+/** Backward-compatible wrapper for callers that only need the new mesh. */
+export function extrudeSelectedFaces(
+  mesh: HalfEdgeMesh,
+  indices: readonly number[],
+  distance = 0.25
+): HalfEdgeMesh {
+  return extrudeFaceRegion(mesh, indices, distance).mesh;
 }
 
 /**
@@ -664,7 +841,20 @@ export function extrudeSelectedEdges(
       ]
     });
   }
-  return HalfEdgeMesh.fromPolygons(faces);
+  const result = HalfEdgeMesh.fromPolygons(faces);
+  transferSegmentSeams(mesh, result);
+  for (let edge = 0; edge < mesh.edgeCount; edge += 1) {
+    if (!mesh.isEdgeSeam(edge)) {
+      continue;
+    }
+    const [a, b] = mesh.getEdgeVertices(edge);
+    const topA = duplicate.get(a);
+    const topB = duplicate.get(b);
+    if (topA && topB) {
+      markSeamByPosition(result, topA, topB);
+    }
+  }
+  return result;
 }
 
 /**
@@ -688,6 +878,7 @@ export function insetSelectedFace(
 
   const start = mesh.faceHalfEdge[face];
   const original: MeshCornerSpec[] = [];
+  const sourceEdges: number[] = [];
   let current = start;
   let cx = 0;
   let cy = 0;
@@ -695,6 +886,7 @@ export function insetSelectedFace(
   let count = 0;
   do {
     const vertex = mesh.heOrigin[current];
+    sourceEdges.push(mesh.heEdge[current]);
     const offset = vertex * 3;
     const uvOffset = current * 2;
     const position: Vec3 = [
@@ -751,7 +943,19 @@ export function insetSelectedFace(
     });
   }
 
-  return HalfEdgeMesh.fromPolygons(faces);
+  const result = HalfEdgeMesh.fromPolygons(faces);
+  transferSegmentSeams(mesh, result);
+  for (let index = 0; index < original.length; index += 1) {
+    const nextIndex = (index + 1) % original.length;
+    if (mesh.isEdgeSeam(sourceEdges[index])) {
+      markSeamByPosition(
+        result,
+        inner[index].position,
+        inner[nextIndex].position
+      );
+    }
+  }
+  return result;
 }
 
 /** A face corner with its outgoing edge for loop-cut processing. */
@@ -1233,7 +1437,9 @@ export function loopCutFromEdge(
     });
   }
 
-  return HalfEdgeMesh.fromPolygons(faces);
+  const result = HalfEdgeMesh.fromPolygons(faces);
+  transferSegmentSeams(mesh, result);
+  return result;
 }
 
 /** A selectable edge loop that can be slid along perpendicular quad edges. */

@@ -7,6 +7,7 @@ import {
   type UvViewState
 } from './uvView';
 import type { TextureAsset } from '../texture/TextureAsset';
+import type { UvGizmoHandle, UvGizmoLayout } from './uvGizmo';
 import {
   drawTextureChecker,
   drawTexturePixelGrid,
@@ -49,6 +50,13 @@ export interface UvPixelGrid {
   readonly cellSize: number;
   readonly textureWidth: number;
   readonly textureHeight: number;
+}
+
+/** Optional screen-space transform gizmo for the UV editor. */
+export interface UvGizmoDrawState {
+  readonly layout: UvGizmoLayout;
+  readonly mode: 'move' | 'rotate' | 'scale';
+  readonly active: UvGizmoHandle | null;
 }
 
 /**
@@ -124,6 +132,114 @@ export function drawUvWireframe(
   context.restore();
 }
 
+/** Draw the 2D UV transform gizmo at its current layout. */
+function drawUvGizmo(
+  context: CanvasRenderingContext2D,
+  state: UvGizmoDrawState
+): void {
+  const accent = cssToken('--text-primary', '#f2efe6');
+  const secondary = cssToken('--accent-secondary', '#8f8ff8');
+  const background = cssToken('--bg-panel-strong', '#1a1a1f');
+  const text = cssToken('--text-tertiary', '#8e8c96');
+  const { layout, mode, active } = state;
+  const colorFor = (handle: UvGizmoHandle): string =>
+    active === handle ? secondary : accent;
+
+  context.save();
+  context.lineCap = 'round';
+  context.lineJoin = 'round';
+
+  if (mode === 'rotate') {
+    context.beginPath();
+    context.arc(
+      layout.pivot.x,
+      layout.pivot.y,
+      layout.rotateRadius,
+      0,
+      Math.PI * 2
+    );
+    context.strokeStyle = active === 'rotate' ? secondary : accent;
+    context.lineWidth = 1.5;
+    context.setLineDash([4, 4]);
+    context.stroke();
+    context.setLineDash([]);
+    context.beginPath();
+    context.arc(layout.rotate.x, layout.rotate.y, 5, 0, Math.PI * 2);
+    context.fillStyle = colorFor('rotate');
+    context.fill();
+    context.lineWidth = 2;
+    context.strokeStyle = background;
+    context.stroke();
+  } else {
+    context.strokeStyle = accent;
+    context.lineWidth = 1.5;
+    context.beginPath();
+    context.moveTo(layout.pivot.x, layout.pivot.y);
+    context.lineTo(layout.u.x, layout.u.y);
+    context.moveTo(layout.pivot.x, layout.pivot.y);
+    context.lineTo(layout.v.x, layout.v.y);
+    context.stroke();
+    const arrow = (
+      from: { x: number; y: number },
+      to: { x: number; y: number },
+      color: string
+    ): void => {
+      const angle = Math.atan2(to.y - from.y, to.x - from.x);
+      const size = 7;
+      context.beginPath();
+      context.moveTo(to.x, to.y);
+      context.lineTo(
+        to.x - Math.cos(angle - 0.5) * size,
+        to.y - Math.sin(angle - 0.5) * size
+      );
+      context.lineTo(
+        to.x - Math.cos(angle + 0.5) * size,
+        to.y - Math.sin(angle + 0.5) * size
+      );
+      context.closePath();
+      context.fillStyle = color;
+      context.fill();
+    };
+    arrow(layout.pivot, layout.u, colorFor('u'));
+    arrow(layout.pivot, layout.v, colorFor('v'));
+    for (const [handle, point] of [
+      ['u', layout.u],
+      ['v', layout.v]
+    ] as const) {
+      context.beginPath();
+      if (mode === 'scale') {
+        context.rect(point.x - 4, point.y - 4, 8, 8);
+      } else {
+        context.arc(point.x, point.y, 4.5, 0, Math.PI * 2);
+      }
+      context.fillStyle = colorFor(handle);
+      context.fill();
+      context.lineWidth = 1.5;
+      context.strokeStyle = background;
+      context.stroke();
+    }
+    context.font = `600 10px ${cssToken('--font-ui', 'sans-serif')}`;
+    context.fillStyle = text;
+    context.textAlign = 'center';
+    context.textBaseline = 'middle';
+    context.fillText('U', layout.u.x, layout.u.y - 12);
+    context.fillText('V', layout.v.x + 12, layout.v.y);
+  }
+
+  context.beginPath();
+  context.arc(layout.pivot.x, layout.pivot.y, 7, 0, Math.PI * 2);
+  context.fillStyle = background;
+  context.fill();
+  context.lineWidth = 1.5;
+  context.strokeStyle = active === 'view' ? secondary : accent;
+  context.stroke();
+  context.beginPath();
+  context.arc(layout.pivot.x, layout.pivot.y, 2.3, 0, Math.PI * 2);
+  context.fillStyle = active === 'view' ? secondary : accent;
+  context.fill();
+  context.restore();
+}
+
 /**
  * Draw the editable UV layout into a 2D canvas.
  *
@@ -142,7 +258,8 @@ export function drawUvCanvas(
   view?: UvViewState,
   selectionMode: UvSelectionMode = 'vertex',
   projectionOverride?: UvProjection,
-  pixelGrid?: UvPixelGrid
+  pixelGrid?: UvPixelGrid,
+  gizmo?: UvGizmoDrawState
 ): void {
   if (width <= 0 || height <= 0) {
     return;
@@ -307,5 +424,9 @@ export function drawUvCanvas(
     context.lineTo(x, y + 2.5);
     context.lineWidth = 1.5;
     context.stroke();
+  }
+
+  if (gizmo) {
+    drawUvGizmo(context, gizmo);
   }
 }

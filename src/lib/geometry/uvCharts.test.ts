@@ -29,6 +29,14 @@ describe('UV chart extraction', () => {
     expect(charts[0].boundaryHalfEdges.length).toBeGreaterThan(0);
   });
 
+  it('creates a chart boundary around a selected face subset', () => {
+    const grid = createGridMesh(2, 2);
+    const charts = extractUvCharts(grid, new Set([0]));
+    expect(charts).toHaveLength(1);
+    expect(charts[0].faces).toEqual([0]);
+    expect(charts[0].boundaryHalfEdges).toHaveLength(4);
+  });
+
   it('keeps an open grid as one chart with an explicit boundary', () => {
     const grid = createGridMesh(4, 4);
     const charts = extractUvCharts(grid);

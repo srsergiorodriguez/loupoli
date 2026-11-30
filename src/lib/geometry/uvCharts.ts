@@ -29,8 +29,17 @@ export interface UvChart {
  * seam. Within each chart, corners are welded across non-seam edges; a seam
  * that cuts through a vertex fan therefore creates multiple UV vertices for
  * the same mesh vertex instead of collapsing them into one point.
+ *
+ * An optional face filter creates chart boundaries around the selected faces
+ * so a subset can be unwrapped independently while the rest of the UV layout
+ * is preserved.
  */
-export function extractUvCharts(mesh: HalfEdgeMesh): UvChart[] {
+export function extractUvCharts(
+  mesh: HalfEdgeMesh,
+  faceFilter?: ReadonlySet<number>
+): UvChart[] {
+  const included = (face: number): boolean =>
+    faceFilter === undefined || faceFilter.has(face);
   const faceParent = new Int32Array(mesh.faceCount);
   for (let face = 0; face < mesh.faceCount; face += 1) {
     faceParent[face] = face;
@@ -62,13 +71,16 @@ export function extractUvCharts(mesh: HalfEdgeMesh): UvChart[] {
     }
     const a = mesh.heFace[halfEdge];
     const b = mesh.heFace[twin];
-    if (a >= 0 && b >= 0) {
+    if (a >= 0 && b >= 0 && included(a) && included(b)) {
       unionFace(a, b);
     }
   }
 
   const facesByRoot = new Map<number, number[]>();
   for (let face = 0; face < mesh.faceCount; face += 1) {
+    if (!included(face)) {
+      continue;
+    }
     const root = findFace(face);
     const faces = facesByRoot.get(root);
     if (faces) {
@@ -113,6 +125,7 @@ export function extractUvCharts(mesh: HalfEdgeMesh): UvChart[] {
         if (
           twin < 0 ||
           mesh.heFace[twin] < 0 ||
+          !included(mesh.heFace[twin]) ||
           mesh.isEdgeSeam(mesh.heEdge[halfEdge])
         ) {
           boundaryHalfEdges.push(halfEdge);

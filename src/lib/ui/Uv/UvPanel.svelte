@@ -54,6 +54,11 @@
   const PEN_TOUCH_COOLDOWN_MS = 350;
 
   const selectedCount = $derived(session.snapshot.uvSelectedCorners.length);
+  const faceSelectionCount = $derived(
+    session.snapshot.selectionMode === 'face'
+      ? session.snapshot.selectedElements.length
+      : 0
+  );
   const axisLock = $derived(session.snapshot.uvAxisLock);
   const transformMode = $derived(session.snapshot.uvTransformMode);
   const pinnedCount = $derived(session.snapshot.uvPinnedCorners.length);
@@ -529,6 +534,17 @@
     }
     const additive =
       event.shiftKey || event.metaKey || event.ctrlKey;
+    if (session.beginUvGizmoDrag(point.x, point.y, width, height)) {
+      dragging = true;
+      dragMoved = false;
+      dragStartX = point.x;
+      dragStartY = point.y;
+      activePointerId = event.pointerId;
+      window.addEventListener('pointermove', windowPointerMove);
+      window.addEventListener('pointerup', windowPointerUp);
+      window.addEventListener('pointercancel', windowPointerCancel);
+      return;
+    }
     const hit = session.pickUvElement(
       point.x,
       point.y,
@@ -703,7 +719,7 @@
   <PaneHeader
     label="UV"
     active={activeEditor === 'uv'}
-    meta={`${pinnedCount === 2 ? '2 unwrap pins · ' : ''}${selectedCount} corner${selectedCount === 1 ? '' : 's'} · ${Math.round(uvZoom * 100)}%${uvDragScale !== null ? ` · ×${uvDragScale.toFixed(2)}` : ''}`}
+    meta={`${pinnedCount === 2 ? '2 unwrap pins · ' : ''}${faceSelectionCount > 0 ? `${faceSelectionCount} face${faceSelectionCount === 1 ? '' : 's'} · ` : ''}${selectedCount} corner${selectedCount === 1 ? '' : 's'} · ${Math.round(uvZoom * 100)}%${uvDragScale !== null ? ` · ×${uvDragScale.toFixed(2)}` : ''}`}
   >
     {#snippet actions()}
       <IconButton
@@ -783,10 +799,25 @@
         onActivate={() => session.toggleUvPins()}
       />
       <IconButton
-        label="Unwrap UVs"
+        label={
+          faceSelectionCount > 0
+            ? `Unwrap ${faceSelectionCount} selected face${faceSelectionCount === 1 ? '' : 's'}`
+            : 'Unwrap all UV charts'
+        }
         icon="unwrap"
-        tooltip="Unwrap UV charts"
+        tooltip={
+          faceSelectionCount > 0
+            ? 'Unwrap only the selected faces'
+            : 'Unwrap all UV charts'
+        }
         onActivate={() => session.unwrapUv()}
+      />
+      <IconButton
+        label="Project UVs from view"
+        icon="camera"
+        tooltip="Project selected faces from the current 3D view"
+        disabled={faceSelectionCount === 0}
+        onActivate={() => session.projectUvFromView()}
       />
       <IconButton
         label={pixelArtMode ? 'Hide pixel grid' : 'Show pixel grid'}
@@ -922,7 +953,7 @@
       class:lasso-mode={lassoMode}
       class:panning={uvPanning}
       tabindex="0"
-      aria-label="UV editor. Drag UV vertices, edges, faces, or islands to transform them."
+      aria-label="UV editor. Drag a single vertex directly; use the U, V, and rotation gizmo handles for edges, faces, islands, and multi-corner vertex selections."
       onpointerdown={pointerDown}
       onpointermove={trackPointer}
       onpointerenter={trackPointer}

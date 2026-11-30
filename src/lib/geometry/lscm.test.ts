@@ -42,6 +42,35 @@ describe('LSCM unwrap', () => {
     expect(Math.abs(area)).toBeGreaterThan(1e-4);
   });
 
+  it('unwraps only the selected face chart and preserves other UVs', () => {
+    const cube = createCubeMesh(1);
+    const before = cube.heUv.slice();
+    const charts = extractUvCharts(cube, new Set([0]));
+    const uvs = unwrapUvCharts(cube, charts);
+    const start = cube.faceHalfEdge[0];
+    let corner = start;
+    let changed = false;
+    do {
+      if (
+        Math.abs(uvs[corner * 2] - before[corner * 2]) > 1e-7 ||
+        Math.abs(uvs[corner * 2 + 1] - before[corner * 2 + 1]) > 1e-7
+      ) {
+        changed = true;
+      }
+      corner = cube.heNext[corner];
+    } while (corner !== start);
+    expect(changed).toBe(true);
+    for (let face = 1; face < cube.faceCount; face += 1) {
+      const faceStart = cube.faceHalfEdge[face];
+      let current = faceStart;
+      do {
+        expect(uvs[current * 2]).toBeCloseTo(before[current * 2], 7);
+        expect(uvs[current * 2 + 1]).toBeCloseTo(before[current * 2 + 1], 7);
+        current = cube.heNext[current];
+      } while (current !== faceStart);
+    }
+  });
+
   it('unwraps seam-separated cube charts', () => {
     const cube = createCubeMesh(1);
     const start = cube.faceHalfEdge[0];
