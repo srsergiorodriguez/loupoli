@@ -353,6 +353,26 @@ export function mergeSelectedVertices(
   return result;
 }
 
+/** Resolve the boundary half-edge for one selected edge. */
+function boundaryHalfEdgeFor(
+  mesh: HalfEdgeMesh,
+  edge: number,
+  action: string
+): number {
+  if (!Number.isInteger(edge) || edge < 0 || edge >= mesh.edgeCount) {
+    throw new RangeError(`Edge ${edge} is outside the mesh.`);
+  }
+  const halfEdge = mesh.edgeHalfEdge[edge];
+  if (mesh.heFace[halfEdge] === -1) {
+    return halfEdge;
+  }
+  const twin = mesh.heTwin[halfEdge];
+  if (twin >= 0 && mesh.heFace[twin] === -1) {
+    return twin;
+  }
+  throw new Error(`${action} requires boundary edges.`);
+}
+
 /** One selected boundary edge in its outward boundary direction. */
 interface BoundaryChainEdge {
   readonly halfEdge: number;
@@ -379,19 +399,7 @@ export function bridgeSelectedEdges(
 
   const edges: BoundaryChainEdge[] = [];
   for (const edge of unique) {
-    if (!Number.isInteger(edge) || edge < 0 || edge >= mesh.edgeCount) {
-      throw new RangeError(`Edge ${edge} is outside the mesh.`);
-    }
-    const halfEdge = mesh.edgeHalfEdge[edge];
-    const twin = mesh.heTwin[halfEdge];
-    let boundary: number;
-    if (mesh.heFace[halfEdge] === -1) {
-      boundary = halfEdge;
-    } else if (mesh.heFace[twin] === -1) {
-      boundary = twin;
-    } else {
-      throw new Error('Bridge requires boundary edges.');
-    }
+    const boundary = boundaryHalfEdgeFor(mesh, edge, 'Bridge');
     edges.push({
       halfEdge: boundary,
       from: mesh.heOrigin[boundary],
@@ -506,6 +514,165 @@ export function bridgeSelectedEdges(
   const result = HalfEdgeMesh.fromPolygons(faces);
   transferSegmentSeams(mesh, result);
   return result;
+}
+
+/** Result of filling selected open boundary loops. */
+export interface FillBoundaryLoopsResult {
+  readonly mesh: HalfEdgeMesh;
+  /** Indices of the new n-gon faces, one per filled loop. */
+  readonly faces: readonly number[];
+}
+
+/**
+ * Fill the open boundary loops touched by selected edges with one n-gon each.
+ *
+ * This follows the established DCC Fill behavior: Blender's New Edge/Face and
+ * Maya's Fill Hole create a polygon from a complete perimeter, while Houdini's
+ * PolyFill and 3ds Max's Cap Holes fill a detected hole from boundary edges.
+ * A selected edge identifies its entire boundary loop, so the user does not
+ * need to select every rim edge. Multiple loops produce multiple faces.
+ */
+export function fillSelectedBoundaryLoops(
+  mesh: HalfEdgeMesh,
+  indices: readonly number[]
+): FillBoundaryLoopsResult {
+  const selected = new Set(indices);
+  if (selected.size === 0) {
+    throw new Error('Select at least one boundary edge to fill.');
+  }
+
+  const visited = new Set<number>();
+  const loops: number[][] = [];
+  for (const edge of selected) {
+    const boundary = boundaryHalfEdgeFor(mesh, edge, 'Fill');
+    if (visited.has(boundary)) {
+      continue;
+    }
+    const loop: number[] = [];
+    const local = new Set<number>();
+    let current = boundary;
+    do {
+      if (local.has(current) || visited.has(current)) {
+        throw new Error('The selected boundary loop is not manifold.');
+      }
+      local.add(current);
+      visited.add(current);
+      loop.push(current);
+      current = mesh.heNext[current];
+    } while (current !== boundary);
+    if (loop.length < 3) {
+      throw new Error('A fill boundary needs at least three edges.');
+    }
+    loops.push(loop);
+  }
+
+  const faces: MeshFaceSpec[] = meshFaceSpecs(mesh);
+  const newFaces: number[] = [];
+  for (const loop of loops) {
+    const vertices = loop.map((halfEdge) => mesh.heOrigin[halfEdge]);
+    const points = vertices.map((vertex) => {
+      const offset = vertex * 3;
+      return [
+        mesh.positions[offset],
+        mesh.positions[offset + 1],
+        mesh.positions[offset + 2]
+      ] as Vec3;
+    });
+
+    // Newell normal gives the fill face the same winding as the boundary loop,
+    // which is the reverse of its adjacent interior face.
+    const normal: Vec3 = [0, 0, 0];
+    for (let i = 0; i < points.length; i += 1) {
+      const a = points[i];
+      const b = points[(i + 1) % points.length];
+      normal[0] += (a[1] - b[1]) * (a[2] + b[2]);
+      normal[1] += (a[2] - b[2]) * (a[0] + b[0]);
+      normal[2] += (a[0] - b[0]) * (a[1] + b[1]);
+    }
+    const normalLength = Math.hypot(normal[0], normal[1], normal[2]);
+    if (normalLength <= 1e-12) {
+      throw new Error('Cannot fill a degenerate boundary loop.');
+    }
+
+    // A planar UV island keeps the new cap independently paintable. The UVs
+    // preserve the loop's aspect ratio rather than stretching it to a square.
+    let tangent: Vec3 | null = null;
+    let tangentLength = 0;
+    for (let i = 0; i < points.length; i += 1) {
+      const a = points[i];
+      const b = points[(i + 1) % points.length];
+      const dx = b[0] - a[0];
+      const dy = b[1] - a[1];
+      const dz = b[2] - a[2];
+      const length = Math.hypot(dx, dy, dz);
+      if (length > tangentLength) {
+        tangentLength = length;
+        tangent = [dx / length, dy / length, dz / length];
+      }
+    }
+    if (!tangent) {
+      throw new Error('Cannot fill a degenerate boundary loop.');
+    }
+    const nx = normal[0] / normalLength;
+    const ny = normal[1] / normalLength;
+    const nz = normal[2] / normalLength;
+    const bitangent: Vec3 = [
+      ny * tangent[2] - nz * tangent[1],
+      nz * tangent[0] - nx * tangent[2],
+      nx * tangent[1] - ny * tangent[0]
+    ];
+    const bitangentLength = Math.hypot(
+      bitangent[0],
+      bitangent[1],
+      bitangent[2]
+    );
+    if (bitangentLength <= 1e-12) {
+      throw new Error('Cannot fill a degenerate boundary loop.');
+    }
+    bitangent[0] /= bitangentLength;
+    bitangent[1] /= bitangentLength;
+    bitangent[2] /= bitangentLength;
+    const origin = points[0];
+    const projected = points.map((point): Vec2 => {
+      const dx = point[0] - origin[0];
+      const dy = point[1] - origin[1];
+      const dz = point[2] - origin[2];
+      return [
+        dx * tangent[0] + dy * tangent[1] + dz * tangent[2],
+        dx * bitangent[0] + dy * bitangent[1] + dz * bitangent[2]
+      ];
+    });
+    let minU = Infinity;
+    let minV = Infinity;
+    let maxU = -Infinity;
+    let maxV = -Infinity;
+    for (const point of projected) {
+      minU = Math.min(minU, point[0]);
+      minV = Math.min(minV, point[1]);
+      maxU = Math.max(maxU, point[0]);
+      maxV = Math.max(maxV, point[1]);
+    }
+    const span = Math.max(maxU - minU, maxV - minV);
+    if (span <= 1e-12) {
+      throw new Error('Cannot fill a zero-area boundary loop.');
+    }
+
+    const owner = mesh.heFace[mesh.heTwin[loop[0]]];
+    const material = owner >= 0 ? mesh.faceMaterial[owner] : 0;
+    const corners: MeshCornerSpec[] = points.map((point, index) => ({
+      position: point,
+      uv: [
+        (projected[index][0] - minU) / span,
+        (projected[index][1] - minV) / span
+      ]
+    }));
+    faces.push({ corners, material });
+    newFaces.push(faces.length - 1);
+  }
+
+  const result = HalfEdgeMesh.fromPolygons(faces);
+  transferSegmentSeams(mesh, result);
+  return { mesh: result, faces: newFaces };
 }
 
 /** Result of a face-region extrusion, including its new cap faces. */

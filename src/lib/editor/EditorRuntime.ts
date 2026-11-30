@@ -25,6 +25,7 @@ import { bevelEdge } from '../geometry/bevel';
 import { subdivideMesh } from '../geometry/subdivide';
 import {
   bridgeSelectedEdges,
+  fillSelectedBoundaryLoops as fillBoundaryLoops,
   deleteSelectedElements,
   deletionLabel,
   extrudeFaceRegion,
@@ -1054,6 +1055,7 @@ export class EditorRuntime {
       redo: () => this.redo(),
       frameSelection: () => this.frameSelection(),
       deleteSelection: () => this.deleteSelection(),
+      fillSelectedBoundaryLoops: () => this.fillSelectedBoundaryLoops(),
       toggleAxisLock: (axis) => this.toggleAxisLock(axis),
       tapSelect: (x, y, additive) => this.tapSelect(x, y, additive),
       finishOrbitClick: (moved, additive, selectOnClick, clientX, clientY) =>
@@ -1146,6 +1148,19 @@ export class EditorRuntime {
       selectedElements[0] < mesh.vertexCount
         ? mesh.getVertexPosition(selectedElements[0])
         : null;
+    const selectedBoundaryEdges =
+      mesh && this.selection.mode === 'edge'
+        ? selectedElements.filter((edge) => {
+            if (edge < 0 || edge >= mesh.edgeCount) {
+              return false;
+            }
+            const halfEdge = mesh.edgeHalfEdge[edge];
+            return (
+              mesh.heFace[halfEdge] === -1 ||
+              mesh.heFace[mesh.heTwin[halfEdge]] === -1
+            );
+          }).length
+        : 0;
     const modifierApplyBlockedReason =
       this.modifierApplyBlockedReason();
 
@@ -1264,6 +1279,7 @@ export class EditorRuntime {
       extrudeEdgesAvailable: this.canExtrudeEdges(),
       timelineVisible: this.timelineVisible,
       boundaryEdges: mesh?.boundaryEdgeCount ?? 0,
+      selectedBoundaryEdges,
       seamCount,
       counts: mesh
         ? {
@@ -14080,6 +14096,45 @@ export class EditorRuntime {
       );
       this.selection.clear();
       this.history.execute(command);
+    } catch (error) {
+      this.projectError = this.errorMessage(error);
+      this.publish();
+    }
+  }
+
+  /** Fill every boundary loop touched by the selected rim edges. */
+  fillSelectedBoundaryLoops(): void {
+    const node = this.getActiveNode();
+    if (
+      !workspaceCan(this.workspace, 'editTopology') ||
+      !node ||
+      node.reference ||
+      this.getActiveGroup() !== null
+    ) {
+      return;
+    }
+    if (this.selection.mode !== 'edge' || this.selection.count === 0) {
+      this.projectError = 'Fill requires a boundary edge selection.';
+      this.publish();
+      return;
+    }
+    const indices = this.selection.values();
+    this.projectError = null;
+    try {
+      const filled = fillBoundaryLoops(node.mesh, indices);
+      const label =
+        filled.faces.length === 1
+          ? 'Fill boundary'
+          : `Fill ${filled.faces.length} boundaries`;
+      this.selection.clear();
+      this.history.execute(
+        new ReplaceMeshCommand(node, node.mesh, filled.mesh, label)
+      );
+      this.selection.setContext(node.id, 'face');
+      this.selection.setValues(filled.faces);
+      this.selectUvCornersForFaces(node, filled.faces);
+      this.syncScene();
+      this.publish();
     } catch (error) {
       this.projectError = this.errorMessage(error);
       this.publish();

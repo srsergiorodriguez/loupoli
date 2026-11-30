@@ -40,6 +40,10 @@ describe('command registry', () => {
     expect(commandForKeyboardEvent(key('R'))).toBe('tool.rotate');
     expect(commandForKeyboardEvent(key('s'))).toBe('tool.scale');
     expect(commandForKeyboardEvent(key('l'))).toBe('mesh.loopCut');
+    expect(commandForKeyboardEvent(key('f'))).toBe('view.frame');
+    expect(commandForKeyboardEvent(key('F', { shiftKey: true }))).toBe(
+      'mesh.fill'
+    );
     expect(commandForKeyboardEvent(key('L', { shiftKey: true }))).toBe(
       'mesh.loopSlide'
     );
@@ -136,6 +140,8 @@ describe('command registry', () => {
       'mesh.inset',
       'mesh.loopCut',
       'mesh.loopSlide',
+      'mesh.subdivide',
+      'mesh.fill',
       'uv.axisU',
       'uv.axisV',
       'uv.fine',

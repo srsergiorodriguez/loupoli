@@ -35,6 +35,7 @@ export type ShortcutId =
   | 'inset'
   | 'loopCut'
   | 'loopSlide'
+  | 'fillFace'
   | 'vertexMode'
   | 'edgeMode'
   | 'faceMode'
@@ -63,6 +64,7 @@ const definitions: Record<ShortcutId, Omit<ShortcutDefinition, 'id'>> = {
   inset: { label: 'Inset', display: 'I' },
   loopCut: { label: 'Loop Cut', display: 'L' },
   loopSlide: { label: 'Loop Slide', display: '⇧L' },
+  fillFace: { label: 'Fill boundary', display: '⇧F' },
   vertexMode: { label: 'Vertex mode', display: '1' },
   edgeMode: { label: 'Edge mode', display: '2' },
   faceMode: { label: 'Face mode', display: '3' },

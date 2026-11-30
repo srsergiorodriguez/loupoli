@@ -119,6 +119,9 @@
     <circle cx="12" cy="12" r="1.4" fill="currentColor" />
   {:else if name === 'bridge'}
     <path d="M5 6v12M19 6v12M5 9h3c2 0 3 6 6 6s4-6 6-6h-1" />
+  {:else if name === 'face-fill'}
+    <path d="M4 8.5 9 4h7l4 5v7l-6 4H8l-4-4V8.5Z" />
+    <path d="M8 12h8M8 15h5" opacity=".45" />
   {:else if name === 'folder'}
     <path d="M3 6h7l2 2h9v11H3V6Z" />
   {:else if name === 'chevron-up'}

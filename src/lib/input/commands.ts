@@ -40,6 +40,7 @@ export type CommandId =
   | 'mesh.loopCut'
   | 'mesh.loopSlide'
   | 'mesh.subdivide'
+  | 'mesh.fill'
   | 'uv.axisU'
   | 'uv.axisV'
   | 'uv.fine'
@@ -96,7 +97,7 @@ const definitions: Record<CommandId, Omit<CommandDefinition, 'id'>> = {
   'tool.move': { label: 'Move', scope: 'active', shortcut: 'move', presentation: 'icon', bindings: [{ key: 'g' }] },
   'tool.rotate': { label: 'Rotate', scope: 'active', shortcut: 'rotate', presentation: 'icon', bindings: [{ key: 'r' }] },
   'tool.scale': { label: 'Scale', scope: 'active', shortcut: 'scale', presentation: 'icon', bindings: [{ key: 's' }] },
-  'view.frame': { label: 'Frame', scope: 'active', shortcut: 'frame', presentation: 'icon', bindings: [{ key: 'f' }] },
+  'view.frame': { label: 'Frame', scope: 'active', shortcut: 'frame', presentation: 'icon', bindings: [{ key: 'f', shift: false }] },
   'view.home': { label: 'Home', scope: 'active', shortcut: 'home', presentation: 'icon', bindings: [{ key: 'home' }] },
   'edit.delete': { label: 'Delete selection', scope: 'active', shortcut: 'delete', presentation: 'icon-text', bindings: [{ key: 'delete' }, { key: 'backspace' }] },
   'transform.axisX': { label: 'X axis lock', scope: '3d', presentation: 'text', bindings: [{ key: 'x' }] },
@@ -109,6 +110,7 @@ const definitions: Record<CommandId, Omit<CommandDefinition, 'id'>> = {
   'mesh.loopCut': { label: 'Loop Cut', scope: '3d', shortcut: 'loopCut', presentation: 'icon-text', bindings: [{ key: 'l', shift: false }] },
   'mesh.loopSlide': { label: 'Loop Slide', scope: '3d', shortcut: 'loopSlide', presentation: 'icon-text', bindings: [{ key: 'l', shift: true }] },
   'mesh.subdivide': { label: 'Subdivide', scope: '3d', presentation: 'icon-text' },
+  'mesh.fill': { label: 'Fill', scope: '3d', shortcut: 'fillFace', presentation: 'icon-text', bindings: [{ key: 'f', shift: true }] },
   'uv.axisU': { label: 'U axis lock', scope: 'uv', presentation: 'text', bindings: [{ key: 'u' }] },
   'uv.axisV': { label: 'V axis lock', scope: 'uv', presentation: 'text', bindings: [{ key: 'v' }] },
   'uv.fine': { label: 'Fine', scope: 'uv', presentation: 'text' },

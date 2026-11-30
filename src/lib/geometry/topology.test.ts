@@ -7,6 +7,7 @@ import {
   extrudeFaceRegion,
   extrudeSelectedEdges,
   extrudeSelectedFaces,
+  fillSelectedBoundaryLoops,
   insetSelectedFace,
   loopCutFromEdge,
   mergeSelectedVertices
@@ -44,6 +45,123 @@ describe('destructive element deletion', () => {
     expect(merged.faceCount).toBeLessThanOrEqual(grid.faceCount);
     expect(() => merged.validate()).not.toThrow();
     expect(() => mergeSelectedVertices(grid, [0])).toThrow(/two vertices/);
+  });
+
+  it('fills a selected boundary loop with one n-gon', () => {
+    const cube = createCubeMesh(2);
+    const open = deleteSelectedElements(cube, 'face', [0]);
+    const boundary: number[] = [];
+    for (let edge = 0; edge < open.edgeCount; edge += 1) {
+      const halfEdge = open.edgeHalfEdge[edge];
+      if (
+        open.heFace[halfEdge] === -1 ||
+        open.heFace[open.heTwin[halfEdge]] === -1
+      ) {
+        boundary.push(edge);
+      }
+    }
+    expect(boundary.length).toBe(4);
+    // Selecting one rim edge identifies the whole hole.
+    const filled = fillSelectedBoundaryLoops(open, [boundary[0]]);
+    expect(filled.faces).toHaveLength(1);
+    expect(filled.mesh.faceCount).toBe(cube.faceCount);
+    expect(filled.mesh.boundaryEdgeCount).toBe(0);
+    expect(() => filled.mesh.validate()).not.toThrow();
+
+    const face = filled.faces[0];
+    const normal = filled.mesh.computeFaceNormal(face);
+    const start = filled.mesh.faceHalfEdge[face];
+    const first = filled.mesh.heOrigin[start] * 3;
+    const center = [
+      filled.mesh.positions[first],
+      filled.mesh.positions[first + 1],
+      filled.mesh.positions[first + 2]
+    ];
+    expect(normal[2]).toBeLessThan(0);
+    expect(center[2]).toBeCloseTo(-1);
+  });
+
+  it('inherits the adjacent face material on a filled cap', () => {
+    const cube = createCubeMesh(2);
+    const open = deleteSelectedElements(cube, 'face', [0]);
+    open.faceMaterial.fill(3);
+    const filled = fillSelectedBoundaryLoops(open, [
+      (() => {
+        for (let edge = 0; edge < open.edgeCount; edge += 1) {
+          const halfEdge = open.edgeHalfEdge[edge];
+          if (
+            open.heFace[halfEdge] === -1 ||
+            open.heFace[open.heTwin[halfEdge]] === -1
+          ) {
+            return edge;
+          }
+        }
+        return -1;
+      })()
+    ]);
+    expect(filled.mesh.faceMaterial[filled.faces[0]]).toBe(3);
+  });
+
+  it('fills multiple separate boundary loops in one operation', () => {
+    const cube = createCubeMesh(2);
+    const open = deleteSelectedElements(cube, 'face', [2, 4]);
+    const boundary: number[] = [];
+    for (let edge = 0; edge < open.edgeCount; edge += 1) {
+      const halfEdge = open.edgeHalfEdge[edge];
+      if (
+        open.heFace[halfEdge] === -1 ||
+        open.heFace[open.heTwin[halfEdge]] === -1
+      ) {
+        boundary.push(edge);
+      }
+    }
+    expect(boundary).toHaveLength(8);
+    const filled = fillSelectedBoundaryLoops(open, boundary);
+    expect(filled.faces).toHaveLength(2);
+    expect(filled.mesh.faceCount).toBe(cube.faceCount);
+    expect(filled.mesh.boundaryEdgeCount).toBe(0);
+    expect(() => filled.mesh.validate()).not.toThrow();
+  });
+
+  it('preserves boundary seams and assigns planar UVs to a filled face', () => {
+    const cube = createCubeMesh(2);
+    const open = deleteSelectedElements(cube, 'face', [0]);
+    let boundaryEdge = -1;
+    for (let edge = 0; edge < open.edgeCount; edge += 1) {
+      const halfEdge = open.edgeHalfEdge[edge];
+      if (
+        open.heFace[halfEdge] === -1 ||
+        open.heFace[open.heTwin[halfEdge]] === -1
+      ) {
+        boundaryEdge = edge;
+        break;
+      }
+    }
+    expect(boundaryEdge).toBeGreaterThanOrEqual(0);
+    open.setEdgeSeam(boundaryEdge, true);
+    const filled = fillSelectedBoundaryLoops(open, [boundaryEdge]);
+    expect(filled.mesh.isEdgeSeam(boundaryEdge)).toBe(true);
+    const face = filled.faces[0];
+    let count = 0;
+    let current = filled.mesh.faceHalfEdge[face];
+    const start = current;
+    do {
+      const uv = filled.mesh.heUv;
+      expect(uv[current * 2]).toBeGreaterThanOrEqual(0);
+      expect(uv[current * 2]).toBeLessThanOrEqual(1);
+      expect(uv[current * 2 + 1]).toBeGreaterThanOrEqual(0);
+      expect(uv[current * 2 + 1]).toBeLessThanOrEqual(1);
+      count += 1;
+      current = filled.mesh.heNext[current];
+    } while (current !== start);
+    expect(count).toBe(4);
+  });
+
+  it('rejects filling without a boundary edge', () => {
+    const cube = createCubeMesh(2);
+    expect(() => fillSelectedBoundaryLoops(cube, [0])).toThrow(
+      /boundary edges/
+    );
   });
 
   it('bridges two boundary edges with a new quad', () => {

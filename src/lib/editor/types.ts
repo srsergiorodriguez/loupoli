@@ -438,6 +438,7 @@ export interface EditorSnapshot {
   readonly evaluatedCounts: MeshCounts;
   readonly counts: MeshCounts;
   readonly boundaryEdges: number;
+  readonly selectedBoundaryEdges: number;
   readonly seamCount: number;
   readonly canUndo: boolean;
   readonly canRedo: boolean;

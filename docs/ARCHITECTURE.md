@@ -339,6 +339,7 @@ These are checked in development builds and in tests after every structural oper
 | Inset | Create an inner offset loop and a ring of quads. | Self-intersection on unusually small/non-convex faces; clamp or reject. |
 | Loop cut | Walk a quad ring, split each crossed edge and face, and transfer seams across split segments. | Non-quad blockers; stop cleanly and preview the blocked point. |
 | Weld | Merge vertices by tolerance, remove degenerate faces, repair twins. | Non-manifold results; reject or surface a warning. |
+| Fill boundary | Identify the closed boundary loop touched by selected rim edges and append one n-gon face using the adjacent material and planar per-corner UVs. | Multiple holes, concave/non-planar rims, winding, and seam transfer. Bridge remains the two-loop quad-strip tool. |
 | Seam toggle | Flip an edge flag only. | No topology effect; still a command for undo and persistence. |
 
 Triangulation is a rendering concern:

@@ -142,6 +142,7 @@ const INITIAL_SNAPSHOT: EditorSnapshot = {
   modifierApplyBlockedReason: null,
   evaluatedCounts: { vertices: 0, edges: 0, faces: 0, triangles: 0 },
   boundaryEdges: 0,
+  selectedBoundaryEdges: 0,
   seamCount: 0,
   counts: {
     vertices: 0,
@@ -1750,6 +1751,10 @@ export class EditorSession {
 
   bridgeSelectedEdges(): void {
     this.runtime?.bridgeSelectedEdges();
+  }
+
+  fillSelectedBoundaryLoops(): void {
+    this.runtime?.fillSelectedBoundaryLoops();
   }
 
   extrudeSelectedFaces(): void {

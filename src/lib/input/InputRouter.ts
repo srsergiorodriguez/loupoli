@@ -45,6 +45,7 @@ export interface InputRouterHost {
   redo(): void;
   frameSelection(): void;
   deleteSelection(): void;
+  fillSelectedBoundaryLoops(): void;
   toggleAxisLock(axis: 'x' | 'y' | 'z'): void;
   tapSelect(clientX: number, clientY: number, additive?: boolean): void;
   finishOrbitClick(
@@ -654,6 +655,7 @@ export class InputRouter {
         matched === 'mesh.inset' ||
         matched === 'mesh.loopCut' ||
         matched === 'mesh.loopSlide' ||
+        matched === 'mesh.fill' ||
         matched === 'edit.delete' ||
         matched === 'view.frame')
     ) {
@@ -700,6 +702,10 @@ export class InputRouter {
       case 'edit.duplicate':
         event.preventDefault();
         this.host.duplicateSelection();
+        return;
+      case 'mesh.fill':
+        event.preventDefault();
+        this.host.fillSelectedBoundaryLoops();
         return;
       case 'mesh.extrude':
       case 'mesh.inset':

@@ -366,8 +366,8 @@
       }
       if (mode === 'edge') {
         return session.snapshot.workspace === 'model'
-          ? 'Extrude boundary edges or bevel from the Action Dock.'
-          : 'Extrude and bevel are available in the Model workspace.';
+          ? 'Fill closes the boundary loop; Loop Cut is here. Bevel is in the Action Dock.'
+          : 'Fill, Loop Cut, and Bevel are available in the Model workspace.';
       }
       if (mode === 'face') {
         return 'Use Extrude or Inset below.';
@@ -378,7 +378,7 @@
       return 'Shared with the 3D viewport.';
     }
     if (mode === 'edge') {
-      return 'Extrude boundary edges; Bridge uses multiple edges.';
+      return 'Fill closes a boundary loop; Bridge joins two loops.';
     }
     if (mode === 'vertex') {
       return 'Merge or transform the selected vertices.';
@@ -423,6 +423,7 @@
     )
   );
   const canEdit3d = $derived(session.can('edit3d'));
+  const canEditTopology = $derived(session.can('editTopology'));
   const canSeam = $derived(session.can('seamAuthoring'));
 
   const paintCloneSource = $derived(session.snapshot.paintCloneSource);
@@ -2598,7 +2599,9 @@
           </div>
         {/if}
 
-        {#if canEdit3d && session.snapshot.selectionMode === 'edge'}
+        {#if canEdit3d &&
+          session.snapshot.selectionMode === 'edge' &&
+          (selectionCount === 1 || session.snapshot.selectedBoundaryEdges > 0)}
           <div class="selection-group">
             <span class="selection-group-label">Edges</span>
             <ActionRow>
@@ -2608,7 +2611,15 @@
                   icon="loop-cut"
                   onActivate={() => session.loopCut()}
                 />
-              {:else}
+              {/if}
+              {#if canEditTopology && session.snapshot.selectedBoundaryEdges > 0}
+                <ActionButton
+                  label="Fill"
+                  icon="face-fill"
+                  onActivate={() => session.fillSelectedBoundaryLoops()}
+                />
+              {/if}
+              {#if session.snapshot.selectedBoundaryEdges > 1}
                 <ActionButton
                   label="Bridge"
                   icon="bridge"
@@ -2616,7 +2627,10 @@
                 />
               {/if}
             </ActionRow>
-            <p class="hint">Extrude: boundary edges. Bevel: one edge from the Action Dock.</p>
+            <p class="hint">
+              Fill closes the boundary loop touched by the selection; Bridge
+              joins two loops. Extrude and Bevel live in the Action Dock.
+            </p>
           </div>
         {/if}
 

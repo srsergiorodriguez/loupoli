@@ -27,6 +27,7 @@ export type IconName =
   | 'scale'
   | 'merge'
   | 'bridge'
+  | 'face-fill'
   | 'folder'
   | 'chevron-up'
   | 'chevron-down'
