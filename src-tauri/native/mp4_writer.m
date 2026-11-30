@@ -254,6 +254,84 @@ void loupoli_mp4_free_error(char *error) {
 }
 
 /// Mux an audio file into an existing MP4 through an AVMutableComposition.
+int loupoli_mp4_loop(
+  const char *video_path,
+  const char *output_path,
+  int repeats,
+  char **error
+) {
+  @autoreleasepool {
+    if (video_path == NULL || output_path == NULL) {
+      set_error(error, @"The MP4 loop paths are invalid.");
+      return -1;
+    }
+    if (repeats < 1 || repeats > 20) {
+      set_error(error, @"MP4 repeats must be between 1 and 20.");
+      return -1;
+    }
+    NSString *videoText = [NSString stringWithUTF8String:video_path];
+    NSString *outputText = [NSString stringWithUTF8String:output_path];
+    if (videoText == nil || outputText == nil) {
+      set_error(error, @"The MP4 loop path is not valid UTF-8.");
+      return -1;
+    }
+    NSURL *videoURL = [NSURL fileURLWithPath:videoText];
+    NSURL *outputURL = [NSURL fileURLWithPath:outputText];
+    AVURLAsset *asset = [AVURLAsset URLAssetWithURL:videoURL options:@{
+      AVURLAssetPreferPreciseDurationAndTimingKey : @YES
+    }];
+    AVAssetTrack *videoTrack = nil;
+    for (AVAssetTrack *track in asset.tracks) {
+      if ([track.mediaType isEqualToString:AVMediaTypeVideo]) {
+        videoTrack = track;
+        break;
+      }
+    }
+    if (videoTrack == nil || CMTimeCompare(asset.duration, kCMTimeZero) <= 0) {
+      set_error(error, @"The MP4 has no usable video track.");
+      return -1;
+    }
+    NSError *localError = nil;
+    AVMutableComposition *composition = [AVMutableComposition composition];
+    AVMutableCompositionTrack *compositionVideo =
+      [composition addMutableTrackWithMediaType:AVMediaTypeVideo
+                              preferredTrackID:kCMPersistentTrackID_Invalid];
+    CMTimeRange range = CMTimeRangeMake(kCMTimeZero, asset.duration);
+    for (int repeat = 0; repeat < repeats; repeat += 1) {
+      CMTime atTime = CMTimeMultiply(asset.duration, repeat);
+      if (![compositionVideo insertTimeRange:range
+                                    ofTrack:videoTrack
+                                     atTime:atTime
+                                      error:&localError]) {
+        set_ns_error(error, localError, @"The MP4 video track could not be repeated.");
+        return -1;
+      }
+    }
+    [[NSFileManager defaultManager] removeItemAtURL:outputURL error:nil];
+    AVAssetExportSession *exportSession =
+      [[AVAssetExportSession alloc] initWithAsset:composition
+                                       presetName:AVAssetExportPresetPassthrough];
+    if (exportSession == nil) {
+      set_error(error, @"The MP4 loop export session could not be created.");
+      return -1;
+    }
+    exportSession.outputURL = outputURL;
+    exportSession.outputFileType = AVFileTypeMPEG4;
+    exportSession.shouldOptimizeForNetworkUse = YES;
+    dispatch_semaphore_t semaphore = dispatch_semaphore_create(0);
+    [exportSession exportAsynchronouslyWithCompletionHandler:^{
+      dispatch_semaphore_signal(semaphore);
+    }];
+    dispatch_semaphore_wait(semaphore, DISPATCH_TIME_FOREVER);
+    if (exportSession.status != AVAssetExportSessionStatusCompleted) {
+      set_ns_error(error, exportSession.error, @"The MP4 loop export failed.");
+      [[NSFileManager defaultManager] removeItemAtURL:outputURL error:nil];
+      return -1;
+    }
+    return 0;
+  }
+}
+
 int loupoli_mp4_mux_audio(
   const char *video_path,
   const char *audio_path,
@@ -262,6 +340,8 @@ int loupoli_mp4_mux_audio(
   double offset_seconds,
   double duration_seconds,
   double gain,
+  double loop_seconds,
+  int repeats,
   char **error
 ) {
   @autoreleasepool {
@@ -271,7 +351,9 @@ int loupoli_mp4_mux_audio(
     }
     if (!isfinite(start_seconds) || !isfinite(offset_seconds) ||
         !isfinite(duration_seconds) || !isfinite(gain) ||
+        !isfinite(loop_seconds) ||
         start_seconds < 0 || offset_seconds < 0 || duration_seconds <= 0 ||
+        loop_seconds <= 0 || repeats < 1 || repeats > 20 ||
         gain < 0 || gain > 2) {
       set_error(error, @"The audio mux timing is invalid.");
       return -1;
@@ -333,12 +415,19 @@ int loupoli_mp4_mux_audio(
       set_error(error, @"The audio trim range exceeds the source file.");
       return -1;
     }
-    if (![compositionAudio insertTimeRange:CMTimeRangeMake(offset, duration)
-                                   ofTrack:audioTrack
-                                    atTime:audioStart
-                                     error:&localError]) {
-      set_ns_error(error, localError, @"The audio track could not be composed.");
-      return -1;
+    CMTime loopDuration = CMTimeMakeWithSeconds(loop_seconds, 600);
+    for (int repeat = 0; repeat < repeats; repeat += 1) {
+      CMTime atTime = CMTimeAdd(
+        audioStart,
+        CMTimeMultiply(loopDuration, repeat)
+      );
+      if (![compositionAudio insertTimeRange:CMTimeRangeMake(offset, duration)
+                                     ofTrack:audioTrack
+                                      atTime:atTime
+                                       error:&localError]) {
+        set_ns_error(error, localError, @"The audio track could not be composed.");
+        return -1;
+      }
     }
     AVMutableAudioMix *audioMix = [AVMutableAudioMix audioMix];
     AVMutableAudioMixInputParameters *parameters =

@@ -32,6 +32,42 @@ export function videoExtension(format: VideoFormat): string {
   return format;
 }
 
+/** Maximum encoded frames for one video export. */
+export const MAX_VIDEO_FRAMES = 1200;
+
+/** Maximum user-selectable animation loops. */
+export const MAX_VIDEO_REPEATS = 20;
+
+/** Resolved source/output frame counts for one repeated video export. */
+export interface VideoLoopPlan {
+  readonly sourceFrames: number;
+  readonly requestedRepeats: number;
+  readonly repeats: number;
+  readonly outputFrames: number;
+  readonly limited: boolean;
+}
+
+/** Clamp loop repeats to both the user bound and the output-frame budget. */
+export function planVideoLoops(
+  sourceFrames: number,
+  requestedRepeats: number
+): VideoLoopPlan {
+  const source = Math.max(1, Math.round(sourceFrames));
+  const requested = Math.max(
+    1,
+    Math.min(MAX_VIDEO_REPEATS, Math.round(requestedRepeats))
+  );
+  const maxRepeats = Math.max(1, Math.floor(MAX_VIDEO_FRAMES / source));
+  const repeats = Math.min(requested, maxRepeats);
+  return {
+    sourceFrames: source,
+    requestedRepeats: requested,
+    repeats,
+    outputFrames: source * repeats,
+    limited: repeats < requested
+  };
+}
+
 /** Human-readable format name. */
 export function videoLabel(format: VideoFormat): string {
   return format === 'webm' ? 'WebM' : 'MP4';

@@ -56,6 +56,8 @@ The Pencil toggle sits before Snap in the status bar and is stored in `localStor
 | Texture + Wire | Texture surface plus a front-only topological wire overlay. Back edges are depth-occluded. |
 | Select object in Paint | Activates that object's assigned texture for painting; selecting another object switches to its texture automatically. |
 | Hide a pane | Use the eye-off control in a UV, Paint, Render preview, or Inspector header. The 3D stage expands into the freed space; restore the pane from the **Panes** menu in the Application Bar. |
+| Fog | Open Environment in Light or Render. Linear uses Near/Far; Exponential uses Density. Fog affects the viewport and final stills/sequences/video, and editor overlays stay clear. |
+| Rain / Snow | Add either as a post effect in Render effects. They are deterministic 2D weather overlays at virtual resolution; use Drops/Flakes, Speed, Wind, Length/Size, and Opacity. |
 | Toast notifications | Import/export/save/render results close automatically after a few seconds; error toasts remain for 7 s and can also be dismissed manually. |
 | UV Unwrap | In the UV toolbar, unwraps the selected faces only when a face selection exists; otherwise unwraps all charts. Unselected UVs stay untouched. |
 | Project from view | In the UV toolbar, maps the selected faces from the current 3D view into 0–1. Useful for placing a window, door, sign, or button on a reference texture. |
@@ -95,6 +97,7 @@ The Pencil toggle sits before Snap in the status bar and is stored in `localStor
 | Cmd/Ctrl+Z | Undo. |
 | Shift+Cmd/Ctrl+Z, Ctrl+Y | Redo. |
 | Cmd/Ctrl+S | Save the project. |
+| Render video Loop repeats | In Render, choose WebM or MP4 and set Loop repeats. The source range is rendered once and repeated; the clip audio repeats with each loop, and output is capped at 1200 frames. |
 | Cmd/Ctrl+O | Open a project. |
 | G | Start a modal move of the active object or group. Move the mouse to set the offset. |
 | R | Start a modal rotate. Without an axis constraint, rotation follows the pointer angle around the object pivot; moving counterclockwise on screen rotates counterclockwise. |

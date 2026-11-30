@@ -32,6 +32,7 @@ export class AnnotationOverlay {
   constructor(theme: Theme) {
     this.group.name = 'loupoli-annotations';
     this.material = new MeshBasicMaterial({
+      fog: false,
       name: 'loupoli-annotation',
       color: theme.accent.color,
       transparent: false,

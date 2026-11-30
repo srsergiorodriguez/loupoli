@@ -77,6 +77,15 @@ export async function writeNativeAudioTemp(
   });
 }
 
+/** Repeat a native MP4's video track in place. */
+export async function loopNativeMp4(
+  videoPath: string,
+  repeats: number
+): Promise<void> {
+  const { invoke } = await import('@tauri-apps/api/core');
+  await invoke('mp4_loop', { videoPath, repeats });
+}
+
 /** Mux one temp audio file into an already written native MP4. */
 export async function muxNativeMp4(
   videoPath: string,
@@ -84,7 +93,9 @@ export async function muxNativeMp4(
   start: number,
   duration: number,
   offset: number,
-  gain: number
+  gain: number,
+  loopDuration: number,
+  repeats: number
 ): Promise<void> {
   const { invoke } = await import('@tauri-apps/api/core');
   await invoke('mp4_mux_audio', {
@@ -93,6 +104,8 @@ export async function muxNativeMp4(
     start,
     duration,
     offset,
-    gain
+    gain,
+    loopDuration,
+    repeats
   });
 }

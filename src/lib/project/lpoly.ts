@@ -53,6 +53,11 @@ import {
   type AmbientOcclusionSettings
 } from '../lighting/ao';
 import {
+  DEFAULT_FOG,
+  normalizeFog,
+  type FogSettings
+} from '../render/fog';
+import {
   normalizeTextureEffect,
   type TextureEffect
 } from '../texture/effects';
@@ -199,6 +204,7 @@ interface LightingManifest {
   readonly ambientColor: string;
   readonly ambientIntensity: number;
   readonly ambientOcclusion?: AmbientOcclusionSettings;
+  readonly fog?: FogSettings;
   readonly lights: readonly LightManifest[];
 }
 
@@ -425,6 +431,27 @@ function validateLightingManifest(
       direction
     });
   }
+  if (lighting.fog !== undefined) {
+    if (
+      typeof lighting.fog !== 'object' ||
+      lighting.fog === null ||
+      typeof lighting.fog.enabled !== 'boolean' ||
+      typeof lighting.fog.color !== 'string' ||
+      !/^#[0-9a-fA-F]{6}$/.test(lighting.fog.color) ||
+      (lighting.fog.mode !== 'linear' && lighting.fog.mode !== 'exp2') ||
+      typeof lighting.fog.near !== 'number' ||
+      !Number.isFinite(lighting.fog.near) ||
+      lighting.fog.near < 0 ||
+      typeof lighting.fog.far !== 'number' ||
+      !Number.isFinite(lighting.fog.far) ||
+      lighting.fog.far <= lighting.fog.near ||
+      typeof lighting.fog.density !== 'number' ||
+      !Number.isFinite(lighting.fog.density) ||
+      lighting.fog.density <= 0
+    ) {
+      throw new Error('The .lpoli fog settings are invalid.');
+    }
+  }
   const rawAo = lighting.ambientOcclusion;
   if (
     rawAo !== undefined &&
@@ -453,6 +480,7 @@ function validateLightingManifest(
     ambientColor: lighting.ambientColor,
     ambientIntensity: lighting.ambientIntensity,
     ambientOcclusion: rawAo ? normalizeAmbientOcclusion(rawAo) : undefined,
+    fog: lighting.fog ? normalizeFog(lighting.fog) : { ...DEFAULT_FOG },
     lights
   };
 }
@@ -1688,6 +1716,7 @@ function encodeInternal(
       ambientColor: document.ambientColor,
       ambientIntensity: document.ambientIntensity,
       ambientOcclusion: { ...document.ambientOcclusion },
+      fog: { ...document.fog },
       lights: document.lights.map((light) => light.snapshot())
     },
     ...(textureManifest ? { textures: textureManifest.manifest } : {}),
@@ -2182,6 +2211,7 @@ export function decodeLpoly(bytes: Uint8Array): DecodedProject {
     document.ambientOcclusion = lighting.ambientOcclusion
       ? { ...lighting.ambientOcclusion }
       : { ...DEFAULT_AMBIENT_OCCLUSION };
+    document.fog = lighting.fog ? { ...lighting.fog } : { ...DEFAULT_FOG };
     for (const snapshot of lighting.lights) {
       document.insertLight(
         SceneLight.fromSnapshot({

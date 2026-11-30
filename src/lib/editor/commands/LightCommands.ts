@@ -1,6 +1,7 @@
 import type { JournalPatch } from '../../project/journal';
 import type { SceneDocument } from '../../scene/SceneDocument';
 import type { LightSnapshot, SceneLight } from '../../scene/SceneLight';
+import type { FogSettings } from '../../render/fog';
 import type { EditorCommand } from './EditorCommand';
 
 /** Document ambient-light state. */
@@ -145,6 +146,34 @@ export class SetAmbientOcclusionCommand implements EditorCommand {
       type: 'set-ambient-occlusion',
       ambientOcclusion:
         direction === 'forward' ? this.after : this.before
+    };
+  }
+}
+
+
+/** Replace the document's scene-fog configuration. */
+export class SetFogCommand implements EditorCommand {
+  readonly label = 'Change fog';
+  readonly estimatedBytes = 96;
+
+  constructor(
+    private readonly document: SceneDocument,
+    private readonly before: FogSettings,
+    private readonly after: FogSettings
+  ) {}
+
+  execute(): void {
+    this.document.fog = { ...this.after };
+  }
+
+  undo(): void {
+    this.document.fog = { ...this.before };
+  }
+
+  journalPatch(direction: 'forward' | 'backward'): JournalPatch {
+    return {
+      type: 'set-fog',
+      fog: direction === 'forward' ? this.after : this.before
     };
   }
 }

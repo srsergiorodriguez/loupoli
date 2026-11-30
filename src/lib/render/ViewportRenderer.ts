@@ -5,6 +5,8 @@ import {
   Color,
   DirectionalLight,
   DoubleSide,
+  Fog,
+  FogExp2,
   Group as ThreeGroup,
   KeepStencilOp,
   LineBasicMaterial,
@@ -62,11 +64,13 @@ import {
 } from '../lighting/ao';
 import { AnnotationOverlay } from './AnnotationOverlay';
 import {
+  applyPs1Fog,
   createViewportMaterials,
   disposeViewportMaterials,
   type Ps1Uniforms,
   type ViewportMaterials
 } from './materials';
+import { DEFAULT_FOG, fogAmount, type FogSettings } from './fog';
 
 /** Screen-space radius, in CSS pixels, used for topology picking. */
 export const PICK_RADIUS_CSS = 16;
@@ -122,6 +126,7 @@ export class ViewportRenderer {
   private readonly cameraRig = new CameraRig();
   private readonly grid: ViewportGrid;
   private readonly materials: ViewportMaterials;
+  private fog: FogSettings = { ...DEFAULT_FOG };
   private outlineMaskMaterial!: MeshBasicMaterial;
   private readonly nodeViews = new Map<string, MeshNodeView>();
   private readonly textureMaterials = new Map<
@@ -268,6 +273,7 @@ export class ViewportRenderer {
     this.scene.add(this.annotations.group);
 
     this.vertexMaterial = new PointsMaterial({
+      fog: false,
       name: 'loupoli-vertex-handles',
       color: theme.vertexHandle.color,
       size: 7 * this.pixelRatio,
@@ -278,6 +284,7 @@ export class ViewportRenderer {
       toneMapped: false
     });
     this.selectedVertexMaterial = new PointsMaterial({
+      fog: false,
       name: 'loupoli-selected-vertex',
       color: theme.accent.color,
       size: 13 * this.pixelRatio,
@@ -288,11 +295,13 @@ export class ViewportRenderer {
       toneMapped: false
     });
     this.pickingMaterial = new MeshBasicMaterial({
+      fog: false,
       side: DoubleSide,
       colorWrite: false,
       depthWrite: false
     });
     this.outlineMaskMaterial = new MeshBasicMaterial({
+      fog: false,
       name: 'loupoli-outline-mask',
       colorWrite: false,
       depthWrite: false,
@@ -307,6 +316,7 @@ export class ViewportRenderer {
       toneMapped: false
     });
     this.selectedEdgeMaterial = new MeshBasicMaterial({
+      fog: false,
       name: 'loupoli-selected-edge',
       color: theme.accent.color,
       transparent: true,
@@ -319,6 +329,7 @@ export class ViewportRenderer {
       toneMapped: false
     });
     this.selectedOutlineMaterial = new LineBasicMaterial({
+      fog: false,
       name: 'loupoli-selected-outline',
       color: theme.accent.color,
       transparent: true,
@@ -331,6 +342,7 @@ export class ViewportRenderer {
       toneMapped: false
     });
     this.previewLineMaterial = new LineBasicMaterial({
+      fog: false,
       name: 'loupoli-action-preview-line',
       color: theme.axisZ.color,
       transparent: true,
@@ -339,6 +351,7 @@ export class ViewportRenderer {
       toneMapped: false
     });
     this.seamLineMaterial = new LineBasicMaterial({
+      fog: false,
       name: 'loupoli-seam',
       color: theme.seam.color,
       transparent: true,
@@ -351,6 +364,7 @@ export class ViewportRenderer {
       toneMapped: false
     });
     this.seamEdgeMaterial = new MeshBasicMaterial({
+      fog: false,
       name: 'loupoli-seam-tube',
       color: theme.seam.color,
       transparent: true,
@@ -363,6 +377,7 @@ export class ViewportRenderer {
       toneMapped: false
     });
     this.selectedFaceMaterial = new MeshBasicMaterial({
+      fog: false,
       name: 'loupoli-selected-face',
       color: theme.accent.color,
       transparent: true,
@@ -868,6 +883,9 @@ export class ViewportRenderer {
     const accumulator = new Float32Array(width * height * 3);
     const alphaAccumulator = new Uint8Array(width * height);
     const raw = new Uint8Array(width * height * 4);
+    const savedFog = this.scene.fog;
+    const fog = this.fog;
+    const fogColor = new Color(fog.color);
     const renderPass = (
       activeLightId: string | null,
       ambientIntensity: number,
@@ -932,6 +950,12 @@ export class ViewportRenderer {
       }
     };
     try {
+      // Fog is composited once after all light passes; applying it per pass
+      // would add the fog color once per light. Custom PS1 materials need
+      // their uniforms disabled as well as scene.fog.
+      this.scene.fog = null;
+      const disabledFog = { ...fog, enabled: false };
+      this.applyFogMaterials(disabledFog);
       renderPass(null, savedAmbient, null);
       for (let index = 0; index < lights.length; index += 1) {
         const entry = lights[index];
@@ -950,6 +974,8 @@ export class ViewportRenderer {
         renderPass(entry.id, 0, mask);
       }
     } finally {
+      this.scene.fog = savedFog;
+      this.applyFogMaterials(fog);
       this.sceneAmbient.intensity = savedAmbient;
       this.renderer.shadowMap.enabled = savedShadowMap;
       lights.forEach((entry, index) => {
@@ -972,6 +998,30 @@ export class ViewportRenderer {
         let g = accumulator[sourceOffset + 1];
         let b = accumulator[sourceOffset + 2];
         let outputAlpha = alphaAccumulator[sourcePixel];
+        if (fog.enabled) {
+          const maskX = Math.max(
+            0,
+            Math.min(
+              maskWidth - 1,
+              Math.floor(((x + 0.5) * maskWidth) / width)
+            )
+          );
+          const maskY = Math.max(
+            0,
+            Math.min(
+              maskHeight - 1,
+              Math.floor(((sourceY + 0.5) * maskHeight) / height)
+            )
+          );
+          const distance =
+            tracer.cameraDistances[maskY * maskWidth + maskX] ?? 0;
+          const amount = fogAmount(distance, fog);
+          if (amount > 0) {
+            r = r * (1 - amount) + fogColor.r * amount;
+            g = g * (1 - amount) + fogColor.g * amount;
+            b = b * (1 - amount) + fogColor.b * amount;
+          }
+        }
         if (!options.transparent) {
           r += background.r * (1 - alpha);
           g += background.g * (1 - alpha);
@@ -1143,6 +1193,39 @@ export class ViewportRenderer {
       this.currentMode === 'texture-wire'
     ) {
       this.schedule();
+    }
+  }
+
+  /** Apply one document fog configuration to the viewport scene. */
+  setFog(fog: FogSettings): void {
+    this.fog = { ...fog };
+    this.scene.fog = fog.enabled
+      ? fog.mode === 'exp2'
+        ? new FogExp2(fog.color, Math.max(0.0001, fog.density))
+        : new Fog(fog.color, fog.near, fog.far)
+      : null;
+    this.applyFogMaterials(fog);
+    if (
+      this.currentMode === 'unlit' ||
+      this.currentMode === 'texture-wire' ||
+      this.currentMode === 'lit' ||
+      this.currentMode === 'solid'
+    ) {
+      this.schedule();
+    }
+  }
+
+  /** Update fog uniforms on shared and per-texture PS1 materials. */
+  private applyFogMaterials(fog: FogSettings): void {
+    const apply = (material: ShaderMaterial): void => {
+      applyPs1Fog(material, fog);
+    };
+    apply(this.materials.ps1);
+    for (const record of this.textureMaterials.values()) {
+      apply(record.materials.ps1);
+    }
+    for (const view of this.nodeViews.values()) {
+      view.setFog(fog);
     }
   }
 
@@ -1692,6 +1775,7 @@ export class ViewportRenderer {
       color: 0xffffff,
       transparent: true,
       opacity,
+      fog: false,
       side: DoubleSide,
       depthTest: !inFront,
       depthWrite: false,

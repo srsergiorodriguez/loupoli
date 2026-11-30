@@ -25,6 +25,7 @@ import {
   CreateLightCommand,
   DeleteLightCommand,
   SetAmbientLightCommand,
+  SetFogCommand,
   UpdateLightCommand
 } from './LightCommands';
 import {
@@ -607,6 +608,21 @@ describe('scene commands and journal', () => {
     expect(document.ambientColor).toBe('#ffeedd');
     applyJournalPatch(replay, ambient.journalPatch('forward'));
     expect(replay.ambientIntensity).toBe(0.4);
+    const fogBefore = { ...document.fog };
+    const fogAfter = {
+      ...fogBefore,
+      enabled: true,
+      color: '#334455',
+      mode: 'exp2' as const,
+      density: 0.1
+    };
+    const fog = new SetFogCommand(document, fogBefore, fogAfter);
+    history.execute(fog);
+    expect(document.fog).toEqual(fogAfter);
+    applyJournalPatch(replay, fog.journalPatch('forward'));
+    expect(replay.fog).toEqual(fogAfter);
+    history.undo();
+    expect(document.fog).toEqual(fogBefore);
   });
 
   it('creates, edits, deletes, and replays cameras', () => {

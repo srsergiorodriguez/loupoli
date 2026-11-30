@@ -51,7 +51,7 @@ describe('inspector layout', () => {
     expect(workspaceCan('light', 'bakeLighting')).toBe(true);
     expect(workspaceCan('light', 'edit3d')).toBe(false);
     expect(workspaceCan('light', 'editTopology')).toBe(false);
-    expect(inspectorSectionsFor('light')).toEqual(['scene', 'light']);
+    expect(inspectorSectionsFor('light')).toEqual(['scene', 'light', 'environment']);
   });
 
   it('exposes the full modeling order only in Model', () => {
@@ -71,6 +71,7 @@ describe('inspector layout', () => {
     expect(workspaceCan('render', 'edit3d')).toBe(false);
     expect(inspectorSectionsFor('render')).toEqual([
       'scene',
+      'environment',
       'camera',
       'effects',
       'render'

@@ -15,6 +15,7 @@ import {
   type Texture
 } from 'three';
 import type { Theme } from '../../design/theme';
+import type { FogSettings } from './fog';
 
 /** Materials shared by the Phase 1 viewport. */
 export interface ViewportMaterials {
@@ -38,6 +39,12 @@ export interface Ps1Uniforms {
   uAffineEnabled: { value: number };
   uAlphaCutoff: { value: number };
   uAlphaBlend: { value: number };
+  uFogEnabled: { value: number };
+  uFogColor: { value: Color };
+  uFogNear: { value: number };
+  uFogFar: { value: number };
+  uFogDensity: { value: number };
+  uFogMode: { value: number };
 }
 
 /**
@@ -106,6 +113,7 @@ function createPs1Material(texture: Texture): ShaderMaterial {
       varying vec2 vAffineUv;
       varying float vAffineW;
       varying vec3 vColor;
+      varying float vFogDepth;
       attribute vec3 color;
 
       void main() {
@@ -127,6 +135,7 @@ function createPs1Material(texture: Texture): ShaderMaterial {
         // shader cancels perspective correction and yields affine UV mapping.
         vAffineUv = uv * clip.w;
         vAffineW = clip.w;
+        vFogDepth = -(modelViewMatrix * vec4(position, 1.0)).z;
 
         gl_Position = clip;
       }
@@ -137,11 +146,18 @@ function createPs1Material(texture: Texture): ShaderMaterial {
       uniform float uAffineEnabled;
       uniform float uAlphaCutoff;
       uniform float uAlphaBlend;
+      uniform float uFogEnabled;
+      uniform vec3 uFogColor;
+      uniform float uFogNear;
+      uniform float uFogFar;
+      uniform float uFogDensity;
+      uniform float uFogMode;
 
       varying vec2 vUv;
       varying vec2 vAffineUv;
       varying float vAffineW;
       varying vec3 vColor;
+      varying float vFogDepth;
 
       void main() {
         vec2 uv = uAffineEnabled > 0.5 ? vAffineUv / vAffineW : vUv;
@@ -150,7 +166,14 @@ function createPs1Material(texture: Texture): ShaderMaterial {
           discard;
         }
         float outAlpha = uAlphaBlend > 0.5 ? texel.a : 1.0;
-        gl_FragColor = vec4(texel.rgb * uTint * vColor, outAlpha);
+        vec3 color = texel.rgb * uTint * vColor;
+        if (uFogEnabled > 0.5) {
+          float fog = uFogMode > 0.5
+            ? 1.0 - exp(-uFogDensity * uFogDensity * vFogDepth * vFogDepth)
+            : clamp((vFogDepth - uFogNear) / max(uFogFar - uFogNear, 0.0001), 0.0, 1.0);
+          color = mix(color, uFogColor, fog);
+        }
+        gl_FragColor = vec4(color, outAlpha);
 
         #include <colorspace_fragment>
       }
@@ -162,7 +185,13 @@ function createPs1Material(texture: Texture): ShaderMaterial {
       uSnapEnabled: { value: 0 },
       uAffineEnabled: { value: 0 },
       uAlphaCutoff: { value: 0 },
-      uAlphaBlend: { value: 0 }
+      uAlphaBlend: { value: 0 },
+      uFogEnabled: { value: 0 },
+      uFogColor: { value: new Color('#20242a') },
+      uFogNear: { value: 4 },
+      uFogFar: { value: 28 },
+      uFogDensity: { value: 0.08 },
+      uFogMode: { value: 0 }
     } satisfies Ps1Uniforms & Record<string, unknown>
   });
 
@@ -197,6 +226,7 @@ export function createViewportMaterials(theme: Theme): ViewportMaterials {
 
   const wire = new LineBasicMaterial({
     name: 'loupoli-wire',
+    fog: false,
     color: theme.wireframe.color,
     transparent: true,
     opacity: Math.max(theme.wireframe.alpha, 0.55),
@@ -205,6 +235,7 @@ export function createViewportMaterials(theme: Theme): ViewportMaterials {
   });
   const wireOverlay = new LineBasicMaterial({
     name: 'loupoli-wire-front',
+    fog: false,
     color: theme.wireframe.color,
     transparent: true,
     opacity: Math.max(theme.wireframe.alpha, 0.7),
@@ -214,6 +245,7 @@ export function createViewportMaterials(theme: Theme): ViewportMaterials {
   });
   const wireTube = new MeshBasicMaterial({
     name: 'loupoli-wire-tube',
+    fog: false,
     color: theme.wireframe.color,
     transparent: true,
     opacity: Math.max(theme.wireframe.alpha, 0.55),
@@ -222,6 +254,7 @@ export function createViewportMaterials(theme: Theme): ViewportMaterials {
   });
   const wireOverlayTube = new MeshBasicMaterial({
     name: 'loupoli-wire-front-tube',
+    fog: false,
     color: theme.wireframe.color,
     transparent: true,
     opacity: Math.max(theme.wireframe.alpha, 0.7),
@@ -255,4 +288,18 @@ export function disposeViewportMaterials(materials: ViewportMaterials): void {
   materials.wireOverlayTube.dispose();
   materials.ps1Texture.dispose();
   materials.litTexture.dispose();
+}
+
+/** Apply scene fog to a PS1 ShaderMaterial, including double-sided clones. */
+export function applyPs1Fog(
+  material: ShaderMaterial,
+  fog: FogSettings
+): void {
+  const uniforms = material.uniforms as unknown as Ps1Uniforms;
+  uniforms.uFogEnabled.value = fog.enabled ? 1 : 0;
+  uniforms.uFogColor.value.set(fog.color);
+  uniforms.uFogNear.value = fog.near;
+  uniforms.uFogFar.value = fog.far;
+  uniforms.uFogDensity.value = fog.density;
+  uniforms.uFogMode.value = fog.mode === 'exp2' ? 1 : 0;
 }

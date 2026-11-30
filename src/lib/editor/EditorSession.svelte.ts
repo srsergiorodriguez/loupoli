@@ -13,6 +13,7 @@ import type {
   RenderEffectKind,
   RenderEffectPreset
 } from '../render/effects';
+import { DEFAULT_FOG } from '../render/fog';
 import type {
   AnimationModulatorKind,
   AnimationModulatorSnapshot,
@@ -161,6 +162,7 @@ const INITIAL_SNAPSHOT: EditorSnapshot = {
     bias: 0.01,
     samples: 8
   },
+  fog: { ...DEFAULT_FOG },
   bakeBusy: false,
   bakeAtlasPrompt: null,
   renderBusy: false,
@@ -170,6 +172,7 @@ const INITIAL_SNAPSHOT: EditorSnapshot = {
   renderKind: 'still',
   renderStartFrame: 0,
   renderEndFrame: 48,
+  renderRepeats: 1,
   renderVirtualWidth: 320,
   renderVirtualHeight: 180,
   renderOutputWidth: 1280,
@@ -1204,6 +1207,7 @@ export class EditorSession {
     renderKind: 'still' | 'sequence' | 'webm' | 'mp4';
     renderStartFrame: number;
     renderEndFrame: number;
+    renderRepeats: number;
   }>): void {
     this.runtime?.updateRenderSettings(patch);
   }
@@ -1540,6 +1544,10 @@ export class EditorSession {
 
   setAmbientIntensity(intensity: number): void {
     this.runtime?.setAmbientIntensity(intensity);
+  }
+
+  setFog(patch: Partial<import('../render/fog').FogSettings>): void {
+    this.runtime?.setFog(patch);
   }
 
   setAmbientOcclusion(

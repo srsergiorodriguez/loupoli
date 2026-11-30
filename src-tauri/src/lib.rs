@@ -301,8 +301,25 @@ fn mp4_mux_audio(
   duration: f64,
   offset: f64,
   gain: f64,
+  loop_duration: f64,
+  repeats: u32,
 ) -> Result<(), String> {
-  mp4::mux_audio(video_path, audio_path, start, duration, offset, gain)
+  mp4::mux_audio(
+    video_path,
+    audio_path,
+    start,
+    duration,
+    offset,
+    gain,
+    loop_duration,
+    repeats,
+  )
+}
+
+/// Repeat the video track of a finished native MP4.
+#[tauri::command]
+fn mp4_loop(video_path: String, repeats: u32) -> Result<(), String> {
+  mp4::loop_video(video_path, repeats)
 }
 
 /// Finalize and release a native MP4 session.
@@ -339,6 +356,7 @@ pub fn run() {
       mp4_append,
       mp4_audio_temp,
       mp4_mux_audio,
+      mp4_loop,
       mp4_finish,
       mp4_cancel
     ])

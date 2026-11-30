@@ -42,6 +42,8 @@ Do not add a duplicate button to a pane because it is convenient. Shared primiti
 
 ## 3. Selection combination is one model
 
+Scene fog is an Environment property, not an ordered Render effect: it applies to the interactive viewport and final output, and ray-traced finals composite it once after all light passes. Rain and Snow are deterministic post effects at virtual resolution.
+
 Replace / Multi are mutually exclusive, sticky modes in the Selection Bar. Replace replaces the current set; Multi toggles individual picks (whole edge loops where Loop is active) and works with Shift/Cmd as a temporary toggle. An empty click clears the set in both modes; None / Alt+A is the explicit clear command. They apply to clicks and lasso in both editors. UV must not own a second combination control.
 
 ## 4. One disclosure

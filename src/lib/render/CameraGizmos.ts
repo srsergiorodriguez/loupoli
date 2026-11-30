@@ -185,6 +185,7 @@ export class CameraGizmos {
     const group = new Group();
     const texture = makeCameraTexture(false);
     const spriteMaterial = new SpriteMaterial({
+      fog: false,
       map: texture,
       transparent: true,
       depthTest: false,
@@ -197,6 +198,7 @@ export class CameraGizmos {
     group.add(sprite);
     const lineGeometry = new BufferGeometry();
     const lineMaterial = new LineBasicMaterial({
+      fog: false,
       color: '#8f938e',
       transparent: true,
       opacity: 0.45,
@@ -209,6 +211,7 @@ export class CameraGizmos {
     group.add(lines);
     const arrowGeometry = new BufferGeometry();
     const arrowMaterial = new LineBasicMaterial({
+      fog: false,
       color: '#8f938e',
       transparent: true,
       opacity: 0.45,
@@ -221,6 +224,7 @@ export class CameraGizmos {
     group.add(arrow);
     const arrowHeadGeometry = new ConeGeometry(0.28, 0.82, 10);
     const arrowHeadMaterial = new MeshBasicMaterial({
+      fog: false,
       color: '#8f938e',
       transparent: true,
       opacity: 0.8,
@@ -233,6 +237,7 @@ export class CameraGizmos {
     group.add(arrowHead);
     const hitGeometry = new SphereGeometry(0.42, 12, 8);
     const hitMaterial = new MeshBasicMaterial({
+      fog: false,
       transparent: true,
       opacity: 0,
       depthWrite: false
@@ -242,6 +247,7 @@ export class CameraGizmos {
     group.add(hit);
     const targetGeometry = new SphereGeometry(0.18, 10, 8);
     const targetMaterial = new MeshBasicMaterial({
+      fog: false,
       color: '#e8e4d8',
       transparent: true,
       opacity: 0.9,

@@ -74,12 +74,14 @@ export class ObjectGizmo {
       z: axisMaterial(theme.axisZ.color.getHex())
     };
     this.hitMaterial = new MeshBasicMaterial({
+      fog: false,
       colorWrite: false,
       depthWrite: false,
       depthTest: false,
       transparent: false
     });
     this.centerMaterial = new MeshBasicMaterial({
+      fog: false,
       name: 'loupoli-gizmo-center',
       color: theme.vertexHandle.color,
       depthTest: false,
@@ -87,6 +89,7 @@ export class ObjectGizmo {
       toneMapped: false
     });
     this.centerHitMaterial = new MeshBasicMaterial({
+      fog: false,
       colorWrite: false,
       depthWrite: false,
       depthTest: false
@@ -288,6 +291,7 @@ export class ObjectGizmo {
 
 function axisMaterial(color: number): MeshBasicMaterial {
   return new MeshBasicMaterial({
+    fog: false,
     color,
     depthTest: false,
     depthWrite: false,

@@ -153,6 +153,10 @@ export type JournalPatch =
       readonly ambient: { readonly color: string; readonly intensity: number };
     }
   | {
+      readonly type: 'set-fog';
+      readonly fog: import('../render/fog').FogSettings;
+    }
+  | {
       readonly type: 'insert-camera';
       readonly index: number;
       readonly camera: CameraSnapshot;
@@ -364,6 +368,10 @@ export function applyJournalPatch(
       document.ambientIntensity = patch.ambient.intensity;
       return;
     }
+    case 'set-fog': {
+      document.fog = { ...patch.fog };
+      return;
+    }
     case 'insert-camera': {
       document.insertCamera(SceneCamera.fromSnapshot(patch.camera), patch.index);
       return;
@@ -440,6 +448,9 @@ export function journalPatchBytes(patch: JournalPatch): number {
   }
   if (patch.type === 'set-ambient-light') {
     return 48;
+  }
+  if (patch.type === 'set-fog') {
+    return 96;
   }
   if (
     patch.type === 'insert-camera' ||

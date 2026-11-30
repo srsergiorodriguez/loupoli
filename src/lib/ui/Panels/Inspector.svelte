@@ -52,6 +52,7 @@
     type OutlineUnits
   } from '../../geometry/modifiers';
   import {
+    planVideoLoops,
     videoMimeFor
   } from '../../render/videoExport';
   import {
@@ -398,6 +399,19 @@
             : session.snapshot.paintTool[0].toUpperCase() +
               session.snapshot.paintTool.slice(1)
   );
+
+  function sourceFrameCount(): number {
+    return Math.abs(
+      session.snapshot.renderEndFrame - session.snapshot.renderStartFrame
+    ) + 1;
+  }
+
+  function repeatPlan() {
+    return planVideoLoops(
+      sourceFrameCount(),
+      session.snapshot.renderRepeats
+    );
+  }
 
   type SectionKey = InspectorSectionId;
 
@@ -1582,6 +1596,28 @@
                 session.updateRenderSettings({ renderEndFrame: value })}
             />
           </div>
+          {#if session.snapshot.renderKind === 'webm' || session.snapshot.renderKind === 'mp4'}
+            <div class="render-field">
+              <span>Loop repeats</span>
+              <NumberField
+                label="Video loop repeats"
+                value={session.snapshot.renderRepeats}
+                step={1}
+                precision={0}
+                min={1}
+                max={20}
+                onCommit={(value) =>
+                  session.updateRenderSettings({ renderRepeats: value })}
+              />
+            </div>
+            <p class="texture-note">
+              {repeatPlan().sourceFrames} source frames × {repeatPlan().requestedRepeats}
+              = {repeatPlan().outputFrames} output frames
+              {#if repeatPlan().limited}
+                · limited to {repeatPlan().repeats} loops by the 1200-frame cap
+              {/if}
+            </p>
+          {/if}
         {/if}
         <SelectField
           label="Upscale"
@@ -1676,6 +1712,79 @@
             }}
           />
         </ActionRow>
+      </div>
+    </InspectorSection>
+    {/snippet}
+
+    {#snippet environmentSection()}
+<InspectorSection
+      title="Environment"
+      meta={session.snapshot.fog.enabled
+        ? session.snapshot.fog.mode === 'exp2'
+          ? 'Exponential fog'
+          : 'Linear fog'
+        : 'No fog'}
+      open={sections.environment}
+      onToggle={(open) => setSection('environment', open)}
+    >
+      <div class="module-body">
+        <Switch
+          label="Fog"
+          description="Affects the viewport and final renders. Editor overlays remain clear."
+          checked={session.snapshot.fog.enabled}
+          onChange={(value) => session.setFog({ enabled: value })}
+        />
+        {#if session.snapshot.fog.enabled}
+          <ColorField
+            label="Color"
+            value={session.snapshot.fog.color}
+            onChange={(value) => session.setFog({ color: value })}
+          />
+          <SelectField
+            label="Mode"
+            value={session.snapshot.fog.mode}
+            options={[
+              { value: 'linear', label: 'Linear' },
+              { value: 'exp2', label: 'Exponential' }
+            ]}
+            onChange={(value) =>
+              session.setFog({ mode: value as 'linear' | 'exp2' })}
+          />
+          {#if session.snapshot.fog.mode === 'linear'}
+            <div class="render-field">
+              <span>Near</span>
+              <NumberField
+                label="Fog near"
+                value={session.snapshot.fog.near}
+                step={0.1}
+                precision={2}
+                min={0}
+                onCommit={(value) => session.setFog({ near: value })}
+              />
+            </div>
+            <div class="render-field">
+              <span>Far</span>
+              <NumberField
+                label="Fog far"
+                value={session.snapshot.fog.far}
+                step={0.1}
+                precision={2}
+                min={0.01}
+                onCommit={(value) => session.setFog({ far: value })}
+              />
+            </div>
+          {:else}
+            <SliderField
+              label="Density"
+              value={session.snapshot.fog.density}
+              min={0.001}
+              max={0.5}
+              step={0.001}
+              precision={3}
+              onChange={(value) => session.setFog({ density: value })}
+            />
+          {/if}
+        {/if}
       </div>
     </InspectorSection>
     {/snippet}
@@ -3211,6 +3320,7 @@
           {:else if section === 'render'}{@render renderSection()}
           {:else if section === 'effects'}{@render effectsSection()}
           {:else if section === 'light'}{@render lightSection()}
+          {:else if section === 'environment'}{@render environmentSection()}
           {:else if section === 'transform'}{@render transformSection()}
           {:else if section === 'selection'}{@render selectionSection()}
           {:else if section === 'mesh'}{@render meshSection()}

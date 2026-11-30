@@ -199,6 +199,7 @@ export class LightGizmos {
     group.name = `loupoli-light-${light.id}`;
     const texture = makeTexture(light, active);
     const material = new SpriteMaterial({
+      fog: false,
       map: texture,
       transparent: true,
       depthTest: false,
@@ -212,6 +213,7 @@ export class LightGizmos {
 
     const hitGeometry = new SphereGeometry(0.42, 12, 8);
     const hitMaterial = new MeshBasicMaterial({
+      fog: false,
       transparent: true,
       opacity: 0,
       depthWrite: false,
@@ -235,6 +237,7 @@ export class LightGizmos {
       arrow = new Group();
       arrow.name = `loupoli-light-arrow-${light.id}`;
       arrowMaterial = new LineBasicMaterial({
+        fog: false,
         color: new Color(light.color),
         transparent: true,
         opacity: 0.9,
@@ -254,6 +257,7 @@ export class LightGizmos {
 
       headGeometry = new ConeGeometry(0.17, 0.4, 12);
       headMaterial = new MeshBasicMaterial({
+        fog: false,
         color: new Color(light.color),
         transparent: true,
         opacity: 0.95,
@@ -267,6 +271,7 @@ export class LightGizmos {
 
       handleGeometry = new SphereGeometry(0.13, 10, 8);
       handleMaterial = new MeshBasicMaterial({
+        fog: false,
         color: new Color(light.color),
         transparent: true,
         opacity: 0.9,

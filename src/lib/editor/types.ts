@@ -1,5 +1,6 @@
 import type { AxisProjection } from '../render/CameraRig';
 import type { RenderEffect } from '../render/effects';
+import type { FogSettings } from '../render/fog';
 import type { NodeSummary, NodeTransform, SelectionMode } from '../scene/MeshNode';
 import type { GroupSummary } from '../scene/SceneGroup';
 import type { LightSummary } from '../scene/SceneLight';
@@ -437,6 +438,7 @@ export interface EditorSnapshot {
   readonly ambientColor: string;
   readonly ambientIntensity: number;
   readonly ambientOcclusion: AmbientOcclusionSettings;
+  readonly fog: FogSettings;
   readonly bakeBusy: boolean;
   readonly bakeAtlasPrompt: BakeAtlasPrompt | null;
   readonly renderBusy: boolean;
@@ -446,6 +448,7 @@ export interface EditorSnapshot {
   readonly renderKind: 'still' | 'sequence' | 'webm' | 'mp4';
   readonly renderStartFrame: number;
   readonly renderEndFrame: number;
+  readonly renderRepeats: number;
   readonly renderVirtualWidth: number;
   readonly renderVirtualHeight: number;
   readonly renderOutputWidth: number;

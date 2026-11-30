@@ -185,6 +185,19 @@ export const DOCUMENTATION: readonly DocumentationPage[] = [
         ]
       },
       {
+        heading: 'Environment fog',
+        paragraphs: [
+          'The Environment section is shared by Light and Render. Fog is a scene property, not a post effect: it is evaluated from camera distance, affects the interactive viewport, and is included in stills, frame sequences, and video. Linear fog uses Near and Far distances; Exponential fog uses a density. Editor overlays, reference planes, and annotations remain clear.',
+          'The PS1/Texture shader receives the same fog values as the Lit and Solid material paths. Ray traced final renders apply fog once after the per-light passes, using the camera hit distance, so the fog is not multiplied by the number of lights.'
+        ],
+        controls: [
+          'Fog: enable scene fog',
+          'Color: fog and distance haze color',
+          'Mode: Linear with Near/Far, or Exponential with Density',
+          'Near/Far/Density: distance falloff in world units'
+        ]
+      },
+      {
         heading: 'Baking',
         paragraphs: [
           'Bake lighting writes direct light and shadows into a multiply layer on the active texture. If the active object has overlapping UV islands, Bake offers a confirmed Prepare bake atlas step: it creates a duplicate object with a unique shelf-packed UV layout and a resampled texture, hides the original, and keeps the original object and texture for recovery. The copy and its lighting layer are created in one action. Existing non-overlapping UV layers are preserved, whole-island packing and a four-pixel bleed protect island edges, and symmetric painting ends on the duplicate. Bake normals follow authored winding on concave surfaces instead of a per-face center test. Ambient occlusion is previewed per face corner in Lit and baked per texel into the same result. The result is a normal texture layer, so it can be previewed in Texture, edited in Paint, and removed with undo. Selected textured objects can also be packed into one shared atlas with Merge textures; each texture is flattened, UVs are repacked, and the objects are rebound in one undoable transaction.',
@@ -277,27 +290,29 @@ export const DOCUMENTATION: readonly DocumentationPage[] = [
         heading: 'Output',
         paragraphs: [
           'Virtual resolution is the internal render size and defines the camera frame; the camera frustum marker follows its aspect. Output resolution is the saved image size. Upscale chooses nearest or smooth sampling between them. If the two aspect ratios differ, the virtual frame is letterboxed or pillarboxed into the output, with background or transparent bars, never stretched. Shading selects Lit, Texture, or Solid; the background can be transparent or a solid color. Final shadows chooses PCF for a fast final image, Ray traced for offline per-light direct shadows on animated scenes, or Baked for existing static lighting textures. Ray traced final masks sample composited cutout alpha, so transparent leaf texels do not cast solid card-shaped shadows. The live preview always uses PCF so it stays responsive; the selected final mode applies to stills, frame sequences, and video exports.',
-          'The docked preview pane updates live through the active camera whenever the camera, scene, lighting, or animation pose changes. Its header includes the same hide and maximize/restore controls as UV and Paint; hiding leaves the 3D stage full-width and restoring is available from the Panes menu, while maximizing hides the 3D viewport, Inspector, and timeline. Escape restores a maximized split. Play and Pause run the existing animation playback without leaving Render. Render PNG writes one still. Render frames writes a PNG sequence. Render WebM appears when the WebView supports it. Render MP4 is native on macOS/iPad and uses the WebView recorder when the browser advertises MP4 support; browser video first renders the frame range, then encodes it, so the progress strip shows rendering and encoding phases. PNG stills, sequences, and video frames use the same color-managed frame path. Rendered output uses the evaluated modifier geometry and the assigned texture, and excludes editor helpers.'
+          'The docked preview pane updates live through the active camera whenever the camera, scene, lighting, or animation pose changes. Its header includes the same hide and maximize/restore controls as UV and Paint; hiding leaves the 3D stage full-width and restoring is available from the Panes menu, while maximizing hides the 3D viewport, Inspector, and timeline. Escape restores a maximized split. Play and Pause run the existing animation playback without leaving Render. Render PNG writes one still. Render frames writes a PNG sequence. Render WebM appears when the WebView supports it. Render MP4 is native on macOS/iPad and uses the WebView recorder when the browser advertises MP4 support. Video exports render each unique source frame once, then repeat the frame plan for the requested Loop repeats, so expensive ray-traced frames are not recomputed per loop. The source range remains one animation loop; output frames are capped at 1200, and the clip audio is repeated with each visual loop. Browser video pre-renders the unique frames then encodes the repeated frame plan; native Apple MP4 repeats the finished video track and muxes repeated audio, avoiding additional scene renders. PNG stills, sequences, and video frames use the same color-managed frame path. Rendered output uses the evaluated modifier geometry and the assigned texture, and excludes editor helpers.'
         ],
         controls: [
-          'Output kind: still, frame sequence, WebM, or MP4. Long exports and bakes show progress in the global strip and can be cancelled. MP4 is native on macOS/iPad; other platforms use the WebView recorder when available. Video export is silent; audio is not part of the project timeline.',
+          'Output kind: still, frame sequence, WebM, or MP4. Long exports and bakes show progress in the global strip and can be cancelled. MP4 is native on macOS/iPad; other platforms use the WebView recorder when available. Video export muxes the active clip audio and repeats it with Loop repeats.',
           'Virtual width / height: internal render size',
           'Output width / height: saved image size',
           'Play/Pause: run the animation in the live preview',
           'Virtual size: camera frame aspect; Output size: delivery canvas with letterboxing when aspects differ',
-          'Upscale: nearest or smooth; Shading: Lit, Texture, or Solid; Final shadows: PCF, Ray traced, or Baked'
+          'Upscale: nearest or smooth; Shading: Lit, Texture, or Solid; Final shadows: PCF, Ray traced, or Baked',
+          'Loop repeats: repeat the source render range up to 1200 output frames; audio repeats with each loop'
         ]
       },
       {
         heading: 'Render effects',
         paragraphs: [
-          'The Render effects section is an optional, project-wide stack. Material effects feed the PS1 shader: Vertex snap quantizes projected vertices and Affine texture changes UV interpolation. Post effects run after the scene is rendered at virtual resolution and before upscale, so dither cells stay aligned to virtual pixels. Post effects update the live preview, stills, frame sequences, and video but do not alter the interactive viewport.', 'Post effects include color grade, posterize, pixelate, scanlines, vignette, grain, chroma bleed, chromatic aberration, VHS tracking, CRT curvature, bloom, aperture grille, interlace, dropout bands, ghost trails, motion blur, compression, film damage, head switching, color depth, and dither. Temporal effects are deterministic by animation frame; ghost trails blend the previous rendered frame and export sequences reset their history at the first frame.',
+          'The Render effects section is an optional, project-wide stack. Material effects feed the PS1 shader: Vertex snap quantizes projected vertices and Affine texture changes UV interpolation. Post effects run after the scene is rendered at virtual resolution and before upscale, so dither cells stay aligned to virtual pixels. Post effects update the live preview, stills, frame sequences, and video but do not alter the interactive viewport.', 'Post effects include color grade, posterize, pixelate, scanlines, vignette, grain, chroma bleed, chromatic aberration, VHS tracking, CRT curvature, bloom, aperture grille, interlace, dropout bands, ghost trails, motion blur, compression, film damage, head switching, rain, snow, color depth, and dither. Rain and Snow are deterministic 2D weather overlays; their Drops/Flakes, speed, wind, length/size, and opacity controls can be combined with fog and the rest of the stack. Temporal effects are deterministic by animation frame; ghost trails blend the previous rendered frame and export sequences reset their history at the first frame.',
           'Clean clears the stack. PS1 enables vertex snap, affine texture, and RGB555 Bayer dithering. Dither creates just an ordered-dither effect. VHS combines tracking, chromatic aberration, chroma bleed, color grade, scanlines, grain, and vignette. CRT combines scanlines, aperture grille, bloom, and vignette. Film combines color grade, grain, film damage, and vignette. Editing any preset makes the stack Custom. Effects can be enabled, disabled, reordered, removed, and edited. The stack is saved with the project and autosave and participates in undo.',
           'Color depth and dither are separate: Color depth quantizes the image without a pattern, while Dither adds an ordered threshold and quantizes to its own selected depth. Dither supports Bayer 4x4 or 8x8 at RGB555, RGB332, or 1-bit color. Material effects require Texture shading and switch the viewport and final render to Texture when enabled.'
         ],
         controls: [
           'Clean / PS1 / Dither: replace the stack with a preset',
           'Add effect: append a material or post effect',
+          'Rain / Snow: deterministic 2D weather with density, speed, wind, size, and opacity',
           'Vertex snap width/height: virtual snapping grid in pixels',
           'Color depth: RGB555, RGB332, or 1-bit quantization',
           'Dither depth/pattern/strength: quantization target, ordered matrix, and blend amount'

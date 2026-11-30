@@ -46,6 +46,7 @@ interface CameraSnapshot {
 Inspector sections:
 
 - **Scene**
+- **Environment**
 - **Camera**
 - **Render effects**
 - **Render**
@@ -117,12 +118,15 @@ Post stage
   Compression
   Film damage
   Head switching
+  Rain             density, speed, wind, streak length
+  Snow             density, speed, drift, flake size
   Color depth      RGB555 / RGB332 / 1-bit
   Dither           Bayer 4×4 / Bayer 8×8
 ```
 
 - **Material effects** feed the PS1 unlit shader. Vertex snap changes the projected vertices; affine texture changes UV interpolation. They require Texture shading and switch the viewport/render shading to Texture when enabled.
 - **Post effects** run on the virtual-resolution image after the scene is rendered and before it is upscaled to the output size. This keeps dither cells tied to virtual pixels instead of being enlarged or lost in the output scale.
+- **Rain** and **Snow** are deterministic 2D weather overlays in the post stage. Their positions depend only on the layer parameters and animation frame, so repeated animation loops produce identical weather and video exports do not need particles.
 - Post effects apply to the live render preview, PNG stills, frame sequences, and video. They do not alter the interactive 3D viewport.
 - Presets are starting points, not hard modes:
   - **Clean** clears the stack.
@@ -144,10 +148,12 @@ Post stage
 - Video rendering is real-time driven by the animation FPS; it is not a production-grade offline encoder yet.
 - PNG stills, sequences, WebM, and MP4 all use the same color-managed frame canvas. Frame-sequence, video, bake-atlas, and lighting-bake operations report progress in the global job strip; Cancel aborts the loop, restores the animation frame, discards partial output, and leaves the texture/document unchanged for bakes.
 - The Frame range is explicit and separate from the animation range.
+- **Loop repeats:** video exports repeat the source frame range 1–20 times, limited to 1200 output frames. The source range is rendered once; browser video reuses the cached frame blobs for the repeated frame plan, while native Apple MP4 repeats the finished video track directly. Clip audio repeats with each visual loop. PNG frame sequences remain single-pass.
+- The render preview, stills, frame sequences, and video evaluate the Environment fog. Ray traced finals apply fog once after per-light compositing from camera depth; the interactive viewport uses the same fog settings.
 
 ## 7. Next
 
 - Camera animation tracks
 - Render progress/cancel UI and progress reporting
 
-AO is previewable in Lit as per-corner visibility and bakeable into the lighting layer at texel resolution. Bake memory is bounded by streaming crack repair, reusing one blur scratch buffer, and deriving coverage directly from the raster loop. Shadow and AO rays use a parity-tested flat BVH. MP4/WebM output is silent; there is no audio track in the project timeline.
+AO is previewable in Lit as per-corner visibility and bakeable into the lighting layer at texel resolution. Bake memory is bounded by streaming crack repair, reusing one blur scratch buffer, and deriving coverage directly from the raster loop. Shadow and AO rays use a parity-tested flat BVH. MP4/WebM exports include the active clip audio when present; repeated video loops repeat the audio with the frame plan.

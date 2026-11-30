@@ -100,6 +100,20 @@ describe('.lpoli', () => {
     expect(decoded.settings.renderEffects).toEqual(settings.renderEffects);
   });
 
+  it('round-trips scene fog settings', () => {
+    const document = makeDocument();
+    document.fog = {
+      enabled: true,
+      color: '#334455',
+      mode: 'exp2',
+      near: 2,
+      far: 22,
+      density: 0.12
+    };
+    const decoded = decodeLpoly(encodeLpoly(document, SETTINGS));
+    expect(decoded.document.fog).toEqual(document.fog);
+  });
+
   it('round-trips reference image planes and their texture role', () => {
     const document = makeDocument();
     const node = new MeshNode(

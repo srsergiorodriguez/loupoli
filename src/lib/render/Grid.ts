@@ -86,6 +86,7 @@ export class ViewportGrid {
     axisGeometry.setAttribute('position', new BufferAttribute(axisPositions, 3));
     axisGeometry.setAttribute('color', new Float32BufferAttribute(axisColors, 3));
     const axisMaterial = new LineBasicMaterial({
+      fog: false,
       vertexColors: true,
       transparent: true,
       opacity: 0.82,
@@ -124,6 +125,7 @@ export class ViewportGrid {
     const geometry = new BufferGeometry();
     geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
     const material = new LineBasicMaterial({
+      fog: false,
       color,
       transparent: true,
       opacity: alpha,

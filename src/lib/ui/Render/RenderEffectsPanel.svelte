@@ -169,6 +169,22 @@
           numberField('strength', 'Strength', 0, 1, 0.01, 2),
           numberField('height', 'Band px', 1, 64, 1, 0)
         ];
+      case 'rain':
+        return [
+          numberField('count', 'Drops', 1, 2000, 1, 0),
+          numberField('speed', 'Speed', 0, 16, 0.1, 1),
+          numberField('angle', 'Wind°', -45, 45, 1, 0),
+          numberField('length', 'Streak px', 1, 64, 1, 0),
+          numberField('strength', 'Opacity', 0, 1, 0.01, 2)
+        ];
+      case 'snow':
+        return [
+          numberField('count', 'Flakes', 1, 2000, 1, 0),
+          numberField('speed', 'Speed', 0, 8, 0.05, 2),
+          numberField('angle', 'Drift°', -45, 45, 1, 0),
+          numberField('size', 'Flake px', 0.5, 12, 0.1, 1),
+          numberField('strength', 'Opacity', 0, 1, 0.01, 2)
+        ];
       case 'color-depth':
         return [{ key: 'depth', label: 'Depth', type: 'select', options: DEPTH_OPTIONS }];
       case 'dither':
@@ -359,9 +375,10 @@
 
   <p class="hint">
     Post effects update the render preview, stills, frame sequences, and video.
-    Ghost trails and animated grain use the current animation frame; exports
-    reset trail history at their first frame. The interactive viewport keeps
-    the material PS1 look.
+    Rain and snow are deterministic 2D weather layers. Ghost trails and
+    animated grain use the current animation frame; exports reset trail
+    history at their first frame. The interactive viewport keeps the material
+    PS1 look.
   </p>
 </div>
 

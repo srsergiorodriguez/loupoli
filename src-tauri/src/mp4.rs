@@ -48,6 +48,14 @@ unsafe extern "C" {
     offset_seconds: f64,
     duration_seconds: f64,
     gain: f64,
+    loop_seconds: f64,
+    repeats: c_int,
+    error: *mut *mut c_char,
+  ) -> c_int;
+  fn loupoli_mp4_loop(
+    video_path: *const c_char,
+    output_path: *const c_char,
+    repeats: c_int,
     error: *mut *mut c_char,
   ) -> c_int;
   fn loupoli_mp4_cancel(handle: *mut c_void);
@@ -204,6 +212,58 @@ impl Mp4Sessions {
   }
 }
 
+/// Repeat an existing native MP4's video track in place.
+pub fn loop_video(video_path: String, repeats: u32) -> Result<(), String> {
+  if !available() {
+    return Err("Native MP4 looping is unavailable on this platform.".into());
+  }
+  if repeats == 0 || repeats > 20 {
+    return Err("MP4 repeats must be between 1 and 20.".into());
+  }
+  if repeats == 1 {
+    return Ok(());
+  }
+  #[cfg(any(target_os = "macos", target_os = "ios"))]
+  {
+    let video = PathBuf::from(&video_path);
+    let parent = video
+      .parent()
+      .filter(|path| !path.as_os_str().is_empty())
+      .ok_or_else(|| "The MP4 path has no parent directory.".to_string())?;
+    let stamp = std::time::SystemTime::now()
+      .duration_since(std::time::UNIX_EPOCH)
+      .map(|value| value.as_nanos())
+      .unwrap_or(0);
+    let output = parent.join(format!(
+      ".loupoli-loop-{}-{stamp}.mp4",
+      std::process::id()
+    ));
+    let video_text = CString::new(video_path).map_err(|_| "The MP4 path is invalid.".to_string())?;
+    let output_text = CString::new(output.to_string_lossy().into_owned())
+      .map_err(|_| "The MP4 loop path is invalid.".to_string())?;
+    let mut error: *mut c_char = std::ptr::null_mut();
+    let result = unsafe {
+      loupoli_mp4_loop(
+        video_text.as_ptr(),
+        output_text.as_ptr(),
+        repeats as c_int,
+        &mut error,
+      )
+    };
+    if result != 0 {
+      let _ = std::fs::remove_file(&output);
+      return Err(unsafe { take_error(error) });
+    }
+    std::fs::rename(&output, &video).map_err(|error| {
+      let _ = std::fs::remove_file(&output);
+      format!("The repeated MP4 could not replace the video: {error}")
+    })?;
+    return Ok(());
+  }
+  #[allow(unreachable_code)]
+  Err("Native MP4 looping is unavailable on this platform.".into())
+}
+
 /// Mux one audio source into an existing native MP4 and replace the video file.
 pub fn mux_audio(
   video_path: String,
@@ -212,6 +272,8 @@ pub fn mux_audio(
   duration: f64,
   offset: f64,
   gain: f64,
+  loop_duration: f64,
+  repeats: u32,
 ) -> Result<(), String> {
   if !available() {
     return Err("Native MP4 audio muxing is unavailable on this platform.".into());
@@ -220,9 +282,13 @@ pub fn mux_audio(
     || !duration.is_finite()
     || !offset.is_finite()
     || !gain.is_finite()
+    || !loop_duration.is_finite()
     || start < 0.0
     || duration <= 0.0
     || offset < 0.0
+    || loop_duration <= 0.0
+    || repeats == 0
+    || repeats > 20
     || !(0.0..=2.0).contains(&gain)
   {
     return Err("The MP4 audio mux timing is invalid.".into());
@@ -256,6 +322,8 @@ pub fn mux_audio(
         offset,
         duration,
         gain,
+        loop_duration,
+        repeats as c_int,
         &mut error,
       )
     };
@@ -307,6 +375,35 @@ mod tests {
   }
 
   #[test]
+  fn repeats_a_native_mp4_video() {
+    if !available() {
+      return;
+    }
+    let path = std::env::temp_dir().join(format!(
+      "loupoli-native-mp4-loop-{}-{}.mp4",
+      std::process::id(),
+      std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|value| value.as_nanos())
+        .unwrap_or(0)
+    ));
+    let sessions = Mp4Sessions::default();
+    let session = sessions
+      .begin(path.to_string_lossy().into_owned(), 64, 64, 24)
+      .expect("start native MP4");
+    let frame = include_bytes!("../native/test-frame.jpg");
+    for _ in 0..3 {
+      sessions.append(&session, frame).expect("append frame");
+    }
+    sessions.finish(&session).expect("finish native MP4");
+    drop(sessions);
+    loop_video(path.to_string_lossy().into_owned(), 2).expect("loop native MP4");
+    let metadata = std::fs::metadata(&path).expect("looped MP4 exists");
+    assert!(metadata.len() > 100);
+    let _ = std::fs::remove_file(path);
+  }
+
+  #[test]
   fn muxes_audio_into_a_native_mp4() {
     if !available() {
       return;
@@ -354,6 +451,8 @@ mod tests {
       0.1,
       0.0,
       1.0,
+      0.1,
+      2,
     )
     .expect("mux audio into MP4");
     let metadata = std::fs::metadata(&path).expect("muxed MP4 exists");

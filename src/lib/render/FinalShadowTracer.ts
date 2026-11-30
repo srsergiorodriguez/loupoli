@@ -54,6 +54,7 @@ export class FinalShadowTracer {
   private hitPoints = new Float32Array(0);
   private hitNormals = new Float32Array(0);
   private hitValid = new Uint8Array(0);
+  private hitDistances = new Float32Array(0);
   private width = 0;
   private height = 0;
   private readonly direction = new Vector3();
@@ -124,6 +125,7 @@ export class FinalShadowTracer {
     const points = new Float32Array(this.width * this.height * 3);
     const normals = new Float32Array(this.width * this.height * 3);
     const valid = new Uint8Array(this.width * this.height);
+    const distances = new Float32Array(this.width * this.height);
     camera.updateMatrixWorld();
     this.inverseProjection.copy(camera.projectionMatrixInverse);
     this.world.copy(camera.matrixWorld);
@@ -179,12 +181,24 @@ export class FinalShadowTracer {
         normals[offset] = normal.x;
         normals[offset + 1] = normal.y;
         normals[offset + 2] = normal.z;
+        distances[index] = hit.distance;
         valid[index] = 1;
       }
     }
     this.hitPoints = points;
     this.hitNormals = normals;
     this.hitValid = valid;
+    this.hitDistances = distances;
+  }
+
+  /** Camera hit distance per mask pixel; zero means no visible surface. */
+  get cameraDistances(): Float32Array {
+    return this.hitDistances;
+  }
+
+  /** Mask dimensions cached by the last computeHits call. */
+  get maskSize(): { readonly width: number; readonly height: number } {
+    return { width: this.width, height: this.height };
   }
 
   /** Whether a triangle hit is opaque after sampling its cutout texture. */

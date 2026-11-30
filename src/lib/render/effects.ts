@@ -27,7 +27,9 @@ export type RenderEffectKind =
   | 'motion-blur'
   | 'compression'
   | 'film-damage'
-  | 'head-switching';
+  | 'head-switching'
+  | 'rain'
+  | 'snow';
 
 /** Quantization target for color-depth and dither effects. */
 export type ColorDepthMode = 'rgb555' | 'rgb332' | '1bit';
@@ -65,6 +67,8 @@ export interface RenderEffect {
   readonly threshold?: number;
   readonly angle?: number;
   readonly mix?: number;
+  readonly length?: number;
+  readonly size?: number;
 }
 
 /** One built-in preset. */
@@ -108,7 +112,9 @@ export const RENDER_EFFECT_DEFINITIONS: readonly RenderEffectDefinition[] = [
   { kind: 'motion-blur', label: 'Motion blur', stage: 'post', description: 'Directional spatial blur.' },
   { kind: 'compression', label: 'Compression', stage: 'post', description: 'Blocky compression artifacts and colour loss.' },
   { kind: 'film-damage', label: 'Film damage', stage: 'post', description: 'Dust specks and vertical scratches.' },
-  { kind: 'head-switching', label: 'Head switching', stage: 'post', description: 'Noisy shifted band at the bottom of the frame.' }
+  { kind: 'head-switching', label: 'Head switching', stage: 'post', description: 'Noisy shifted band at the bottom of the frame.' },
+  { kind: 'rain', label: 'Rain', stage: 'post', description: 'Deterministic 2D rain streaks at virtual resolution.' },
+  { kind: 'snow', label: 'Snow', stage: 'post', description: 'Deterministic 2D drifting snowflakes at virtual resolution.' }
 ];
 
 const EFFECT_MAP = new Map(
@@ -202,6 +208,28 @@ export function createRenderEffect(
       return { id, kind, enabled: true, strength: 0.25, count: 3 };
     case 'head-switching':
       return { id, kind, enabled: true, strength: 0.5, height: 8 };
+    case 'rain':
+      return {
+        id,
+        kind,
+        enabled: true,
+        count: 140,
+        speed: 1.6,
+        angle: 12,
+        length: 9,
+        strength: 0.5
+      };
+    case 'snow':
+      return {
+        id,
+        kind,
+        enabled: true,
+        count: 90,
+        speed: 0.55,
+        angle: 8,
+        size: 2,
+        strength: 0.75
+      };
   }
 }
 
@@ -371,6 +399,24 @@ export function normalizeRenderEffect(value: unknown): RenderEffect | null {
         ...base,
         strength: clampNumber(raw.strength, 0.5, 0, 1),
         height: Math.round(clampNumber(raw.height, 8, 1, 64))
+      };
+    case 'rain':
+      return {
+        ...base,
+        count: Math.round(clampNumber(raw.count, 140, 1, 2000)),
+        speed: clampNumber(raw.speed, 1.6, 0, 16),
+        angle: clampNumber(raw.angle, 12, -45, 45),
+        length: clampNumber(raw.length, 9, 1, 64),
+        strength: clampNumber(raw.strength, 0.5, 0, 1)
+      };
+    case 'snow':
+      return {
+        ...base,
+        count: Math.round(clampNumber(raw.count, 90, 1, 2000)),
+        speed: clampNumber(raw.speed, 0.55, 0, 8),
+        angle: clampNumber(raw.angle, 8, -45, 45),
+        size: clampNumber(raw.size, 2, 0.5, 12),
+        strength: clampNumber(raw.strength, 0.75, 0, 1)
       };
     case 'dither':
       if (!isColorDepthMode(raw.depth) || !isDitherPattern(raw.pattern)) {
@@ -1040,6 +1086,150 @@ function applyHeadSwitching(
   return result;
 }
 
+/** One deterministic screen-space weather drop/flake. */
+function weatherPosition(
+  index: number,
+  layer: number,
+  width: number,
+  height: number,
+  frame: number,
+  speed: number,
+  angle: number,
+  seed: number
+): { x: number; y: number; phase: number } {
+  const baseX = hash(index, layer, seed, 0) * width;
+  const phase =
+    (hash(index, layer, seed + 1, 0) +
+      (frame * speed * (1 + layer * 0.35)) / Math.max(1, height)) %
+    1;
+  const y = phase * height;
+  const x =
+    (baseX + Math.tan((angle * Math.PI) / 180) * y + width) % width;
+  return { x, y, phase };
+}
+
+/** Blend one precipitation pixel while preserving the source frame alpha. */
+function blendWeatherPixel(
+  data: Uint8ClampedArray,
+  width: number,
+  height: number,
+  x: number,
+  y: number,
+  color: readonly [number, number, number],
+  alpha: number
+): void {
+  if (x < 0 || y < 0 || x >= width || y >= height || alpha <= 0) {
+    return;
+  }
+  const index = (Math.floor(y) * width + Math.floor(x)) * 4;
+  const sourceAlpha = Math.min(1, alpha);
+  const destinationAlpha = data[index + 3] / 255;
+  const outputAlpha = sourceAlpha + destinationAlpha * (1 - sourceAlpha);
+  data[index] =
+    (color[0] * sourceAlpha + data[index] * destinationAlpha * (1 - sourceAlpha)) /
+    Math.max(outputAlpha, 0.0001);
+  data[index + 1] =
+    (color[1] * sourceAlpha + data[index + 1] * destinationAlpha * (1 - sourceAlpha)) /
+    Math.max(outputAlpha, 0.0001);
+  data[index + 2] =
+    (color[2] * sourceAlpha + data[index + 2] * destinationAlpha * (1 - sourceAlpha)) /
+    Math.max(outputAlpha, 0.0001);
+  data[index + 3] = outputAlpha * 255;
+}
+
+function applyRain(
+  data: Uint8ClampedArray,
+  width: number,
+  height: number,
+  effect: RenderEffect,
+  frame: number
+): Uint8ClampedArray {
+  const result = copyImage(data);
+  const count = Math.max(
+    1,
+    Math.min(2000, Math.round((effect.count ?? 140) * (width / 320)))
+  );
+  const speed = Math.max(0, effect.speed ?? 1.6);
+  const angle = effect.angle ?? 12;
+  const length = Math.max(1, effect.length ?? 9);
+  const opacity = effect.strength ?? 0.5;
+  for (let index = 0; index < count; index += 1) {
+    const layer = index % 3;
+    const drop = weatherPosition(
+      index,
+      layer,
+      width,
+      height,
+      frame,
+      speed,
+      angle,
+      31
+    );
+    const layerOpacity = opacity * (0.45 + layer * 0.25);
+    const slope = Math.tan((angle * Math.PI) / 180);
+    const streak = Math.max(2, length * (0.7 + layer * 0.25));
+    for (let step = 0; step < streak; step += 1) {
+      const px = drop.x - slope * step;
+      const py = drop.y - step;
+      blendWeatherPixel(result, width, height, px, py, [196, 218, 235], layerOpacity);
+    }
+  }
+  return result;
+}
+
+function applySnow(
+  data: Uint8ClampedArray,
+  width: number,
+  height: number,
+  effect: RenderEffect,
+  frame: number
+): Uint8ClampedArray {
+  const result = copyImage(data);
+  const count = Math.max(
+    1,
+    Math.min(2000, Math.round((effect.count ?? 90) * (width / 320)))
+  );
+  const speed = Math.max(0, effect.speed ?? 0.55);
+  const angle = effect.angle ?? 8;
+  const size = Math.max(0.5, effect.size ?? 2);
+  const opacity = effect.strength ?? 0.75;
+  for (let index = 0; index < count; index += 1) {
+    const layer = index % 3;
+    const flake = weatherPosition(
+      index,
+      layer,
+      width,
+      height,
+      frame,
+      speed,
+      angle,
+      71
+    );
+    const radius = size * (0.55 + layer * 0.3);
+    const layerOpacity = opacity * (0.4 + layer * 0.2);
+    const wobble = Math.sin(frame * 0.16 + index * 1.7) * (0.6 + layer * 0.35);
+    const x = flake.x + wobble;
+    const y = flake.y;
+    for (let dy = -Math.ceil(radius); dy <= Math.ceil(radius); dy += 1) {
+      for (let dx = -Math.ceil(radius); dx <= Math.ceil(radius); dx += 1) {
+        if (dx * dx + dy * dy > radius * radius) {
+          continue;
+        }
+        blendWeatherPixel(
+          result,
+          width,
+          height,
+          x + dx,
+          y + dy,
+          [236, 243, 248],
+          layerOpacity
+        );
+      }
+    }
+  }
+  return result;
+}
+
 /** Additional context for post effects that need temporal or deterministic data. */
 export interface PostEffectContext {
   readonly frame?: number;
@@ -1120,6 +1310,12 @@ export function applyPostEffects(
         break;
       case 'head-switching':
         current = applyHeadSwitching(current, width, height, effect, frame);
+        break;
+      case 'rain':
+        current = applyRain(current, width, height, effect, frame);
+        break;
+      case 'snow':
+        current = applySnow(current, width, height, effect, frame);
         break;
       case 'color-depth': {
         const levels = colorLevels(effect.depth ?? 'rgb555');

@@ -30,7 +30,9 @@ import type { MeshNode, NodeTransform, SelectionMode } from '../scene/MeshNode';
 import type { OutlineModifier } from '../geometry/modifiers';
 import type { HalfEdgeMesh } from '../geometry/HalfEdgeMesh';
 import type { ShadingMode } from '../editor/types';
+import { applyPs1Fog } from './materials';
 import type { ViewportMaterials } from './materials';
+import type { FogSettings } from './fog';
 import type { SurfaceHit } from './SurfaceHit';
 import type { ProjectedPaintMesh } from './PaintProjection';
 
@@ -687,6 +689,15 @@ export class MeshNodeView {
     }
     this.doubleSidedMaterials.clear();
     this.setShadingMode(this.shadingMode);
+  }
+
+  /** Update fog on cached two-sided PS1 clones owned by this node. */
+  setFog(fog: FogSettings): void {
+    for (const material of this.doubleSidedMaterials.values()) {
+      if (material instanceof ShaderMaterial) {
+        applyPs1Fog(material, fog);
+      }
+    }
   }
 
   /** Show or hide the seam overlay without changing seam data. */

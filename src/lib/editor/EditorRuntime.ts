@@ -153,6 +153,7 @@ import {
   cancelNativeMp4,
   chooseNativeMp4Path,
   finishNativeMp4,
+  loopNativeMp4,
   muxNativeMp4,
   nativeMp4Available,
   writeNativeAudioTemp
@@ -282,6 +283,7 @@ import {
   SetAmbientLightCommand,
   UpdateLightCommand,
   SetAmbientOcclusionCommand,
+  SetFogCommand,
   type AmbientLightSnapshot
 } from './commands/LightCommands';
 import { SceneLight, type LightKind, type LightSnapshot } from '../scene/SceneLight';
@@ -313,6 +315,7 @@ import {
   canvasToJpeg
 } from '../render/renderImage';
 import {
+  planVideoLoops,
   videoExtension,
   videoLabel,
   videoMimeFor
@@ -323,6 +326,10 @@ import type {
   RenderStillOptions,
   RenderUpscale
 } from '../render/renderSettings';
+import {
+  normalizeFog,
+  type FogSettings
+} from '../render/fog';
 import { planAudioExport } from '../audio/audioExport';
 import {
   AudioAsset,
@@ -868,6 +875,7 @@ export class EditorRuntime {
   private renderPreviewSource: HTMLCanvasElement | null = null;
   private renderStartFrame = 0;
   private renderEndFrame = 48;
+  private renderRepeats = 1;
   private renderVirtualWidth = 320;
   private renderVirtualHeight = 180;
   private renderOutputWidth = 1280;
@@ -1227,6 +1235,7 @@ export class EditorRuntime {
       ambientColor: this.document.ambientColor,
       ambientIntensity: this.document.ambientIntensity,
       ambientOcclusion: { ...this.document.ambientOcclusion },
+      fog: { ...this.document.fog },
       groups: this.document.groupSummaries(),
       selectedNodeIds: [...this.selectedNodeIds],
       additiveNodeSelection: this.additiveNodeSelection,
@@ -1249,6 +1258,7 @@ export class EditorRuntime {
       renderKind: this.renderKind,
       renderStartFrame: this.renderStartFrame,
       renderEndFrame: this.renderEndFrame,
+      renderRepeats: this.renderRepeats,
       renderVirtualWidth: this.renderVirtualWidth,
       renderVirtualHeight: this.renderVirtualHeight,
       renderOutputWidth: this.renderOutputWidth,
@@ -2875,6 +2885,7 @@ export class EditorRuntime {
     this.document.ambientColor = fresh.ambientColor;
     this.document.ambientIntensity = fresh.ambientIntensity;
     this.document.ambientOcclusion = { ...fresh.ambientOcclusion };
+    this.document.fog = { ...fresh.fog };
     this.projectName = 'Untitled';
     this.activeGroupId = null;
     this.activeLightId = this.document.lights[0]?.id ?? null;
@@ -6989,6 +7000,7 @@ export class EditorRuntime {
       renderKind: 'still' | 'sequence' | 'webm' | 'mp4';
       renderStartFrame: number;
       renderEndFrame: number;
+      renderRepeats: number;
     }>
   ): void {
     // PS1 is a Texture render look. Choosing Lit or Solid for the render
@@ -7039,6 +7051,9 @@ export class EditorRuntime {
     }
     if (patch.renderEndFrame !== undefined) {
       this.renderEndFrame = Math.max(1, Math.round(patch.renderEndFrame));
+    }
+    if (patch.renderRepeats !== undefined) {
+      this.renderRepeats = Math.max(1, Math.min(20, Math.round(patch.renderRepeats)));
     }
     this.renderer.setCameraGizmos(
       this.posedCameraSummaries(),
@@ -9558,7 +9573,8 @@ export class EditorRuntime {
   /** Build a MediaStream audio track scheduled against the render range. */
   private async prepareExportAudio(
     start: number,
-    end: number
+    end: number,
+    repeats = 1
   ): Promise<{
     stream: MediaStream;
     start: () => void;
@@ -9592,11 +9608,19 @@ export class EditorRuntime {
       return null;
     }
     const destination = context.createMediaStreamDestination();
-    const source = context.createBufferSource();
-    source.buffer = buffer;
+    const fps = Math.max(1, this.document.animation.fps);
+    const loopDuration = (end - start + 1) / fps;
+    const loopCount = Math.max(1, Math.round(repeats));
+    const sources: AudioBufferSourceNode[] = [];
     const gain = context.createGain();
     gain.gain.value = plan.gain;
-    source.connect(gain).connect(destination);
+    gain.connect(destination);
+    for (let index = 0; index < loopCount; index += 1) {
+      const source = context.createBufferSource();
+      source.buffer = buffer;
+      source.connect(gain);
+      sources.push(source);
+    }
     let started = false;
     return {
       stream: destination.stream,
@@ -9605,15 +9629,24 @@ export class EditorRuntime {
           return;
         }
         started = true;
-        source.start(context.currentTime + plan.delay, plan.offset, plan.duration);
+        const now = context.currentTime;
+        for (let index = 0; index < sources.length; index += 1) {
+          sources[index].start(
+            now + plan.delay + index * loopDuration,
+            plan.offset,
+            plan.duration
+          );
+        }
       },
       stop: () => {
-        try {
-          source.stop();
-        } catch {
-          // The source may already have ended.
+        for (const source of sources) {
+          try {
+            source.stop();
+          } catch {
+            // The source may already have ended.
+          }
+          source.disconnect();
         }
-        source.disconnect();
         gain.disconnect();
         destination.disconnect();
         destination.stream.getTracks().forEach((track) => track.stop());
@@ -9648,14 +9681,24 @@ export class EditorRuntime {
     }
     const start = Math.min(this.renderStartFrame, this.renderEndFrame);
     const end = Math.max(this.renderStartFrame, this.renderEndFrame);
-    if (end - start + 1 > 1200) {
-      this.projectError = 'The video is limited to 1200 frames.';
+    const sourceFrames = end - start + 1;
+    if (sourceFrames > 1200) {
+      this.projectError = 'The video source range is limited to 1200 frames.';
       this.notify('warning', 'Video limited', 'The maximum is 1200 frames.');
       this.publish();
       return;
     }
+    const loopPlan = planVideoLoops(sourceFrames, this.renderRepeats);
+    if (loopPlan.limited) {
+      this.notify(
+        'warning',
+        'Loop repeats limited',
+        `${loopPlan.sourceFrames} source frames allow ${loopPlan.repeats} loops within 1200 output frames.`
+      );
+    }
+    const repeats = loopPlan.repeats;
     if (nativeMp4) {
-      await this.renderNativeMp4(camera, start, end);
+      await this.renderNativeMp4(camera, start, end, repeats);
       return;
     }
     if (mime === null) {
@@ -9666,12 +9709,13 @@ export class EditorRuntime {
     this.pauseAnimation();
     const originalFrame = this.animationFrame;
     this.publish();
-    const total = end - start + 1;
+    const sourceFrameCount = end - start + 1;
+    const outputFrameCount = sourceFrameCount * repeats;
     this.beginJob(
       'video',
       `Rendering ${videoLabel(format)}`,
-      `${this.renderOutputWidth} × ${this.renderOutputHeight}`,
-      total * 2
+      `${this.renderOutputWidth} × ${this.renderOutputHeight} · ${repeats}× loop`,
+      sourceFrameCount + outputFrameCount
     );
     const output = document.createElement('canvas');
     output.width = this.renderOutputWidth;
@@ -9736,7 +9780,7 @@ export class EditorRuntime {
       // MediaRecorder sees a normal video cadence instead of requestFrame()
       // bursts, which some browser MP4 encoders drop entirely.
       const videoStream = output.captureStream(fps);
-      exportAudio = await this.prepareExportAudio(start, end);
+      exportAudio = await this.prepareExportAudio(start, end, repeats);
       const stream = exportAudio
         ? new MediaStream([
             ...videoStream.getVideoTracks(),
@@ -9785,7 +9829,7 @@ export class EditorRuntime {
       exportAudio?.start();
       const framePeriod = 1000 / fps;
       const startedAt = performance.now();
-      for (let index = 0; index < renderedFrames.length; index += 1) {
+      for (let index = 0; index < outputFrameCount; index += 1) {
         this.throwIfJobCancelled();
         const deadline = startedAt + index * framePeriod;
         const wait = deadline - performance.now();
@@ -9793,10 +9837,12 @@ export class EditorRuntime {
           await new Promise((resolve) => window.setTimeout(resolve, wait));
         }
         this.throwIfJobCancelled();
-        const bitmap = await createImageBitmap(renderedFrames[index]);
+        const bitmap = await createImageBitmap(
+          renderedFrames[index % sourceFrameCount]
+        );
         context.drawImage(bitmap, 0, 0, output.width, output.height);
         bitmap.close();
-        this.updateJob(total + index + 1, 'Encoding video');
+        this.updateJob(sourceFrameCount + index + 1, 'Encoding video');
       }
       // Let the capture stream emit one final frame period, then stop. This
       // is enough for the final chunk without extending the video.
@@ -9826,7 +9872,7 @@ export class EditorRuntime {
         this.notify(
           'success',
           `${videoLabel(format)} exported`,
-          `${end - start + 1} frames${exportAudio ? ' · audio' : ''}`
+          `${outputFrameCount} frames${repeats > 1 ? ` · ${repeats} loops` : ''}${exportAudio ? ' · audio' : ''}`
         );
       }
     } catch (error) {
@@ -9854,7 +9900,8 @@ export class EditorRuntime {
   private async muxNativeAudio(
     videoPath: string,
     start: number,
-    end: number
+    end: number,
+    repeats = 1
   ): Promise<boolean> {
     const clip = this.document.animation.activeClip;
     const placement = clip.audio;
@@ -9898,7 +9945,9 @@ export class EditorRuntime {
         plan.delay,
         plan.duration,
         plan.offset,
-        plan.gain
+        plan.gain,
+        (end - start + 1) / Math.max(1, this.document.animation.fps),
+        repeats
       );
       return true;
     } catch (error) {
@@ -9915,7 +9964,8 @@ export class EditorRuntime {
   private async renderNativeMp4(
     camera: SceneCamera,
     start: number,
-    end: number
+    end: number,
+    repeats = 1
   ): Promise<void> {
     const width = this.renderOutputWidth;
     const height = this.renderOutputHeight;
@@ -9945,12 +9995,13 @@ export class EditorRuntime {
     this.pauseAnimation();
     const originalFrame = this.animationFrame;
     this.publish();
-    const total = end - start + 1;
+    const sourceFrames = end - start + 1;
+    const outputFrames = sourceFrames * repeats;
     this.beginJob(
       'video',
       'Encoding MP4',
-      `${width} × ${height}`,
-      total
+      `${width} × ${height} · ${repeats}× loop`,
+      sourceFrames + outputFrames + (repeats > 1 ? 1 : 0)
     );
     let session: string | null = null;
     try {
@@ -9989,12 +10040,19 @@ export class EditorRuntime {
       this.throwIfJobCancelled();
       await finishNativeMp4(session);
       session = null;
-      const muxedAudio = await this.muxNativeAudio(path, start, end);
+      this.throwIfJobCancelled();
+      if (repeats > 1) {
+        this.updateJob(sourceFrames, 'Repeating video');
+        await loopNativeMp4(path, repeats);
+      }
+      this.throwIfJobCancelled();
+      this.updateJob(sourceFrames + outputFrames, 'Muxing audio');
+      const muxedAudio = await this.muxNativeAudio(path, start, end, repeats);
       this.endJob();
       this.notify(
         'success',
         'MP4 exported',
-        `${end - start + 1} frames · ${width} × ${height}${muxedAudio ? ' · audio' : ''}`
+        `${outputFrames} frames${repeats > 1 ? ` · ${repeats} loops` : ''} · ${width} × ${height}${muxedAudio ? ' · audio' : ''}`
       );
     } catch (error) {
       if (session !== null) {
@@ -11345,6 +11403,18 @@ export class EditorRuntime {
       new SetAmbientOcclusionCommand(this.document, before, after)
     );
     this.renderer.setAmbientOcclusion(this.document.ambientOcclusion);
+    this.publish();
+  }
+
+  /** Update the document's scene-fog settings as one undoable edit. */
+  setFog(patch: Partial<FogSettings>): void {
+    const before = { ...this.document.fog };
+    const after = normalizeFog({ ...before, ...patch });
+    if (JSON.stringify(before) === JSON.stringify(after)) {
+      return;
+    }
+    this.history.execute(new SetFogCommand(this.document, before, after));
+    this.renderer.setFog(this.document.fog);
     this.publish();
   }
 
@@ -16689,6 +16759,7 @@ export class EditorRuntime {
       this.workspace === 'light'
     );
     this.renderer.setAmbientOcclusion(this.document.ambientOcclusion);
+    this.renderer.setFog(this.document.fog);
     this.renderer.syncScene(
       this.document.nodes,
       this.document.groups,
@@ -16807,6 +16878,7 @@ export class EditorRuntime {
     this.document.ambientColor = decoded.document.ambientColor;
     this.document.ambientIntensity = decoded.document.ambientIntensity;
     this.document.ambientOcclusion = { ...decoded.document.ambientOcclusion };
+    this.document.fog = { ...decoded.document.fog };
     this.projectName = name;
     this.activeGroupId = null;
     this.activeLightId = this.document.lights[0]?.id ?? null;

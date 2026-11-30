@@ -116,6 +116,17 @@ describe('render effects', () => {
     expect(result[2]).not.toBe(10);
   });
 
+  it('renders deterministic rain and snow overlays', () => {
+    for (const kind of ['rain', 'snow'] as const) {
+      const effect = createRenderEffect(kind, kind);
+      const source = gradient(32, 24);
+      const first = applyPostEffects(source, 32, 24, [effect], { frame: 4 });
+      const second = applyPostEffects(source, 32, 24, [effect], { frame: 4 });
+      expect(Array.from(first)).toEqual(Array.from(second));
+      expect(Array.from(first)).not.toEqual(Array.from(source));
+    }
+  });
+
   it('rejects invalid persisted stacks', () => {
     expect(normalizeRenderEffects([{ id: 'x', kind: 'unknown', enabled: true }]))
       .toBeNull();

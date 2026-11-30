@@ -20,6 +20,7 @@ import {
   DEFAULT_AMBIENT_OCCLUSION,
   type AmbientOcclusionSettings
 } from '../lighting/ao';
+import { DEFAULT_FOG, type FogSettings } from '../render/fog';
 import {
   createLightId,
   SceneLight,
@@ -47,6 +48,7 @@ export class SceneDocument {
   ambientOcclusion: AmbientOcclusionSettings = {
     ...DEFAULT_AMBIENT_OCCLUSION
   };
+  fog: FogSettings = { ...DEFAULT_FOG };
 
   /** Construct the default first-run scene from the real primitive path. */
   static createDefault(
