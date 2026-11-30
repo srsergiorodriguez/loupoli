@@ -516,6 +516,159 @@ export function bridgeSelectedEdges(
   return result;
 }
 
+/** One closed boundary loop, in boundary traversal order. */
+interface BoundaryLoopInfo {
+  readonly halfEdges: readonly number[];
+  readonly vertices: readonly number[];
+}
+
+/** Collect every boundary loop touched by the selected edge set. */
+function touchedBoundaryLoops(
+  mesh: HalfEdgeMesh,
+  selected: ReadonlySet<number>,
+  action: string
+): BoundaryLoopInfo[] {
+  const visited = new Set<number>();
+  const loops: BoundaryLoopInfo[] = [];
+  for (const edge of selected) {
+    const boundary = boundaryHalfEdgeFor(mesh, edge, action);
+    if (visited.has(boundary)) {
+      continue;
+    }
+    const halfEdges: number[] = [];
+    const local = new Set<number>();
+    let current = boundary;
+    do {
+      if (local.has(current) || visited.has(current)) {
+        throw new Error('The selected boundary loop is not manifold.');
+      }
+      local.add(current);
+      visited.add(current);
+      halfEdges.push(current);
+      current = mesh.heNext[current];
+    } while (current !== boundary);
+    if (halfEdges.length < 3) {
+      throw new Error(`${action} needs at least three boundary edges per loop.`);
+    }
+    loops.push({
+      halfEdges,
+      vertices: halfEdges.map((halfEdge) => mesh.heOrigin[halfEdge])
+    });
+  }
+  return loops;
+}
+
+/** Fetch one vertex position from a mesh. */
+function vertexPosition(mesh: HalfEdgeMesh, vertex: number): Vec3 {
+  const offset = vertex * 3;
+  return [
+    mesh.positions[offset],
+    mesh.positions[offset + 1],
+    mesh.positions[offset + 2]
+  ];
+}
+
+/** Material of the face adjacent to a boundary loop, or the first palette slot. */
+function boundaryFaceMaterial(
+  mesh: HalfEdgeMesh,
+  loop: BoundaryLoopInfo
+): number {
+  const owner = mesh.heFace[mesh.heTwin[loop.halfEdges[0]]];
+  return owner >= 0 ? mesh.faceMaterial[owner] : 0;
+}
+
+/** Newell normal for a polygon loop, normalized and validated. */
+function boundaryNormal(points: readonly Vec3[]): Vec3 {
+  const normal: Vec3 = [0, 0, 0];
+  for (let i = 0; i < points.length; i += 1) {
+    const a = points[i];
+    const b = points[(i + 1) % points.length];
+    normal[0] += (a[1] - b[1]) * (a[2] + b[2]);
+    normal[1] += (a[2] - b[2]) * (a[0] + b[0]);
+    normal[2] += (a[0] - b[0]) * (a[1] + b[1]);
+  }
+  const length = Math.hypot(normal[0], normal[1], normal[2]);
+  if (length <= 1e-12) {
+    throw new Error('Cannot fill a degenerate boundary loop.');
+  }
+  return [normal[0] / length, normal[1] / length, normal[2] / length];
+}
+
+/**
+ * Project points onto a planar UV basis and normalize the largest axis to 0–1.
+ *
+ * The bounding box keeps the loop/grid aspect ratio, which makes a rectangular
+ * cap usable as a texture island without stretching it into a square.
+ */
+function planarUvsForPoints(
+  points: readonly Vec3[],
+  normal: Vec3
+): Vec2[] {
+  let tangent: Vec3 | null = null;
+  let tangentLength = 0;
+  const ring = points.length > 1 ? points : [];
+  const edgeCount = ring.length > 1 ? ring.length : 0;
+  for (let i = 0; i < edgeCount; i += 1) {
+    const a = ring[i];
+    const b = ring[(i + 1) % ring.length];
+    const dx = b[0] - a[0];
+    const dy = b[1] - a[1];
+    const dz = b[2] - a[2];
+    const length = Math.hypot(dx, dy, dz);
+    if (length > tangentLength) {
+      tangentLength = length;
+      tangent = [dx / length, dy / length, dz / length];
+    }
+  }
+  if (!tangent) {
+    throw new Error('Cannot fill a degenerate boundary loop.');
+  }
+  const bitangent: Vec3 = [
+    normal[1] * tangent[2] - normal[2] * tangent[1],
+    normal[2] * tangent[0] - normal[0] * tangent[2],
+    normal[0] * tangent[1] - normal[1] * tangent[0]
+  ];
+  const bitangentLength = Math.hypot(
+    bitangent[0],
+    bitangent[1],
+    bitangent[2]
+  );
+  if (bitangentLength <= 1e-12) {
+    throw new Error('Cannot fill a degenerate boundary loop.');
+  }
+  bitangent[0] /= bitangentLength;
+  bitangent[1] /= bitangentLength;
+  bitangent[2] /= bitangentLength;
+  const origin = points[0];
+  const projected = points.map((point): Vec2 => {
+    const dx = point[0] - origin[0];
+    const dy = point[1] - origin[1];
+    const dz = point[2] - origin[2];
+    return [
+      dx * tangent![0] + dy * tangent![1] + dz * tangent![2],
+      dx * bitangent[0] + dy * bitangent[1] + dz * bitangent[2]
+    ];
+  });
+  let minU = Infinity;
+  let minV = Infinity;
+  let maxU = -Infinity;
+  let maxV = -Infinity;
+  for (const point of projected) {
+    minU = Math.min(minU, point[0]);
+    minV = Math.min(minV, point[1]);
+    maxU = Math.max(maxU, point[0]);
+    maxV = Math.max(maxV, point[1]);
+  }
+  const span = Math.max(maxU - minU, maxV - minV);
+  if (span <= 1e-12) {
+    throw new Error('Cannot fill a zero-area boundary loop.');
+  }
+  return projected.map((point) => [
+    (point[0] - minU) / span,
+    (point[1] - minV) / span
+  ]);
+}
+
 /** Result of filling selected open boundary loops. */
 export interface FillBoundaryLoopsResult {
   readonly mesh: HalfEdgeMesh;
@@ -541,133 +694,243 @@ export function fillSelectedBoundaryLoops(
     throw new Error('Select at least one boundary edge to fill.');
   }
 
-  const visited = new Set<number>();
-  const loops: number[][] = [];
-  for (const edge of selected) {
-    const boundary = boundaryHalfEdgeFor(mesh, edge, 'Fill');
-    if (visited.has(boundary)) {
-      continue;
-    }
-    const loop: number[] = [];
-    const local = new Set<number>();
-    let current = boundary;
-    do {
-      if (local.has(current) || visited.has(current)) {
-        throw new Error('The selected boundary loop is not manifold.');
-      }
-      local.add(current);
-      visited.add(current);
-      loop.push(current);
-      current = mesh.heNext[current];
-    } while (current !== boundary);
-    if (loop.length < 3) {
-      throw new Error('A fill boundary needs at least three edges.');
-    }
-    loops.push(loop);
-  }
+  const loops = touchedBoundaryLoops(mesh, selected, 'Fill');
 
   const faces: MeshFaceSpec[] = meshFaceSpecs(mesh);
   const newFaces: number[] = [];
   for (const loop of loops) {
-    const vertices = loop.map((halfEdge) => mesh.heOrigin[halfEdge]);
-    const points = vertices.map((vertex) => {
-      const offset = vertex * 3;
-      return [
-        mesh.positions[offset],
-        mesh.positions[offset + 1],
-        mesh.positions[offset + 2]
-      ] as Vec3;
-    });
-
-    // Newell normal gives the fill face the same winding as the boundary loop,
-    // which is the reverse of its adjacent interior face.
-    const normal: Vec3 = [0, 0, 0];
-    for (let i = 0; i < points.length; i += 1) {
-      const a = points[i];
-      const b = points[(i + 1) % points.length];
-      normal[0] += (a[1] - b[1]) * (a[2] + b[2]);
-      normal[1] += (a[2] - b[2]) * (a[0] + b[0]);
-      normal[2] += (a[0] - b[0]) * (a[1] + b[1]);
-    }
-    const normalLength = Math.hypot(normal[0], normal[1], normal[2]);
-    if (normalLength <= 1e-12) {
-      throw new Error('Cannot fill a degenerate boundary loop.');
-    }
-
-    // A planar UV island keeps the new cap independently paintable. The UVs
-    // preserve the loop's aspect ratio rather than stretching it to a square.
-    let tangent: Vec3 | null = null;
-    let tangentLength = 0;
-    for (let i = 0; i < points.length; i += 1) {
-      const a = points[i];
-      const b = points[(i + 1) % points.length];
-      const dx = b[0] - a[0];
-      const dy = b[1] - a[1];
-      const dz = b[2] - a[2];
-      const length = Math.hypot(dx, dy, dz);
-      if (length > tangentLength) {
-        tangentLength = length;
-        tangent = [dx / length, dy / length, dz / length];
-      }
-    }
-    if (!tangent) {
-      throw new Error('Cannot fill a degenerate boundary loop.');
-    }
-    const nx = normal[0] / normalLength;
-    const ny = normal[1] / normalLength;
-    const nz = normal[2] / normalLength;
-    const bitangent: Vec3 = [
-      ny * tangent[2] - nz * tangent[1],
-      nz * tangent[0] - nx * tangent[2],
-      nx * tangent[1] - ny * tangent[0]
-    ];
-    const bitangentLength = Math.hypot(
-      bitangent[0],
-      bitangent[1],
-      bitangent[2]
-    );
-    if (bitangentLength <= 1e-12) {
-      throw new Error('Cannot fill a degenerate boundary loop.');
-    }
-    bitangent[0] /= bitangentLength;
-    bitangent[1] /= bitangentLength;
-    bitangent[2] /= bitangentLength;
-    const origin = points[0];
-    const projected = points.map((point): Vec2 => {
-      const dx = point[0] - origin[0];
-      const dy = point[1] - origin[1];
-      const dz = point[2] - origin[2];
-      return [
-        dx * tangent[0] + dy * tangent[1] + dz * tangent[2],
-        dx * bitangent[0] + dy * bitangent[1] + dz * bitangent[2]
-      ];
-    });
-    let minU = Infinity;
-    let minV = Infinity;
-    let maxU = -Infinity;
-    let maxV = -Infinity;
-    for (const point of projected) {
-      minU = Math.min(minU, point[0]);
-      minV = Math.min(minV, point[1]);
-      maxU = Math.max(maxU, point[0]);
-      maxV = Math.max(maxV, point[1]);
-    }
-    const span = Math.max(maxU - minU, maxV - minV);
-    if (span <= 1e-12) {
-      throw new Error('Cannot fill a zero-area boundary loop.');
-    }
-
-    const owner = mesh.heFace[mesh.heTwin[loop[0]]];
-    const material = owner >= 0 ? mesh.faceMaterial[owner] : 0;
+    const points = loop.vertices.map((vertex) => vertexPosition(mesh, vertex));
+    const normal = boundaryNormal(points);
+    const uvs = planarUvsForPoints(points, normal);
     const corners: MeshCornerSpec[] = points.map((point, index) => ({
       position: point,
-      uv: [
-        (projected[index][0] - minU) / span,
-        (projected[index][1] - minV) / span
-      ]
+      uv: uvs[index]
     }));
-    faces.push({ corners, material });
+    faces.push({
+      corners,
+      material: boundaryFaceMaterial(mesh, loop)
+    });
     newFaces.push(faces.length - 1);
+  }
+
+  const result = HalfEdgeMesh.fromPolygons(faces);
+  transferSegmentSeams(mesh, result);
+  return { mesh: result, faces: newFaces };
+}
+
+/** Result of grid-filling one four-sided boundary loop. */
+export interface GridFillBoundaryResult {
+  readonly mesh: HalfEdgeMesh;
+  /** Indices of the new quad-grid faces in row-major order. */
+  readonly faces: readonly number[];
+}
+
+/**
+ * Fill one four-corner boundary loop with a quad grid.
+ *
+ * Blender recommends two opposite edge loops with equal vertex counts as the
+ * predictable Grid Fill input. A single closed loop is ambiguous, so this
+ * implementation accepts the deterministic four-sided case: the loop must
+ * have exactly four geometric corners and equal edge counts on opposite sides.
+ * Interior vertices are placed with a Coons patch, producing a smooth grid
+ * that follows the surrounding boundary. Irregular holes remain supported by
+ * the n-gon Fill operation.
+ */
+export function gridFillBoundaryLoop(
+  mesh: HalfEdgeMesh,
+  indices: readonly number[]
+): GridFillBoundaryResult {
+  const selected = new Set(indices);
+  if (selected.size === 0) {
+    throw new Error('Select at least one boundary edge to grid fill.');
+  }
+  const loops = touchedBoundaryLoops(mesh, selected, 'Grid Fill');
+  if (loops.length !== 1) {
+    throw new Error('Grid Fill requires exactly one boundary loop.');
+  }
+  const loop = loops[0];
+  const vertexCount = loop.vertices.length;
+  if (vertexCount < 4) {
+    throw new Error('Grid Fill needs at least four boundary edges.');
+  }
+
+  // A four-corner rim is the predictable single-loop case. Collinear side
+  // vertices have almost no turn; corners carry the actual angles.
+  const turnLimit = 0.08;
+  const corners: number[] = [];
+  for (let i = 0; i < vertexCount; i += 1) {
+    const previous = vertexPosition(mesh, loop.vertices[(i - 1 + vertexCount) % vertexCount]);
+    const current = vertexPosition(mesh, loop.vertices[i]);
+    const next = vertexPosition(mesh, loop.vertices[(i + 1) % vertexCount]);
+    const a: Vec3 = [
+      current[0] - previous[0],
+      current[1] - previous[1],
+      current[2] - previous[2]
+    ];
+    const b: Vec3 = [
+      next[0] - current[0],
+      next[1] - current[1],
+      next[2] - current[2]
+    ];
+    const aLength = Math.hypot(a[0], a[1], a[2]);
+    const bLength = Math.hypot(b[0], b[1], b[2]);
+    if (aLength <= 1e-12 || bLength <= 1e-12) {
+      throw new Error('Grid Fill found a degenerate boundary vertex.');
+    }
+    const cosine = Math.max(
+      -1,
+      Math.min(
+        1,
+        (a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) /
+          (aLength * bLength)
+      )
+    );
+    if (Math.acos(cosine) > turnLimit) {
+      corners.push(i);
+    }
+  }
+  if (corners.length !== 4) {
+    throw new Error(
+      'Grid Fill needs exactly four corners; use Fill for an irregular boundary.'
+    );
+  }
+
+  const arc = (from: number, to: number): number =>
+    (to - from + vertexCount) % vertexCount;
+  const sides = [
+    arc(corners[0], corners[1]),
+    arc(corners[1], corners[2]),
+    arc(corners[2], corners[3]),
+    arc(corners[3], corners[0])
+  ];
+  if (sides.some((side) => side < 1)) {
+    throw new Error('Grid Fill corners must be separated by boundary edges.');
+  }
+  if (sides[0] !== sides[2] || sides[1] !== sides[3]) {
+    throw new Error(
+      'Grid Fill needs equal edge counts on opposite sides; use Fill for an irregular boundary.'
+    );
+  }
+  const columns = sides[0];
+  const rows = sides[1];
+
+  const slice = (start: number, end: number): number[] => {
+    const vertices: number[] = [];
+    let current = start;
+    do {
+      vertices.push(loop.vertices[current]);
+      if (current === end) {
+        break;
+      }
+      current = (current + 1) % vertexCount;
+    } while (current !== start);
+    return vertices;
+  };
+  const side0 = slice(corners[0], corners[1]);
+  const side1 = slice(corners[1], corners[2]);
+  const side2 = slice(corners[2], corners[3]);
+  const side3 = slice(corners[3], corners[0]);
+  const side0Points = side0.map((vertex) => vertexPosition(mesh, vertex));
+  const side1Points = side1.map((vertex) => vertexPosition(mesh, vertex));
+  const side2Points = side2.map((vertex) => vertexPosition(mesh, vertex));
+  const side3Points = side3.map((vertex) => vertexPosition(mesh, vertex));
+
+  const gridPoints: Vec3[][] = [];
+  const interior: Vec3[] = [];
+  const pointAt = (column: number, row: number): Vec3 => {
+    if (row === 0) {
+      return side0Points[column];
+    }
+    if (column === columns) {
+      return side1Points[row];
+    }
+    if (row === rows) {
+      return side2Points[columns - column];
+    }
+    if (column === 0) {
+      return side3Points[rows - row];
+    }
+    return interior[(row - 1) * (columns - 1) + (column - 1)];
+  };
+
+  // Bilinear Coons patch for interior vertices. Side0 starts at corner 0,
+  // side2 is reversed into the top edge, and side3 is reversed into the left.
+  const p00 = side0Points[0];
+  const p10 = side0Points[columns];
+  const p11 = side2Points[0];
+  const p01 = side2Points[columns];
+  for (let row = 1; row < rows; row += 1) {
+    for (let column = 1; column < columns; column += 1) {
+      const u = column / columns;
+      const v = row / rows;
+      const bottom = side0Points[column];
+      const top = side2Points[columns - column];
+      const left = side3Points[rows - row];
+      const right = side1Points[row];
+      const point: Vec3 = [0, 0, 0];
+      for (let axis = 0; axis < 3; axis += 1) {
+        point[axis] =
+          (1 - v) * bottom[axis] +
+          v * top[axis] +
+          (1 - u) * left[axis] +
+          u * right[axis] -
+          ((1 - u) * (1 - v) * p00[axis] +
+            u * (1 - v) * p10[axis] +
+            u * v * p11[axis] +
+            (1 - u) * v * p01[axis]);
+      }
+      interior.push(point);
+    }
+  }
+
+  for (let row = 0; row <= rows; row += 1) {
+    const pointRow: Vec3[] = [];
+    for (let column = 0; column <= columns; column += 1) {
+      pointRow.push(pointAt(column, row));
+    }
+    gridPoints.push(pointRow);
+  }
+
+  const boundaryPoints = loop.vertices.map((vertex) => vertexPosition(mesh, vertex));
+  const normal = boundaryNormal(boundaryPoints);
+  const flatPoints: Vec3[] = [];
+  for (const row of gridPoints) {
+    flatPoints.push(...row);
+  }
+  const flatUvs = planarUvsForPoints(flatPoints, normal);
+  let uvCursor = 0;
+  const gridUvs: Vec2[][] = [];
+  for (let row = 0; row <= rows; row += 1) {
+    const uvRow: Vec2[] = [];
+    for (let column = 0; column <= columns; column += 1) {
+      uvRow.push(flatUvs[uvCursor]);
+      uvCursor += 1;
+    }
+    gridUvs.push(uvRow);
+  }
+
+  const faces: MeshFaceSpec[] = meshFaceSpecs(mesh);
+  const material = boundaryFaceMaterial(mesh, loop);
+  const newFaces: number[] = [];
+  for (let row = 0; row < rows; row += 1) {
+    for (let column = 0; column < columns; column += 1) {
+      faces.push({
+        corners: [
+          { position: gridPoints[row][column], uv: gridUvs[row][column] },
+          {
+            position: gridPoints[row][column + 1],
+            uv: gridUvs[row][column + 1]
+          },
+          {
+            position: gridPoints[row + 1][column + 1],
+            uv: gridUvs[row + 1][column + 1]
+          },
+          { position: gridPoints[row + 1][column], uv: gridUvs[row + 1][column] }
+        ],
+        material
+      });
+      newFaces.push(faces.length - 1);
+    }
   }
 
   const result = HalfEdgeMesh.fromPolygons(faces);

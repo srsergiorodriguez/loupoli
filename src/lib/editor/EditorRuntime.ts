@@ -26,6 +26,7 @@ import { subdivideMesh } from '../geometry/subdivide';
 import {
   bridgeSelectedEdges,
   fillSelectedBoundaryLoops as fillBoundaryLoops,
+  gridFillBoundaryLoop as gridFillBoundary,
   deleteSelectedElements,
   deletionLabel,
   extrudeFaceRegion,
@@ -14129,6 +14130,46 @@ export class EditorRuntime {
       this.selection.clear();
       this.history.execute(
         new ReplaceMeshCommand(node, node.mesh, filled.mesh, label)
+      );
+      this.selection.setContext(node.id, 'face');
+      this.selection.setValues(filled.faces);
+      this.selectUvCornersForFaces(node, filled.faces);
+      this.syncScene();
+      this.publish();
+    } catch (error) {
+      this.projectError = this.errorMessage(error);
+      this.publish();
+    }
+  }
+
+  /** Grid-fill a four-sided boundary loop with quads. */
+  gridFillSelectedBoundaryLoop(): void {
+    const node = this.getActiveNode();
+    if (
+      !workspaceCan(this.workspace, 'editTopology') ||
+      !node ||
+      node.reference ||
+      this.getActiveGroup() !== null
+    ) {
+      return;
+    }
+    if (this.selection.mode !== 'edge' || this.selection.count === 0) {
+      this.projectError = 'Grid Fill requires a boundary edge selection.';
+      this.publish();
+      return;
+    }
+    const indices = this.selection.values();
+    this.projectError = null;
+    try {
+      const filled = gridFillBoundary(node.mesh, indices);
+      this.selection.clear();
+      this.history.execute(
+        new ReplaceMeshCommand(
+          node,
+          node.mesh,
+          filled.mesh,
+          filled.faces.length === 1 ? 'Grid fill' : `Grid fill ${filled.faces.length} faces`
+        )
       );
       this.selection.setContext(node.id, 'face');
       this.selection.setValues(filled.faces);

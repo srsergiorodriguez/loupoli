@@ -1757,6 +1757,10 @@ export class EditorSession {
     this.runtime?.fillSelectedBoundaryLoops();
   }
 
+  gridFillSelectedBoundaryLoop(): void {
+    this.runtime?.gridFillSelectedBoundaryLoop();
+  }
+
   extrudeSelectedFaces(): void {
     this.runtime?.extrudeSelectedFaces();
   }

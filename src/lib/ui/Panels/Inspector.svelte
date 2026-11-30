@@ -366,7 +366,7 @@
       }
       if (mode === 'edge') {
         return session.snapshot.workspace === 'model'
-          ? 'Fill closes the boundary loop; Loop Cut is here. Bevel is in the Action Dock.'
+          ? 'Fill or Grid Fill close the boundary; Loop Cut is here. Bevel is in the Action Dock.'
           : 'Fill, Loop Cut, and Bevel are available in the Model workspace.';
       }
       if (mode === 'face') {
@@ -378,7 +378,7 @@
       return 'Shared with the 3D viewport.';
     }
     if (mode === 'edge') {
-      return 'Fill closes a boundary loop; Bridge joins two loops.';
+      return 'Fill closes any boundary; Grid Fill uses quads on a four-sided rim; Bridge joins two loops.';
     }
     if (mode === 'vertex') {
       return 'Merge or transform the selected vertices.';
@@ -2619,6 +2619,13 @@
                   onActivate={() => session.fillSelectedBoundaryLoops()}
                 />
               {/if}
+              {#if canEditTopology && session.snapshot.selectedBoundaryEdges > 0}
+                <ActionButton
+                  label="Grid Fill"
+                  icon="grid"
+                  onActivate={() => session.gridFillSelectedBoundaryLoop()}
+                />
+              {/if}
               {#if session.snapshot.selectedBoundaryEdges > 1}
                 <ActionButton
                   label="Bridge"
@@ -2628,8 +2635,8 @@
               {/if}
             </ActionRow>
             <p class="hint">
-              Fill closes the boundary loop touched by the selection; Bridge
-              joins two loops. Extrude and Bevel live in the Action Dock.
+              Fill closes the boundary loop touched by the selection. Grid Fill
+              builds quads inside a four-sided rim; Bridge joins two loops.
             </p>
           </div>
         {/if}

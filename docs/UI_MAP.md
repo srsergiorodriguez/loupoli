@@ -50,7 +50,7 @@ This is the authoritative map of the application shell. New controls must be ass
 
 ### Inspector section sets
 
-- **Model:** Scene → Transform → Selection → Mesh → Modifiers. Scene includes project Display units (`m`/`cm`/`mm`). Transform includes read-only Dimensions in the selected unit plus Apply transforms. Selection → Edges owns Fill and Bridge. Mesh includes topology statistics and Two-sided. Modifiers includes Apply geometry. PS1 look controls live in Render.
+- **Model:** Scene → Transform → Selection → Mesh → Modifiers. Scene includes project Display units (`m`/`cm`/`mm`). Transform includes read-only Dimensions in the selected unit plus Apply transforms. Selection → Edges owns Fill, Grid Fill, and Bridge. Mesh includes topology statistics and Two-sided. Modifiers includes Apply geometry. PS1 look controls live in Render.
 - **UV:** Scene → Selection. Selection remains for edge/seam authoring; 3D editing sections are hidden.
 - **Paint:** Scene → Selection → Brush → Texture. Selection shows the face/UV-area summary plus Invert selection and Frame selection; selection modes and combination stay in the Selection Bar. Brush contains Clone source status and Clear source when Clone stamp is active. Brush and Texture remain adjacent.
 - **Light:** Scene → Lighting → Environment. Mesh editing and selection chrome are hidden; Scene remains for choosing the bake target. Environment is shared with Render.
