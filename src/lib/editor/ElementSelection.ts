@@ -77,6 +77,11 @@ export class ElementSelection {
     }
   }
 
+  /** Whether one element is currently selected. */
+  has(index: number): boolean {
+    return this.selected.has(index);
+  }
+
   /** Remove one element without toggling another selection. */
   remove(index: number): void {
     this.selected.delete(index);

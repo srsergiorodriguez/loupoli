@@ -20,6 +20,7 @@ export type ShortcutId =
   | 'open'
   | 'newProject'
   | 'selectAll'
+  | 'selectNone'
   | 'copyKeys'
   | 'pasteKeys'
   | 'playback'
@@ -47,6 +48,7 @@ const definitions: Record<ShortcutId, Omit<ShortcutDefinition, 'id'>> = {
   open: { label: 'Open project', display: `${MOD_KEY}O` },
   newProject: { label: 'New project', display: `${MOD_KEY}N` },
   selectAll: { label: 'Select all', display: `${MOD_KEY}A` },
+  selectNone: { label: 'Deselect all', display: `${MOD_KEY === '⌘' ? '⌥' : 'Alt+'}A` },
   copyKeys: { label: 'Copy animation keys', display: `${MOD_KEY}C` },
   pasteKeys: { label: 'Paste animation keys', display: `${MOD_KEY}V` },
   playback: { label: 'Play/pause animation', display: 'Space' },

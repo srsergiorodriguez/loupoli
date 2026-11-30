@@ -154,6 +154,15 @@
   <button
     type="button"
     class="mode-button"
+    aria-label="Deselect all elements in the current mode in the active editor"
+    title={commandTooltipFor('selection.none')}
+    onclick={() => session.clearSelectionActive()}
+  >
+    <span class="mode-label mode-label--all">{command('selection.none').label}</span>
+  </button>
+  <button
+    type="button"
+    class="mode-button"
     class:active={session.snapshot.selectionCombineMode === 'add'}
     aria-pressed={session.snapshot.selectionCombineMode === 'add'}
     aria-label="Multi-select mode: add or remove elements"

@@ -58,6 +58,9 @@ describe('command registry', () => {
     expect(commandForKeyboardEvent(key('a', { metaKey: true }))).toBe(
       'selection.all'
     );
+    expect(commandForKeyboardEvent(key('a', { altKey: true }))).toBe(
+      'selection.none'
+    );
     expect(commandForKeyboardEvent(key('1'))).toBe('selection.vertex');
     expect(commandForKeyboardEvent(key('2'))).toBe('selection.edge');
     expect(commandForKeyboardEvent(key('3'))).toBe('selection.face');
@@ -93,6 +96,7 @@ describe('command registry', () => {
       'selection.face',
       'selection.island',
       'selection.all',
+      'selection.none',
       'selection.toggle',
       'tool.select',
       'tool.lasso',

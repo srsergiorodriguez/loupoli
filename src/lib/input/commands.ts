@@ -19,6 +19,7 @@ export type CommandId =
   | 'selection.island'
   | 'selection.loop'
   | 'selection.all'
+  | 'selection.none'
   | 'selection.toggle'
   | 'tool.select'
   | 'tool.lasso'
@@ -83,6 +84,7 @@ const definitions: Record<CommandId, Omit<CommandDefinition, 'id'>> = {
   'selection.island': { label: 'Island', scope: 'uv', presentation: 'text' },
   'selection.loop': { label: 'Loop', scope: 'active', presentation: 'text' },
   'selection.all': { label: 'All', scope: 'active', shortcut: 'selectAll', presentation: 'text', bindings: [{ key: 'a', mod: true }] },
+  'selection.none': { label: 'None', scope: 'active', shortcut: 'selectNone', presentation: 'text', bindings: [{ key: 'a', alt: true }] },
   'selection.toggle': { label: 'Multi', scope: 'active', presentation: 'text' },
   'tool.select': { label: 'Select', scope: 'active', presentation: 'icon' },
   'tool.lasso': { label: 'Lasso', scope: 'active', presentation: 'icon' },

@@ -75,6 +75,7 @@ export interface InputRouterHost {
   cancelLasso(): void;
   resetView(): void;
   selectAll(): void;
+  selectNone(): void;
 }
 
 /** The current phase of a multi-touch recognizer. */
@@ -687,6 +688,10 @@ export class InputRouter {
       case 'selection.all':
         event.preventDefault();
         this.host.selectAll();
+        return;
+      case 'selection.none':
+        event.preventDefault();
+        this.host.selectNone();
         return;
       case 'edit.delete':
         event.preventDefault();

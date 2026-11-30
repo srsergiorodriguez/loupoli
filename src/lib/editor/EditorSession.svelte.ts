@@ -386,6 +386,10 @@ export class EditorSession {
     this.runtime?.selectAllActive();
   }
 
+  clearSelectionActive(): void {
+    this.runtime?.clearSelectionActive();
+  }
+
   toggleUvView(): void {
     this.runtime?.toggleUvView();
   }

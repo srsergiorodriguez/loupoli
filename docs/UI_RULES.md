@@ -42,7 +42,7 @@ Do not add a duplicate button to a pane because it is convenient. Shared primiti
 
 ## 3. Selection combination is one model
 
-Replace / Multi are mutually exclusive, sticky modes in the Selection Bar. Replace replaces the current set; Multi adds or removes on each pick and works with Shift/Cmd as a temporary toggle. They apply to clicks and lasso in both editors. UV must not own a second combination control.
+Replace / Multi are mutually exclusive, sticky modes in the Selection Bar. Replace replaces the current set; Multi toggles individual picks (whole edge loops where Loop is active) and works with Shift/Cmd as a temporary toggle. An empty click clears the set in both modes; None / Alt+A is the explicit clear command. They apply to clicks and lasso in both editors. UV must not own a second combination control.
 
 ## 4. One disclosure
 
@@ -96,7 +96,7 @@ Additional rules:
 
 - **Never icon-only for a destructive action.** Use `DangerAction`, which requires a visible label and handles end alignment.
 - If an action is destructive, expensive, asynchronous, or domain-specific, prefer icon + text even when a symbol exists.
-- Element-mode buttons use distinct vertex, edge, face, and island glyphs rather than initials; All, Multi, and Loop stay text because they are actions/state, not selection granularity.
+- Element-mode buttons use distinct vertex, edge, face, and island glyphs rather than initials; All, None, Multi, and Loop stay text because they are actions/state, not selection granularity.
 - A tooltip is documentation, not a label. Hover is supplemental; touch users must be able to identify the control without hover.
 - Keep icon + text actions separate from adjacent icon-only actions; do not allow them to read as one composite control.
 - Use a standard icon only for its established meaning. Do not reuse a visibility eye for sound, for example; audio uses `volume` / `volume-off` or a text state.

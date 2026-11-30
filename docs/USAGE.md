@@ -78,7 +78,8 @@ The Pencil toggle sits before Snap in the status bar and is stored in `localStor
 | Right-drag | Pan the view. |
 | Lasso tool + drag | Select a screen-space region in the current element mode. |
 | Multi | Sticky multi-selection for pen, mouse, and touch taps. Clicking a selected element removes it. |
-| Touch tap / drag | One-finger tap selects the current element mode; dragging a handle or gizmo edits, while empty-space drag orbits unless the Lasso tool is active. With Multi on, taps toggle the set. |
+| None / Alt+A | Clear the element selection in the active editor. An empty click/tap also clears, including while Multi is active. |
+| Touch tap / drag | One-finger tap selects the current element mode; dragging a handle or gizmo edits, while empty-space drag orbits unless the Lasso tool is active. With Multi on, taps toggle the set, and an empty tap clears it. |
 | Mouse LMB on empty canvas or a mesh face away from a handle | Orbit the camera. |
 | Alt/Option + LMB | Orbit. Useful for trackpads and one-button mice. |
 | Alt/Option + Shift + LMB | Pan. |

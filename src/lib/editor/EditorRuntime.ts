@@ -816,6 +816,12 @@ export class EditorRuntime {
   private uvDrag: UvDrag | null = null;
   private uvGizmoHandle: UvGizmoHandle | null = null;
   private pointerSelectionHit = false;
+  private pendingElementClick: {
+    clientX: number;
+    clientY: number;
+    combine: SelectionCombineMode;
+    node: MeshNode;
+  } | null = null;
   private uvPendingClick: {
     corners: number[];
     before: SelectionSnapshot | null;
@@ -1009,6 +1015,7 @@ export class EditorRuntime {
       isLassoMode: () => this.lassoMode,
       resetView: () => this.resetView(),
       selectAll: () => this.selectAll(),
+      selectNone: () => this.clearSelectionActive(),
       beginLasso: (x, y) => this.beginLasso(x, y),
       moveLasso: (x, y) => this.moveLasso(x, y),
       endLasso: (x, y) => this.endLasso(x, y),
@@ -6195,6 +6202,27 @@ export class EditorRuntime {
     } else {
       this.selectAll3d();
     }
+  }
+
+  /** Clear the element selection in the active editor. */
+  clearSelectionActive(): void {
+    if (this.activeEditor === 'uv' && this.uvOpen) {
+      this.clearUvSelectionOnClick();
+      return;
+    }
+    this.clear3dSelection();
+  }
+
+  /** Clear the 3D element selection as one lightweight undo step. */
+  private clear3dSelection(): void {
+    if (this.selection.count === 0) {
+      return;
+    }
+    const before = this.captureSelection();
+    this.selection.clear();
+    this.syncScene();
+    this.publish();
+    this.recordSelection(before, 'Clear selection');
   }
 
   /** Orbit the viewport camera by a CSS-pixel delta from an overlay gizmo. */
@@ -13339,6 +13367,11 @@ export class EditorRuntime {
     clientY: number,
     additive = false
   ): void {
+    const before = this.captureSelection();
+    if (this.resolvePendingElementClick()) {
+      this.recordSelection(before, 'Select element');
+      return;
+    }
     // A touch down on a topology handle selects immediately. Do not duplicate
     // that selection when the same gesture resolves as a tap.
     if (this.pointerSelectionHit) {
@@ -13352,7 +13385,6 @@ export class EditorRuntime {
         return;
       }
     }
-    const before = this.captureSelection();
     const node = this.getActiveNode();
     if (!node || node.reference) {
       return;
@@ -13374,6 +13406,11 @@ export class EditorRuntime {
    * workspaces are never selection gestures.
    */
   private finishPenClick(): void {
+    const before = this.captureSelection();
+    if (this.resolvePendingElementClick()) {
+      this.recordSelection(before, 'Select element');
+      return;
+    }
     if (this.pointerSelectionHit) {
       this.pointerSelectionHit = false;
       return;
@@ -13383,7 +13420,6 @@ export class EditorRuntime {
       this.workspace === 'light' ||
       this.workspace === 'render' ||
       this.annotationMode ||
-      this.selectionCombineMode !== 'replace' ||
       this.selection.count === 0
     ) {
       return;
@@ -13392,7 +13428,6 @@ export class EditorRuntime {
     if (!node) {
       return;
     }
-    const before = this.captureSelection();
     this.selection.clear();
     this.syncScene();
     this.publish();
@@ -13414,9 +13449,59 @@ export class EditorRuntime {
     clientY: number
   ): void {
     if (moved || !selectOnClick) {
+      this.pendingElementClick = null;
       return;
     }
     this.tapSelect(clientX, clientY, additive);
+  }
+
+  /** Pick the base element index for the current selection mode. */
+  private pickBaseSelection(
+    sample: PointerSample,
+    node: MeshNode
+  ): number | null {
+    const evaluated = node.getEvaluatedMesh();
+    if (this.selection.mode === 'edge') {
+      const evaluatedIndex = this.renderer.pickEdge(
+        sample.clientX,
+        sample.clientY
+      );
+      return evaluatedIndex === null
+        ? null
+        : (evaluated.provenance?.edgeBase[evaluatedIndex] ?? evaluatedIndex);
+    }
+    if (this.selection.mode === 'face') {
+      const evaluatedIndex = this.renderer.pickFace(
+        sample.clientX,
+        sample.clientY
+      );
+      return evaluatedIndex === null
+        ? null
+        : (evaluated.provenance?.faceBase[evaluatedIndex] ?? evaluatedIndex);
+    }
+    const evaluatedIndex = this.renderer.pickVertex(
+      sample.clientX,
+      sample.clientY
+    );
+    return evaluatedIndex === null
+      ? null
+      : (evaluated.provenance?.vertexBase[evaluatedIndex] ?? evaluatedIndex);
+  }
+
+  /** Resolve a deferred selected-element click after a no-move release. */
+  private resolvePendingElementClick(): boolean {
+    const pending = this.pendingElementClick;
+    if (!pending) {
+      return false;
+    }
+    this.pendingElementClick = null;
+    this.selectEvaluatedElementAt(
+      pending.clientX,
+      pending.clientY,
+      pending.combine,
+      pending.node
+    );
+    return true;
   }
 
   private selectEvaluatedElementAt(
@@ -13452,7 +13537,7 @@ export class EditorRuntime {
     }
 
     if (evaluatedIndex === null) {
-      if (clearOnMiss && combine === 'replace') {
+      if (clearOnMiss) {
         this.selection.clear();
       }
     } else if (baseIndex < 0) {
@@ -13530,8 +13615,15 @@ export class EditorRuntime {
     }
     if (combine === 'add') {
       const next = new Set(this.selection.values());
-      for (const edge of edges) {
-        next.add(edge);
+      const allSelected = edges.every((edge) => next.has(edge));
+      if (allSelected) {
+        for (const edge of edges) {
+          next.delete(edge);
+        }
+      } else {
+        for (const edge of edges) {
+          next.add(edge);
+        }
       }
       this.selection.setValues([...next]);
       return;
@@ -13923,6 +14015,7 @@ export class EditorRuntime {
 
   private beginToolPointer(sample: PointerSample): boolean {
     this.pointerSelectionHit = false;
+    this.pendingElementClick = null;
     const before = this.captureSelection();
     const result = this.beginToolPointerInternal(sample);
     this.recordSelection(before, 'Select element');
@@ -14018,6 +14111,25 @@ export class EditorRuntime {
       : this.selectionCombineMode;
     const additive = combine === 'add';
     const subtract = combine === 'subtract';
+
+    // Defer a Multi/Subtract click on an already selected element until
+    // release. This lets the same gesture become a camera orbit or a drag
+    // without toggling the set on pointer-down.
+    if (combine !== 'replace' && !node.getEvaluatedMesh().modifiersActive) {
+      const baseIndex = this.pickBaseSelection(sample, node);
+      if (
+        baseIndex !== null &&
+        this.selection.has(baseIndex)
+      ) {
+        this.pendingElementClick = {
+          clientX: sample.clientX,
+          clientY: sample.clientY,
+          combine,
+          node
+        };
+        return false;
+      }
+    }
 
     if (node.getEvaluatedMesh().modifiersActive) {
       if (this.selection.mode === 'vertex' && combine === 'replace') {
