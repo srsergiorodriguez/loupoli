@@ -5,6 +5,10 @@ import {
   normalizeModulator,
   type AnimationModulatorSnapshot
 } from './AnimationModulators';
+import {
+  DeformTrack,
+  type DeformTrackSnapshot
+} from '../animation/AnimationDeform';
 
 /** Documents that can carry transform animation. */
 export type AnimationTargetKind = 'node' | 'group';
@@ -179,6 +183,7 @@ export interface AnimationClipSnapshot {
   readonly meshTracks?: readonly MeshMotionTrackSnapshot[];
   readonly cameraTracks?: readonly CameraAnimationTrackSnapshot[];
   readonly lightTracks?: readonly LightAnimationTrackSnapshot[];
+  readonly deformTracks?: readonly DeformTrackSnapshot[];
   readonly modulators?: readonly AnimationModulatorSnapshot[];
   readonly audio?: AudioClipSnapshot | null;
 }
@@ -1084,6 +1089,7 @@ export class AnimationClip {
   readonly meshTracks: MeshMotionTrack[] = [];
   readonly cameraTracks: CameraAnimationTrack[] = [];
   readonly lightTracks: LightAnimationTrack[] = [];
+  readonly deformTracks: DeformTrack[] = [];
   readonly modulators: AnimationModulatorSnapshot[] = [];
   audio: AudioClipSnapshot | null = null;
 
@@ -1122,6 +1128,9 @@ export class AnimationClip {
     );
     clip.lightTracks.push(
       ...(snapshot.lightTracks ?? []).map(LightAnimationTrack.fromSnapshot)
+    );
+    clip.deformTracks.push(
+      ...(snapshot.deformTracks ?? []).map(DeformTrack.fromSnapshot)
     );
     clip.modulators.push(
       ...(snapshot.modulators ?? []).map((modulator) =>
@@ -1296,6 +1305,32 @@ export class AnimationClip {
     }
   }
 
+  /** Find one deformation track for a node. */
+  getDeformTrack(targetId: string): DeformTrack | null {
+    return this.deformTracks.find((track) => track.targetId === targetId) ?? null;
+  }
+
+  /** Find or create one deformation track for a node. */
+  ensureDeformTrack(targetId: string): DeformTrack {
+    const existing = this.getDeformTrack(targetId);
+    if (existing) {
+      return existing;
+    }
+    const track = new DeformTrack(targetId);
+    this.deformTracks.push(track);
+    return track;
+  }
+
+  /** Remove one deformation track. */
+  removeDeformTrack(targetId: string): void {
+    const index = this.deformTracks.findIndex(
+      (track) => track.targetId === targetId
+    );
+    if (index >= 0) {
+      this.deformTracks.splice(index, 1);
+    }
+  }
+
   /** Remove a transform track by target id. */
   removeTrack(targetId: string): void {
     const index = this.tracks.findIndex((track) => track.targetId === targetId);
@@ -1313,6 +1348,7 @@ export class AnimationClip {
       this.meshTracks.length > 0 ||
       this.cameraTracks.length > 0 ||
       this.lightTracks.length > 0 ||
+      this.deformTracks.length > 0 ||
       this.modulators.some((modulator) => modulator.enabled) ||
       this.audio !== null
     );
@@ -1348,6 +1384,7 @@ export class AnimationClip {
       meshTracks: this.meshTracks.map((track) => track.snapshot()),
       cameraTracks: this.cameraTracks.map((track) => track.snapshot()),
       lightTracks: this.lightTracks.map((track) => track.snapshot()),
+      deformTracks: this.deformTracks.map((track) => track.snapshot()),
       modulators: this.modulators.map((modulator) => ({ ...modulator })),
       ...(this.audio ? { audio: { ...this.audio } } : {})
     };
@@ -1394,6 +1431,10 @@ export function estimateAnimationSnapshotBytes(
         ) +
         (clip.lightTracks ?? []).reduce(
           (sum, track) => sum + 96 + track.keyframes.length * 96,
+          0
+        ) +
+        (clip.deformTracks ?? []).reduce(
+          (sum, track) => sum + 80 + track.keyframes.length * 64,
           0
         ),
       64
@@ -1546,6 +1587,15 @@ export class SceneAnimation {
         })
       )
     );
+    const deformTracks = copy.deformTracks.splice(0);
+    copy.deformTracks.push(
+      ...deformTracks.map((track) =>
+        DeformTrack.fromSnapshot({
+          ...track.snapshot(),
+          id: `deform-track-copy-${createAnimationTrackId()}`
+        })
+      )
+    );
     copy.modulators.splice(0, copy.modulators.length,
       ...copy.modulators.map((modulator) => ({
         ...modulator,
@@ -1611,6 +1661,10 @@ export class SceneAnimation {
           0
         ) +
         clip.lightTracks.reduce(
+          (count, track) => count + track.keyframes.length,
+          0
+        ) +
+        clip.deformTracks.reduce(
           (count, track) => count + track.keyframes.length,
           0
         ),
@@ -1704,6 +1758,26 @@ export class SceneAnimation {
   /** Proxy: active clip light tracks. */
   get lightTracks(): readonly LightAnimationTrack[] {
     return this.activeClip.lightTracks;
+  }
+
+  /** Find one deformation track for a node. */
+  getDeformTrack(targetId: string): DeformTrack | null {
+    return this.activeClip.getDeformTrack(targetId);
+  }
+
+  /** Find or create one deformation track for a node. */
+  ensureDeformTrack(targetId: string): DeformTrack {
+    return this.activeClip.ensureDeformTrack(targetId);
+  }
+
+  /** Remove one deformation track for a node. */
+  removeDeformTrack(targetId: string): void {
+    this.activeClip.removeDeformTrack(targetId);
+  }
+
+  /** Proxy: active clip deformation tracks. */
+  get deformTracks(): readonly DeformTrack[] {
+    return this.activeClip.deformTracks;
   }
 
   getTrack(targetId: string): AnimationTrack | null {

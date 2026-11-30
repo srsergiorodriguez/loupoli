@@ -56,6 +56,8 @@ The Pencil toggle sits before Snap in the status bar and is stored in `localStor
 | Texture + Wire | Texture surface plus a front-only topological wire overlay. Back edges are depth-occluded. |
 | Select object in Paint | Activates that object's assigned texture for painting; selecting another object switches to its texture automatically. |
 | Hide a pane | Use the eye-off control in a UV, Paint, Render preview, or Inspector header. The 3D stage expands into the freed space; restore the pane from the **Panes** menu in the Application Bar. |
+| Animation duration | The timeline readout shows the current and total clip time in seconds, alongside the frame and FPS. The Clip Inspector repeats the total duration. |
+| Deformation | In Object animation, set Axis, Twist, Stretch, Bend, and Taper, then choose **Key deformation**. Values preview on the mesh; a key stores all four values at the playhead, and the Deformation lane interpolates them. |
 | Animation lanes | In Animate, click a group header to fold a lane category. Use **Keyed lanes / All lanes** to hide or show empty tracks; drag the top handle to resize the timeline. On iPad, the Inspector stacks above the timeline rather than covering it. |
 | Track / key | Select a lane in the timeline, then use **Track / key** in the Inspector for Key at playhead, selected-key interpolation, or Delete track. |
 | Camera orbit | In Render, open **Camera animation**; camera-targeted modulators and orbit are edited there with the camera and Render preview visible. The ring and pivot marker show the orbit path. Use **Show timeline** to scrub or play. |

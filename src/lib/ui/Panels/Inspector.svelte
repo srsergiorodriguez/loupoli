@@ -39,6 +39,7 @@
   import InspectorSection from './InspectorSection.svelte';
   import type { EditorSession } from '../../editor/EditorSession.svelte';
   import type { TextureEffect } from '../../texture/effects';
+  import { formatAnimationDuration } from '../../animation/formatDuration';
   import {
     type AnimationTrackSummary,
     type AxisLock,
@@ -685,13 +686,15 @@
       ? 'Shape key'
       : track.kind === 'mesh'
         ? 'Mesh motion'
-        : track.kind === 'texture'
-          ? 'Texture'
-          : track.kind === 'camera'
-            ? 'Camera'
-            : track.kind === 'light'
-              ? 'Light'
-              : 'Transform';
+        : track.kind === 'deform'
+          ? 'Deformation'
+          : track.kind === 'texture'
+            ? 'Texture'
+            : track.kind === 'camera'
+              ? 'Camera'
+              : track.kind === 'light'
+                ? 'Light'
+                : 'Transform';
   }
 
   function keySelectedTrack(): void {
@@ -1143,7 +1146,14 @@
     {#snippet clipSection()}
       <InspectorSection
         title="Clip"
-        meta={`${activeClip?.name ?? 'Animation'} · ${session.snapshot.animationFps} fps`}
+        meta={`${activeClip?.name ?? 'Animation'} · ${session.snapshot.animationFps} fps · ${formatAnimationDuration(
+          Math.max(
+            0,
+            (session.snapshot.animationEndFrame -
+              session.snapshot.animationStartFrame) /
+              Math.max(1, session.snapshot.animationFps)
+          )
+        )}`}
         open={sections.clip}
         onToggle={(open) => setSection('clip', open)}
       >
@@ -1526,6 +1536,85 @@
               {/if}
             {:else}
               <p class="hint">Select a mesh object to animate its texture.</p>
+            {/if}
+          </div>
+          <div class="render-look">
+            <div class="render-look-head">
+              <span>Deformation</span>
+              <span>
+                {session.snapshot.animationDeform.hasTrack
+                  ? plural(session.snapshot.animationDeform.keyCount, 'key')
+                  : 'Preview'}
+              </span>
+            </div>
+            {#if activeNode && !activeNode.reference}
+              <SelectField
+                label="Axis"
+                value={session.snapshot.animationDeform.axis}
+                options={[
+                  { value: 'x', label: 'X axis' },
+                  { value: 'y', label: 'Y axis' },
+                  { value: 'z', label: 'Z axis' }
+                ]}
+                onChange={(value) =>
+                  session.setAnimationDeformAxis(value as 'x' | 'y' | 'z')}
+              />
+              <SliderNumberField
+                label="Twist"
+                value={session.snapshot.animationDeform.values.twist}
+                min={-180}
+                max={180}
+                step={1}
+                precision={0}
+                unit="°"
+                disabled={meshPoseEditing}
+                onChange={(value) => session.setAnimationDeform({ twist: value })}
+              />
+              <SliderNumberField
+                label="Stretch"
+                value={session.snapshot.animationDeform.values.stretch}
+                min={0.1}
+                max={4}
+                step={0.01}
+                precision={2}
+                unit="×"
+                disabled={meshPoseEditing}
+                onChange={(value) => session.setAnimationDeform({ stretch: value })}
+              />
+              <SliderNumberField
+                label="Bend"
+                value={session.snapshot.animationDeform.values.bend}
+                min={-180}
+                max={180}
+                step={1}
+                precision={0}
+                unit="°"
+                disabled={meshPoseEditing}
+                onChange={(value) => session.setAnimationDeform({ bend: value })}
+              />
+              <SliderNumberField
+                label="Taper"
+                value={session.snapshot.animationDeform.values.taper}
+                min={0.1}
+                max={4}
+                step={0.01}
+                precision={2}
+                unit="×"
+                disabled={meshPoseEditing}
+                onChange={(value) => session.setAnimationDeform({ taper: value })}
+              />
+              <ActionButton
+                label="Key deformation"
+                icon="plus"
+                disabled={meshPoseEditing}
+                onActivate={() => session.keyActiveDeform()}
+              />
+              <p class="hint">
+                Values preview on the mesh. Key deformation writes all four
+                values at the playhead.
+              </p>
+            {:else}
+              <p class="hint">Select a mesh object to deform it.</p>
             {/if}
           </div>
           {@render shapeKeysBlock()}

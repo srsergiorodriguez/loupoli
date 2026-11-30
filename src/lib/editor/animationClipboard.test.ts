@@ -54,6 +54,25 @@ describe('animation clipboard', () => {
     expect(entries[0].values).toEqual([1, 0, 0, 0, 2, 0]);
   });
 
+  it('copies deformation keys with axis and values', () => {
+    const clip = new AnimationClip('Test', 'clip-test');
+    const track = clip.ensureDeformTrack('node-1');
+    track.setAxis('x');
+    track.setKey(3, { twist: 12, stretch: 1.4, bend: -6, taper: 0.9 }, 'step');
+    const entries = buildAnimationKeyClipboard(clip, [
+      { trackId: track.id, frame: 3 }
+    ]);
+    expect(entries).toHaveLength(1);
+    expect(entries[0].kind).toBe('deform');
+    expect(entries[0].deformAxis).toBe('x');
+    expect(entries[0].deformValues).toEqual({
+      twist: 12,
+      stretch: 1.4,
+      bend: -6,
+      taper: 0.9
+    });
+  });
+
   it('copies camera and light keys with their poses', () => {
     const clip = new AnimationClip('Test', 'clip-test');
     const camera = clip.ensureCameraTrack('camera-1');

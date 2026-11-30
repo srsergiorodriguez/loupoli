@@ -7,6 +7,13 @@ import {
   type Modifier,
   type ModifierProvenance
 } from '../geometry/modifiers';
+import {
+  applyDeformToMesh,
+  deformValuesNeutral,
+  normalizeDeformValues,
+  type DeformAxis,
+  type DeformValues
+} from '../animation/AnimationDeform';
 
 /** The three element selection modes exposed by the viewport. */
 export type SelectionMode = 'vertex' | 'edge' | 'face';
@@ -79,6 +86,9 @@ export class MeshNode {
   private evaluationMotionRevision = -1;
   private motionDeltas: Float32Array | null = null;
   private motionRevision = 0;
+  private animationDeform: { axis: DeformAxis; values: DeformValues } | null = null;
+  private deformRevision = 0;
+  private evaluationDeformRevision = -1;
   private evaluation: EvaluatedMesh | null = null;
   transform: NodeTransform = {
     position: [0, 0, 0],
@@ -182,6 +192,44 @@ export class MeshNode {
     }
     this.motionDeltas = next;
     this.motionRevision += 1;
+    this.evaluation = null;
+    return true;
+  }
+
+  /**
+   * Install the current keyed deformation without mutating the base mesh.
+   *
+   * Returning true means the evaluated geometry needs a refresh.
+   */
+  setAnimationDeform(
+    deform: { axis: DeformAxis; values: DeformValues } | null
+  ): boolean {
+    const next = deform
+      ? {
+          axis: deform.axis,
+          values: normalizeDeformValues(deform.values)
+        }
+      : null;
+    if (next && deformValuesNeutral(next.values)) {
+      return this.setAnimationDeform(null);
+    }
+    const current = this.animationDeform;
+    if (next === null && current === null) {
+      return false;
+    }
+    if (
+      next !== null &&
+      current !== null &&
+      next.axis === current.axis &&
+      Math.abs(next.values.twist - current.values.twist) < 1e-9 &&
+      Math.abs(next.values.stretch - current.values.stretch) < 1e-9 &&
+      Math.abs(next.values.bend - current.values.bend) < 1e-9 &&
+      Math.abs(next.values.taper - current.values.taper) < 1e-9
+    ) {
+      return false;
+    }
+    this.animationDeform = next;
+    this.deformRevision += 1;
     this.evaluation = null;
     return true;
   }
@@ -343,6 +391,16 @@ export class MeshNode {
     );
   }
 
+  private applyAnimationDeform(mesh: HalfEdgeMesh): HalfEdgeMesh {
+    return this.animationDeform
+      ? applyDeformToMesh(
+          mesh,
+          this.animationDeform.axis,
+          this.animationDeform.values
+        )
+      : mesh;
+  }
+
   private invalidateShapeKeys(): void {
     this.shapeKeyRevision += 1;
     this.evaluation = null;
@@ -384,20 +442,52 @@ export class MeshNode {
       shapeMesh = shapeMesh.withPositions(positions);
     }
     if (!modifiersActive) {
-      return {
-        mesh: shapeMesh,
+      // Shape-key objects expose mutable key targets and weights through the
+      // editor API. They were historically evaluated fresh on every read, so
+      // keep that behavior rather than risk stale geometry from a direct edit.
+      if (this.shapeKeys.length > 0) {
+        return {
+          mesh: this.applyAnimationDeform(shapeMesh),
+          provenance: null,
+          error: null,
+          modifiersActive: false
+        };
+      }
+      if (
+        this.evaluation !== null &&
+        !this.evaluation.modifiersActive &&
+        this.evaluationBase === this.mesh &&
+        this.evaluationBaseRevision === this.mesh.meshRevision &&
+        this.evaluationShapeRevision === this.shapeKeyRevision &&
+        this.evaluationMotionRevision === this.motionRevision &&
+        this.evaluationDeformRevision === this.deformRevision
+      ) {
+        return this.evaluation;
+      }
+      const evaluated: EvaluatedMesh = {
+        mesh: this.applyAnimationDeform(shapeMesh),
         provenance: null,
         error: null,
         modifiersActive: false
       };
+      this.evaluationBase = this.mesh;
+      this.evaluationBaseRevision = this.mesh.meshRevision;
+      this.evaluationModifierRevision = this.modifierRevision;
+      this.evaluationShapeRevision = this.shapeKeyRevision;
+      this.evaluationMotionRevision = this.motionRevision;
+      this.evaluationDeformRevision = this.deformRevision;
+      this.evaluation = evaluated;
+      return evaluated;
     }
     if (
       this.evaluation !== null &&
+      this.evaluation.modifiersActive &&
       this.evaluationBase === this.mesh &&
       this.evaluationBaseRevision === this.mesh.meshRevision &&
       this.evaluationModifierRevision === this.modifierRevision &&
       this.evaluationShapeRevision === this.shapeKeyRevision &&
-      this.evaluationMotionRevision === this.motionRevision
+      this.evaluationMotionRevision === this.motionRevision &&
+      this.evaluationDeformRevision === this.deformRevision
     ) {
       return this.evaluation;
     }
@@ -409,14 +499,14 @@ export class MeshNode {
         this.modifiers
       );
       evaluated = {
-        mesh: result.mesh,
+        mesh: this.applyAnimationDeform(result.mesh),
         provenance: result.provenance,
         error: null,
         modifiersActive: true
       };
     } catch (error) {
       evaluated = {
-        mesh: shapeMesh,
+        mesh: this.applyAnimationDeform(shapeMesh),
         provenance: null,
         error: error instanceof Error ? error.message : String(error),
         modifiersActive: true
@@ -427,6 +517,7 @@ export class MeshNode {
     this.evaluationModifierRevision = this.modifierRevision;
     this.evaluationShapeRevision = this.shapeKeyRevision;
     this.evaluationMotionRevision = this.motionRevision;
+    this.evaluationDeformRevision = this.deformRevision;
     this.evaluation = evaluated;
     return evaluated;
   }

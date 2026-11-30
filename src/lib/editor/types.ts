@@ -1,5 +1,6 @@
 import type { AxisProjection } from '../render/CameraRig';
 import type { RenderEffect } from '../render/effects';
+import type { DeformAxis, DeformValues } from '../animation/AnimationDeform';
 import type { FogSettings } from '../render/fog';
 import type { NodeSummary, NodeTransform, SelectionMode } from '../scene/MeshNode';
 import type { GroupSummary } from '../scene/SceneGroup';
@@ -260,7 +261,7 @@ export interface AudioClipSummary {
 /** Reactive-safe animation track projection. */
 export interface AnimationTrackSummary {
   readonly id: string;
-  readonly kind: 'transform' | 'shape' | 'mesh' | 'texture' | 'camera' | 'light';
+  readonly kind: 'transform' | 'shape' | 'mesh' | 'texture' | 'camera' | 'light' | 'deform';
   readonly targetId: string;
   readonly targetKind: AnimationTargetKind | 'camera' | 'light';
   readonly targetName: string;
@@ -476,6 +477,12 @@ export interface EditorSnapshot {
   readonly animationPlaying: boolean;
   readonly animationTracks: readonly AnimationTrackSummary[];
   readonly animationModulators: readonly import('../scene/AnimationModulators').AnimationModulatorSnapshot[];
+  readonly animationDeform: {
+    readonly axis: DeformAxis;
+    readonly values: DeformValues;
+    readonly hasTrack: boolean;
+    readonly keyCount: number;
+  };
   readonly annotationMode: boolean;
   readonly annotationCount: number;
   readonly animationInterpolation: AnimationInterpolation;

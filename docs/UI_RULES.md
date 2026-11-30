@@ -42,6 +42,8 @@ Do not add a duplicate button to a pane because it is convenient. Shared primiti
 
 ## 3. Selection combination is one model
 
+Keyed deformation is a per-object animation track with Twist, Stretch, Bend, and Taper. It previews on the evaluated mesh, stores all four values in one key, and uses the same interpolation/track selection rules as other animation lanes. The timeline readout always includes total clip duration in seconds.
+
 Scene fog is an Environment property, not an ordered Render effect: it applies to the interactive viewport and final output, and ray-traced finals composite it once after all light passes. Rain and Snow are deterministic post effects at virtual resolution.
 
 Camera-targeted modulators, including camera orbit, belong in Render → Camera animation because camera framing and the Render preview are the relevant visual context. Object-targeted modulators belong in Animate → Modulators. The shared timeline must not own semantic property forms; it selects lanes and keys for contextual Inspector editing.
@@ -173,6 +175,7 @@ These are mandatory reuse rules. A new surface that duplicates one of these patt
 | Clip | — | clip name, FPS, range, loop, interpolation | — |
 | Object animation | — | Mesh motion, Texture, Shape keys | Delete shape key in the shape-keys block, last/right |
 | Modulators | Add modulator | object-targeted target, property, axis, amplitude, offset | Remove modulator |
+| Deformation | — | axis, twist, stretch, bend, taper, Key deformation | — |
 | Camera | Add from view above list | selected camera name/position/target/FOV; compact Frame/From view/Through toggle on one row | Delete camera isolated last/right |
 | Camera animation | Add modulator | camera-targeted modulators, orbit pivot/radius/height/rate/phase; Show timeline | Remove modulator |
 | Render effects | preset buttons + Add effect | material/post cards with enable, parameters, reorder | Remove effect |

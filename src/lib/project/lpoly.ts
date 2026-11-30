@@ -41,6 +41,11 @@ import {
   normalizeModulator,
   type AnimationModulatorSnapshot
 } from '../scene/AnimationModulators';
+import {
+  normalizeDeformAxis,
+  normalizeDeformValues,
+  type DeformTrackSnapshot
+} from '../animation/AnimationDeform';
 import type {
   TextureBlendMode,
   TextureLayerRecord,
@@ -1341,6 +1346,78 @@ function validateAnimationModulators(
   });
 }
 
+/** Validate optional keyed deformation tracks. */
+function validateDeformAnimationTracks(
+  value: unknown,
+  trackIds: Set<string>
+): { tracks: DeformTrackSnapshot[]; keyCount: number; trackCount: number } {
+  if (value === undefined) {
+    return { tracks: [], keyCount: 0, trackCount: 0 };
+  }
+  if (!Array.isArray(value)) {
+    throw new Error('The .lpoli deformation animation is invalid.');
+  }
+  let keyCount = 0;
+  const tracks = value.map((raw) => {
+    if (typeof raw !== 'object' || raw === null) {
+      throw new Error('The .lpoli deformation track is invalid.');
+    }
+    const track = raw as Partial<DeformTrackSnapshot>;
+    if (
+      typeof track.id !== 'string' ||
+      track.id.length === 0 ||
+      trackIds.has(track.id) ||
+      typeof track.targetId !== 'string' ||
+      track.targetId.length === 0 ||
+      (track.axis !== 'x' && track.axis !== 'y' && track.axis !== 'z') ||
+      !Array.isArray(track.keyframes)
+    ) {
+      throw new Error('The .lpoli deformation track metadata is invalid.');
+    }
+    const seenFrames = new Set<number>();
+    const keyframes = track.keyframes
+      .map((key) => {
+        if (typeof key !== 'object' || key === null) {
+          throw new Error('The .lpoli deformation keyframe is invalid.');
+        }
+        const item = key as Partial<DeformTrackSnapshot['keyframes'][number]>;
+        if (
+          typeof item.frame !== 'number' ||
+          !Number.isInteger(item.frame) ||
+          item.frame < 0 ||
+          seenFrames.has(item.frame) ||
+          (item.interpolation !== 'linear' && item.interpolation !== 'step') ||
+          typeof item.twist !== 'number' ||
+          !Number.isFinite(item.twist) ||
+          typeof item.stretch !== 'number' ||
+          !Number.isFinite(item.stretch) ||
+          typeof item.bend !== 'number' ||
+          !Number.isFinite(item.bend) ||
+          typeof item.taper !== 'number' ||
+          !Number.isFinite(item.taper)
+        ) {
+          throw new Error('The .lpoli deformation keyframe is invalid.');
+        }
+        seenFrames.add(item.frame);
+        keyCount += 1;
+        return {
+          frame: item.frame,
+          ...normalizeDeformValues(item),
+          interpolation: item.interpolation
+        };
+      })
+      .sort((a, b) => a.frame - b.frame);
+    trackIds.add(track.id);
+    return {
+      id: track.id,
+      targetId: track.targetId,
+      axis: normalizeDeformAxis(track.axis),
+      keyframes
+    };
+  });
+  return { tracks, keyCount, trackCount: tracks.length };
+}
+
 /** Validate v6 clip animation or migrate a legacy flat animation manifest. */
 function validateAnimationManifest(
   value: unknown,
@@ -1433,18 +1510,21 @@ function validateAnimationManifest(
     const motion = validateMeshMotionTracks(clip.meshTracks, trackIds);
     const cameras = validateCameraAnimationTracks(clip.cameraTracks, trackIds);
     const lights = validateLightAnimationTracks(clip.lightTracks, trackIds);
+    const deform = validateDeformAnimationTracks(clip.deformTracks, trackIds);
     const audio = validateAudioClip(clip.audio, audioAssets);
     const modulators = validateAnimationModulators(clip.modulators);
     totalTracks +=
       textures.trackCount +
       motion.trackCount +
       cameras.trackCount +
-      lights.trackCount;
+      lights.trackCount +
+      deform.trackCount;
     totalKeys +=
       textures.keyCount +
       motion.keyCount +
       cameras.keyCount +
-      lights.keyCount;
+      lights.keyCount +
+      deform.keyCount;
     return {
       id: clip.id,
       name: clip.name,
@@ -1456,6 +1536,7 @@ function validateAnimationManifest(
       meshTracks: motion.tracks,
       cameraTracks: cameras.tracks,
       lightTracks: lights.tracks,
+      deformTracks: deform.tracks,
       modulators,
       ...(audio ? { audio } : {})
     };

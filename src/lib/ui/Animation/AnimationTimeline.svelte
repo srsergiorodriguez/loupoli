@@ -8,6 +8,7 @@
   import { onMount } from 'svelte';
   import { shortcutBus } from '../../input/ShortcutBus';
   import { shortcut } from '../../input/shortcuts';
+  import { formatAnimationDuration } from '../../animation/formatDuration';
   import type { AnimationTrackSummary } from '../../editor/types';
 
   /** Animation transport and scrubbable keyframe lane. */
@@ -43,6 +44,7 @@
     transform: false,
     shape: true,
     mesh: true,
+    deform: false,
     texture: true,
     camera: false,
     light: false,
@@ -94,6 +96,18 @@
       : Math.max(viewStart + 1, Math.min(end, Math.round(zoomEnd)))
   );
   const viewSpan = $derived(Math.max(1, viewEnd - viewStart));
+  const durationSeconds = $derived(
+    Math.max(0, (end - start) / Math.max(1, snapshot.animationFps))
+  );
+  const currentSeconds = $derived(
+    Math.max(
+      0,
+      Math.min(
+        durationSeconds,
+        (snapshot.animationFrame - start) / Math.max(1, snapshot.animationFps)
+      )
+    )
+  );
   const activeAudio = $derived(snapshot.activeClipAudio);
   const activeAudioAsset = $derived(
     activeAudio
@@ -163,6 +177,7 @@
       { id: 'transform', label: 'Transforms' },
       { id: 'shape', label: 'Shape keys' },
       { id: 'mesh', label: 'Mesh motion' },
+      { id: 'deform', label: 'Deformation' },
       { id: 'texture', label: 'Texture' },
       { id: 'camera', label: 'Cameras' },
       { id: 'light', label: 'Lights' }
@@ -177,6 +192,7 @@
         }
         return (
           track.kind === 'transform' ||
+          track.kind === 'deform' ||
           track.id.startsWith('pending-camera:') ||
           track.id.startsWith('pending-light:')
         );
@@ -644,6 +660,7 @@
     {#if activeClip}
       <span class="timeline-clip-meta">
         {activeClip.trackCount} track{activeClip.trackCount === 1 ? '' : 's'}{activeAudio ? ' + audio' : ''}
+        · {formatAnimationDuration(durationSeconds)}
       </span>
     {/if}
     <ActionButton
@@ -745,6 +762,9 @@
       <strong>{Math.round(snapshot.animationFrame)}</strong>
       <span>/ {end} f</span>
       <span>{snapshot.animationFps} fps</span>
+      <span class="timeline-duration">
+        {formatAnimationDuration(currentSeconds)} / {formatAnimationDuration(durationSeconds)}
+      </span>
       {#if selectedKeys.length > 1}
         <span class="timeline-target">{selectedKeys.length} keys</span>
       {:else if readoutTrack}
@@ -812,6 +832,7 @@
                 (!selectedTrack && activeTrack?.id === track.id)}
               class:shape-track={track.kind === 'shape'}
               class:mesh-track={track.kind === 'mesh'}
+              class:deform-track={track.kind === 'deform'}
               class:texture-track={track.kind === 'texture'}
               class:camera-track={track.kind === 'camera'}
               class:light-track={track.kind === 'light'}
@@ -1169,6 +1190,10 @@
 
   .timeline-track.mesh-track .track-name {
     color: var(--accent-warning);
+  }
+
+  .timeline-track.deform-track .track-name {
+    color: var(--accent-secondary);
   }
 
   .timeline-track.texture-track .track-name {

@@ -349,6 +349,26 @@ describe('.lpoli', () => {
     expect(restored?.keyframes[1].transform.position).toEqual([3, 0, 1]);
   });
 
+  it('round-trips keyed deformation tracks', () => {
+    const document = makeDocument();
+    const track = document.animation.ensureDeformTrack(document.nodes[0].id);
+    track.setAxis('x');
+    track.setKey(0, { twist: 0, stretch: 1, bend: 0, taper: 1 });
+    track.setKey(12, { twist: 45, stretch: 1.4, bend: -20, taper: 0.8 }, 'step');
+    const decoded = decodeLpoly(encodeLpoly(document, SETTINGS)).document.animation;
+    const restored = decoded.getDeformTrack(document.nodes[0].id);
+    expect(restored?.axis).toBe('x');
+    expect(restored?.keyframes).toHaveLength(2);
+    expect(restored?.keyframes[1]).toMatchObject({
+      frame: 12,
+      twist: 45,
+      stretch: 1.4,
+      bend: -20,
+      taper: 0.8,
+      interpolation: 'step'
+    });
+  });
+
   it('round-trips multiple animation clips and the active clip', () => {
     const document = makeDocument();
     const first = document.animation.activeClip;

@@ -14,6 +14,7 @@ import type {
   RenderEffectPreset
 } from '../render/effects';
 import { DEFAULT_FOG } from '../render/fog';
+import { NEUTRAL_DEFORM } from '../animation/AnimationDeform';
 import type {
   AnimationModulatorKind,
   AnimationModulatorSnapshot,
@@ -200,6 +201,12 @@ const INITIAL_SNAPSHOT: EditorSnapshot = {
   animationLoop: true,
   animationPlaying: false,
   animationTracks: [],
+  animationDeform: {
+    axis: 'z',
+    values: { ...NEUTRAL_DEFORM },
+    hasTrack: false,
+    keyCount: 0
+  },
   animationModulators: [],
   annotationMode: false,
   annotationCount: 0,
@@ -1457,6 +1464,20 @@ export class EditorSession {
 
   clearAnnotations(): void {
     this.runtime?.clearAnnotations();
+  }
+
+  setAnimationDeform(patch: Partial<import('../animation/AnimationDeform').DeformValues>): void {
+    this.runtime?.setAnimationDeform(patch);
+  }
+
+  setAnimationDeformAxis(
+    axis: import('../animation/AnimationDeform').DeformAxis
+  ): void {
+    this.runtime?.setAnimationDeformAxis(axis);
+  }
+
+  keyActiveDeform(): void {
+    this.runtime?.keyActiveDeform();
   }
 
   keyActiveTexture(): void {

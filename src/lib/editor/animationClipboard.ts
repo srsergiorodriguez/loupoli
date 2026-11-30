@@ -4,10 +4,18 @@ import type {
   AnimationTargetKind
 } from '../scene/SceneAnimation';
 import type { NodeTransform } from '../scene/MeshNode';
+import type { DeformAxis, DeformValues } from '../animation/AnimationDeform';
 
 /** One detached keyframe held by the animation clipboard. */
 export interface AnimationKeyClipboardEntry {
-  readonly kind: 'transform' | 'shape' | 'mesh' | 'texture' | 'camera' | 'light';
+  readonly kind:
+    | 'transform'
+    | 'shape'
+    | 'mesh'
+    | 'deform'
+    | 'texture'
+    | 'camera'
+    | 'light';
   readonly targetId: string;
   readonly targetKind: AnimationTargetKind | 'camera' | 'light';
   readonly shapeKeyId: string | null;
@@ -24,6 +32,8 @@ export interface AnimationKeyClipboardEntry {
   readonly lightDirection?: readonly [number, number, number];
   readonly lightIntensity?: number;
   readonly textureId?: string | null;
+  readonly deformAxis?: DeformAxis;
+  readonly deformValues?: DeformValues;
 }
 
 /** Minimal key reference accepted by the clipboard builder. */
@@ -147,6 +157,30 @@ export function buildAnimationKeyClipboard(
           values: Array.from(key.values)
         });
       }
+      continue;
+    }
+    const deformTrack = clip.deformTracks.find(
+      (item) => item.id === reference.trackId
+    );
+    const deformKey = deformTrack?.keyframes.find(
+      (item) => item.frame === reference.frame
+    );
+    if (deformTrack && deformKey) {
+      selected.set(`${deformTrack.id}:${deformKey.frame}`, {
+        kind: 'deform',
+        targetId: deformTrack.targetId,
+        targetKind: 'node',
+        shapeKeyId: null,
+        frame: deformKey.frame,
+        interpolation: deformKey.interpolation,
+        deformAxis: deformTrack.axis,
+        deformValues: {
+          twist: deformKey.twist,
+          stretch: deformKey.stretch,
+          bend: deformKey.bend,
+          taper: deformKey.taper
+        }
+      });
       continue;
     }
     const weightTrack = clip.weightTracks.find(

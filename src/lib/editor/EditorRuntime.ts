@@ -321,6 +321,13 @@ import {
   videoMimeFor
 } from '../render/videoExport';
 import type { CameraOrbitGuide } from '../render/CameraOrbitGizmo';
+import {
+  NEUTRAL_DEFORM,
+  normalizeDeformAxis,
+  normalizeDeformValues,
+  type DeformAxis,
+  type DeformValues
+} from '../animation/AnimationDeform';
 import type {
   RenderShadowMode,
   RenderShading,
@@ -890,6 +897,11 @@ export class EditorRuntime {
   private animationFrame = 0;
   private animationPlaying = false;
   private animationLoop = true;
+  private deformPreview: {
+    nodeId: string;
+    axis: DeformAxis;
+    values: DeformValues;
+  } | null = null;
   private animationInterpolation: AnimationInterpolation = 'linear';
   private animationPose = new Map<string, NodeTransform>();
   private annotationMode = false;
@@ -1296,7 +1308,8 @@ export class EditorRuntime {
           clip.textureTracks.length +
           clip.meshTracks.length +
           clip.cameraTracks.length +
-          clip.lightTracks.length
+          clip.lightTracks.length +
+          clip.deformTracks.length
       })),
       animationClipboardCount: this.animationKeyClipboard.length,
       meshPoseEditing: this.meshPoseEdit !== null,
@@ -1304,6 +1317,7 @@ export class EditorRuntime {
       animationLoop: this.animationLoop,
       animationPlaying: this.animationPlaying,
       animationTracks: this.animationTrackSummaries(),
+      animationDeform: this.activeDeformSnapshot(),
       animationModulators: this.document.animation.activeClip.modulators.map(
         (modulator) => ({
           ...modulator,
@@ -2880,6 +2894,7 @@ export class EditorRuntime {
     this.document.annotations.clear();
     this.refreshMotionLocks();
     this.stopAnimationLoop();
+    this.deformPreview = null;
     this.animationFrame = 0;
     this.animationPose.clear();
     this.animationLoop = true;
@@ -3062,6 +3077,7 @@ export class EditorRuntime {
       this.annotationStroke = null;
     }
     this.workspace = workspace;
+    this.deformPreview = null;
     this.applyWorkspaceTransformValueSpace(workspace);
     this.syncPaintTextureToActiveNode();
     if (workspace !== 'animation') {
@@ -7165,6 +7181,35 @@ export class EditorRuntime {
   }
 
   /** Reactive-safe animation track summaries with resolved target names. */
+  private activeDeformSnapshot(): {
+    axis: DeformAxis;
+    values: DeformValues;
+    hasTrack: boolean;
+    keyCount: number;
+  } {
+    const node = this.getActiveNode();
+    if (!node || node.reference) {
+      return {
+        axis: 'z',
+        values: { ...NEUTRAL_DEFORM },
+        hasTrack: false,
+        keyCount: 0
+      };
+    }
+    const track = this.document.animation.getDeformTrack(node.id);
+    const preview =
+      this.deformPreview?.nodeId === node.id ? this.deformPreview : null;
+    const values =
+      preview?.values ??
+      track?.evaluate(this.animationFrame) ?? { ...NEUTRAL_DEFORM };
+    return {
+      axis: preview?.axis ?? track?.axis ?? 'z',
+      values,
+      hasTrack: track !== null,
+      keyCount: track?.keyframes.length ?? 0
+    };
+  }
+
   private animationTrackSummaries() {
     const transforms = this.document.animation.tracks
       .filter((track) => {
@@ -7290,6 +7335,39 @@ export class EditorRuntime {
         keyframes: []
       });
     }
+    const deformations = this.document.animation.deformTracks
+      .filter((track) => !this.document.getNode(track.targetId)?.reference)
+      .map((track) => {
+        const node = this.document.getNode(track.targetId);
+        return {
+          id: track.id,
+          kind: 'deform' as const,
+          targetId: track.targetId,
+          targetKind: 'node' as const,
+          targetName: `${node?.name ?? 'Missing object'} · Deformation`,
+          hasTrack: true,
+          keyframes: track.keyframes.map((item) => ({
+            frame: item.frame,
+            interpolation: item.interpolation
+          }))
+        };
+      });
+    if (
+      activeNode &&
+      !activeNode.reference &&
+      this.workspace === 'animation' &&
+      !this.document.animation.getDeformTrack(activeNode.id)
+    ) {
+      deformations.push({
+        id: `pending-deform:${activeNode.id}`,
+        kind: 'deform' as const,
+        targetId: activeNode.id,
+        targetKind: 'node' as const,
+        targetName: `${activeNode.name} · Deformation`,
+        hasTrack: false,
+        keyframes: []
+      });
+    }
     const cameras = this.document.animation.cameraTracks.map((track) => {
       const camera = this.document.getCamera(track.targetId);
       return {
@@ -7357,6 +7435,7 @@ export class EditorRuntime {
       ...weights,
       ...motions,
       ...textures,
+      ...deformations,
       ...cameras,
       ...lights
     ];
@@ -7548,6 +7627,7 @@ export class EditorRuntime {
     }
     for (const node of this.document.nodes) {
       node.setMotionDeltas(null);
+      node.setAnimationDeform(null);
     }
     for (const track of this.document.animation.meshTracks) {
       const node = this.document.getNode(track.targetId);
@@ -7585,6 +7665,22 @@ export class EditorRuntime {
     }
     for (const node of this.document.nodes) {
       node.setShapeWeightOverrides(weightOverrides.get(node.id) ?? null);
+    }
+    for (const track of this.document.animation.deformTracks) {
+      const node = this.document.getNode(track.targetId);
+      const values = track.evaluate(this.animationFrame);
+      if (node && values) {
+        node.setAnimationDeform({ axis: track.axis, values });
+      }
+    }
+    if (this.deformPreview) {
+      const previewNode = this.document.getNode(this.deformPreview.nodeId);
+      if (previewNode) {
+        previewNode.setAnimationDeform({
+          axis: this.deformPreview.axis,
+          values: this.deformPreview.values
+        });
+      }
     }
     this.syncScene();
     if (this.renderCameraView) {
@@ -7724,6 +7820,7 @@ export class EditorRuntime {
       return;
     }
     this.stopAnimationLoop();
+    this.deformPreview = null;
     this.animationFrame = Math.max(
       this.document.animation.startFrame,
       Math.min(this.document.animation.endFrame, this.animationFrame)
@@ -7787,6 +7884,9 @@ export class EditorRuntime {
       case 'light':
         animation.removeLightTrack(track.targetId);
         break;
+      case 'deform':
+        animation.removeDeformTrack(track.targetId);
+        break;
       case 'mesh':
         animation.removeMeshTrack(track.targetId);
         break;
@@ -7811,6 +7911,9 @@ export class EditorRuntime {
         'Remove animation track'
       )
     );
+    if (track.kind === 'deform' && track.targetId === this.activeNodeId) {
+      this.deformPreview = null;
+    }
     this.applyAnimationPose();
   }
 
@@ -8002,6 +8105,7 @@ export class EditorRuntime {
       return;
     }
     this.stopAnimationLoop();
+    this.deformPreview = null;
     const start = this.document.animation.startFrame;
     const end = this.document.animation.endFrame;
     this.animationFrame = Math.max(start, Math.min(end, frame));
@@ -8102,6 +8206,14 @@ export class EditorRuntime {
           values: readonly number[];
         }
       | {
+          kind: 'deform';
+          targetId: string;
+          frame: number;
+          interpolation: AnimationInterpolation;
+          axis: DeformAxis;
+          values: DeformValues;
+        }
+      | {
           kind: 'texture';
           targetId: string;
           frame: number;
@@ -8151,6 +8263,26 @@ export class EditorRuntime {
           interpolation: entry.interpolation,
           vertexIndices: entry.vertexIndices,
           values: entry.values
+        });
+        continue;
+      }
+      if (entry.kind === 'deform') {
+        const node = this.document.getNode(entry.targetId);
+        if (
+          !node ||
+          node.reference ||
+          !entry.deformAxis ||
+          !entry.deformValues
+        ) {
+          continue;
+        }
+        planned.push({
+          kind: 'deform',
+          targetId: node.id,
+          frame,
+          interpolation: entry.interpolation,
+          axis: entry.deformAxis,
+          values: entry.deformValues
         });
         continue;
       }
@@ -8281,6 +8413,10 @@ export class EditorRuntime {
         animation
           .ensureLightTrack(entry.targetId)
           .setKey(entry.frame, entry.pose, entry.interpolation);
+      } else if (entry.kind === 'deform') {
+        const track = animation.ensureDeformTrack(entry.targetId);
+        track.setAxis(entry.axis);
+        track.setKey(entry.frame, entry.values, entry.interpolation);
       } else if (entry.kind === 'shape') {
         animation
           .ensureWeightTrack(entry.targetId, entry.shapeKeyId)
@@ -8319,6 +8455,7 @@ export class EditorRuntime {
     const textureFrames = new Map<string, Set<number>>();
     const cameraFrames = new Map<string, Set<number>>();
     const lightFrames = new Map<string, Set<number>>();
+    const deformFrames = new Map<string, Set<number>>();
     for (const reference of keys) {
       if (clip.tracks.some((track) => track.id === reference.trackId)) {
         let frames = transformFrames.get(reference.trackId);
@@ -8343,6 +8480,15 @@ export class EditorRuntime {
         if (!frames) {
           frames = new Set();
           textureFrames.set(reference.trackId, frames);
+        }
+        frames.add(reference.frame);
+      } else if (
+        clip.deformTracks.some((track) => track.id === reference.trackId)
+      ) {
+        let frames = deformFrames.get(reference.trackId);
+        if (!frames) {
+          frames = new Set();
+          deformFrames.set(reference.trackId, frames);
         }
         frames.add(reference.frame);
       } else if (
@@ -8468,6 +8614,25 @@ export class EditorRuntime {
       }
       if (track.keyframes.length === 0) {
         animation.removeLightTrack(track.targetId);
+      }
+    }
+    for (const [trackId, frames] of deformFrames) {
+      const track = clip.deformTracks.find((item) => item.id === trackId);
+      if (!track) {
+        continue;
+      }
+      for (const frame of frames) {
+        const hadKey = track.keyframes.some((key) => key.frame === frame);
+        track.removeKey(frame);
+        if (hadKey) {
+          removed += 1;
+        }
+      }
+      if (track.keyframes.length === 0) {
+        animation.removeDeformTrack(track.targetId);
+        if (track.targetId === this.activeNodeId) {
+          this.deformPreview = null;
+        }
       }
     }
     if (removed === 0) {
@@ -8759,11 +8924,100 @@ export class EditorRuntime {
     this.publish();
   }
 
+  /** Preview keyed deformation for the active object without committing. */
+  setAnimationDeform(patch: Partial<DeformValues>): void {
+    const node = this.getActiveNode();
+    if (!node || node.reference) {
+      return;
+    }
+    const current = this.activeDeformSnapshot();
+    this.deformPreview = {
+      nodeId: node.id,
+      axis: current.axis,
+      values: normalizeDeformValues({
+        ...current.values,
+        ...patch
+      })
+    };
+    this.applyAnimationPose();
+  }
+
+  /** Change the deformation axis for the active object's track or preview. */
+  setAnimationDeformAxis(axis: DeformAxis): void {
+    const node = this.getActiveNode();
+    if (!node || node.reference) {
+      return;
+    }
+    const track = this.document.animation.getDeformTrack(node.id);
+    const nextAxis = normalizeDeformAxis(axis);
+    const preview =
+      this.deformPreview?.nodeId === node.id ? this.deformPreview : null;
+    if (!track) {
+      const current = this.activeDeformSnapshot();
+      this.deformPreview = {
+        nodeId: node.id,
+        axis: nextAxis,
+        values: current.values
+      };
+      this.applyAnimationPose();
+      return;
+    }
+    if (track.axis === nextAxis) {
+      return;
+    }
+    const before = this.document.animation.snapshot();
+    track.setAxis(nextAxis);
+    const after = this.document.animation.snapshot();
+    this.deformPreview = preview
+      ? { ...preview, axis: nextAxis }
+      : null;
+    this.history.execute(
+      new SetAnimationCommand(
+        this.document.animation,
+        before,
+        after,
+        'Change deformation axis'
+      )
+    );
+    this.applyAnimationPose();
+  }
+
+  /** Key the active object's deformation at the playhead. */
+  keyActiveDeform(): void {
+    if (this.meshPoseEdit) {
+      return;
+    }
+    const node = this.getActiveNode();
+    if (!node || node.reference) {
+      return;
+    }
+    const state = this.activeDeformSnapshot();
+    const before = this.document.animation.snapshot();
+    const track = this.document.animation.ensureDeformTrack(node.id);
+    track.setAxis(state.axis);
+    track.setKey(
+      Math.round(this.animationFrame),
+      state.values,
+      this.animationInterpolation
+    );
+    const after = this.document.animation.snapshot();
+    this.deformPreview = null;
+    this.history.execute(
+      new SetAnimationCommand(
+        this.document.animation,
+        before,
+        after,
+        'Key deformation'
+      )
+    );
+    this.applyAnimationPose();
+  }
+
   /** Add or update the key for one timeline track at the playhead. */
   keyAnimationTrack(
     targetId: string,
     targetKind: import('../scene/SceneAnimation').AnimationTargetKind | 'camera' | 'light',
-    kind: 'transform' | 'shape' | 'mesh' | 'texture' | 'camera' | 'light',
+    kind: 'transform' | 'shape' | 'mesh' | 'texture' | 'camera' | 'light' | 'deform',
     shapeKeyId?: string
   ): void {
     if (this.meshPoseEdit) {
@@ -8828,6 +9082,15 @@ export class EditorRuntime {
       } else {
         return;
       }
+    } else if (kind === 'deform') {
+      const node = this.document.getNode(targetId);
+      if (!node || node.reference) {
+        return;
+      }
+      const state = this.activeDeformSnapshot();
+      const track = this.document.animation.ensureDeformTrack(node.id);
+      track.setAxis(state.axis);
+      track.setKey(keyFrame, state.values, this.animationInterpolation);
     } else if (kind === 'shape' && shapeKeyId) {
       const node = this.document.getNode(targetId);
       const key = node?.shapeKeys.find((item) => item.id === shapeKeyId);
@@ -8876,7 +9139,9 @@ export class EditorRuntime {
                 ? 'Key camera'
                 : kind === 'light'
                   ? 'Key light'
-                  : 'Key transform'
+                  : kind === 'deform'
+                    ? 'Key deformation'
+                    : 'Key transform'
       )
     );
     this.applyAnimationPose();
@@ -8924,7 +9189,7 @@ export class EditorRuntime {
   /** Change the interpolation of one selected key without moving it. */
   setAnimationKeyInterpolation(
     targetId: string,
-    kind: 'transform' | 'shape' | 'mesh' | 'texture' | 'camera' | 'light',
+    kind: 'transform' | 'shape' | 'mesh' | 'texture' | 'camera' | 'light' | 'deform',
     shapeKeyId: string | null,
     frame: number,
     interpolation: import('../scene/SceneAnimation').AnimationInterpolation
@@ -8945,6 +9210,11 @@ export class EditorRuntime {
       }
     } else if (kind === 'mesh') {
       const track = this.document.animation.getMeshTrack(targetId);
+      if (!track || !track.setInterpolation(frame, interpolation)) {
+        return;
+      }
+    } else if (kind === 'deform') {
+      const track = this.document.animation.getDeformTrack(targetId);
       if (!track || !track.setInterpolation(frame, interpolation)) {
         return;
       }
@@ -8977,7 +9247,7 @@ export class EditorRuntime {
   /** Remove one key from a transform or shape-weight track. */
   deleteAnimationKeyAt(
     targetId: string,
-    kind: 'transform' | 'shape' | 'mesh' | 'texture' | 'camera' | 'light',
+    kind: 'transform' | 'shape' | 'mesh' | 'texture' | 'camera' | 'light' | 'deform',
     shapeKeyId: string | null,
     frame: number
   ): void {
@@ -9018,6 +9288,15 @@ export class EditorRuntime {
       if (track.keyframes.length === 0) {
         this.document.animation.removeMeshTrack(targetId);
       }
+    } else if (kind === 'deform') {
+      const track = this.document.animation.getDeformTrack(targetId);
+      if (!track) {
+        return;
+      }
+      track.removeKey(frame);
+      if (track.keyframes.length === 0) {
+        this.document.animation.removeDeformTrack(targetId);
+      }
     } else if (kind === 'shape' && shapeKeyId) {
       const track = this.document.animation.getWeightTrack(
         targetId,
@@ -9054,7 +9333,7 @@ export class EditorRuntime {
   /** Move one key to another integer frame as one undoable edit. */
   moveAnimationKey(
     targetId: string,
-    kind: 'transform' | 'shape' | 'mesh' | 'texture' | 'camera' | 'light',
+    kind: 'transform' | 'shape' | 'mesh' | 'texture' | 'camera' | 'light' | 'deform',
     shapeKeyId: string | null,
     fromFrame: number,
     toFrame: number
@@ -9124,6 +9403,23 @@ export class EditorRuntime {
       });
       track.removeKey(fromFrame);
       track.setDeltasKey(targetFrame, deltas, key.interpolation);
+    } else if (kind === 'deform') {
+      const track = this.document.animation.getDeformTrack(targetId);
+      const key = track?.keyframes.find((item) => item.frame === fromFrame);
+      if (!track || !key) {
+        return;
+      }
+      track.removeKey(fromFrame);
+      track.setKey(
+        targetFrame,
+        {
+          twist: key.twist,
+          stretch: key.stretch,
+          bend: key.bend,
+          taper: key.taper
+        },
+        key.interpolation
+      );
     } else if (kind === 'shape' && shapeKeyId) {
       const track = this.document.animation.getWeightTrack(
         targetId,
@@ -9371,6 +9667,7 @@ export class EditorRuntime {
 
   /** Clear the preview pose when leaving animation-oriented views. */
   private clearAnimationPose(): void {
+    this.deformPreview = null;
     this.animationPose.clear();
     this.animationTexturePose.clear();
     this.animationCameraPose.clear();
@@ -9378,6 +9675,7 @@ export class EditorRuntime {
     for (const node of this.document.nodes) {
       node.setShapeWeightOverrides(null);
       node.setMotionDeltas(null);
+      node.setAnimationDeform(null);
     }
     this.syncScene();
   }
@@ -11631,6 +11929,7 @@ export class EditorRuntime {
     if (!this.document.getNode(nodeId)) {
       return;
     }
+    this.deformPreview = null;
     this.activeGroupId = null;
     this.activeLightId = null;
 
@@ -16912,6 +17211,7 @@ export class EditorRuntime {
     this.renderer.setActionPreviewLine(null);
     this.refreshMotionLocks();
     this.stopAnimationLoop();
+    this.deformPreview = null;
     this.animationFrame = decoded.document.animation.startFrame;
     this.animationPose.clear();
     this.document.ambientColor = decoded.document.ambientColor;
