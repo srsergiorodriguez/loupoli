@@ -79,3 +79,30 @@ export function paintPointToTexture(
     y: ((y - bounds.y) / bounds.height) * textureHeight
   };
 }
+
+/** Map a canvas point into texture pixels, clamping points outside the view. */
+export function paintPointToTextureClamped(
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  textureWidth: number,
+  textureHeight: number,
+  padding = 24,
+  view?: PaintViewState
+): { x: number; y: number } {
+  const bounds = paintBounds(
+    width,
+    height,
+    textureWidth,
+    textureHeight,
+    padding,
+    view
+  );
+  const u = (x - bounds.x) / bounds.width;
+  const v = (y - bounds.y) / bounds.height;
+  return {
+    x: Math.max(0, Math.min(textureWidth, u * textureWidth)),
+    y: Math.max(0, Math.min(textureHeight, v * textureHeight))
+  };
+}

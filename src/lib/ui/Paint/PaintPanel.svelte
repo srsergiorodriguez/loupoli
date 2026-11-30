@@ -39,6 +39,12 @@
   let penActive = false;
   let activePointerType: string | null = null;
   let lastPenUpAt = -Infinity;
+  let selecting = $state(false);
+  let selectionStart = $state<{ x: number; y: number } | null>(null);
+  let selectionCurrent = $state<{ x: number; y: number } | null>(null);
+  let selectionLasso = $state<readonly [number, number][]>([]);
+  let selectionAdditive = false;
+  let selectionPointerId: number | null = null;
   const touchPointers = new Map<number, { x: number; y: number }>();
   const PEN_TOUCH_COOLDOWN_MS = 350;
   const pendingPaintSamples: PaintSample[] = [];
@@ -75,12 +81,60 @@
     ) ?? null
   );
   const activeEditor = $derived(session.snapshot.activeEditor);
+  const paintSelectionMode = $derived(session.snapshot.paintSelectionMode);
+  const paintSelection = $derived(session.snapshot.paintSelection);
+  const paintSelectionModeLabel = $derived(
+    paintSelectionMode === 'face'
+      ? 'Face selection'
+      : paintSelectionMode === 'island'
+        ? 'Island selection'
+        : paintSelectionMode === 'rectangle'
+          ? 'Rectangle selection'
+          : paintSelectionMode === 'lasso'
+            ? 'Lasso selection'
+            : 'Paint selection'
+  );
   const imagePlacement = $derived(session.snapshot.imagePlacement);
+  const showPaintFooter = $derived(
+    imagePlacement !== null ||
+      paintSelectionMode !== null ||
+      paintSelection.active
+  );
   const eyedropper = $derived(session.snapshot.paintEyedropper);
   const canReplaceLayer = $derived(activeLayer?.kind === 'raster');
   const placementAngle = $derived(
     imagePlacement ? (imagePlacement.rotation * 180) / Math.PI : 0
   );
+
+  const projectionCursor = $derived(session.snapshot.paintProjectionCursor);
+  const projectionCursorFrame = $derived.by(() => {
+    const cursor = projectionCursor;
+    if (!cursor || !activeAsset || width <= 0 || height <= 0) {
+      return null;
+    }
+    const bounds = paintBounds(
+      width,
+      height,
+      activeAsset.width,
+      activeAsset.height,
+      24,
+      {
+        zoom: session.snapshot.paintZoom,
+        panX: session.snapshot.paintPanX,
+        panY: session.snapshot.paintPanY
+      }
+    );
+    const size = Math.max(
+      6,
+      (cursor.size / Math.max(1, activeAsset.width)) * bounds.width
+    );
+    return {
+      x: bounds.x + cursor.u * bounds.width,
+      y: bounds.y + (1 - cursor.v) * bounds.height,
+      size,
+      insideSelection: cursor.insideSelection
+    };
+  });
 
   const placementFrame = $derived.by(() => {
     const placement = imagePlacement;
@@ -197,6 +251,7 @@
 
   onDestroy(() => {
     discardPaintSamples();
+    cancelSelectionGesture();
     detachPointer();
     detachTouchTracking();
   });
@@ -274,6 +329,12 @@
   $effect(() => {
     if (!imagePlacement) {
       cancelPlacementGestures();
+    }
+  });
+
+  $effect(() => {
+    if (!session.snapshot.paintSelectionMode) {
+      cancelSelectionGesture();
     }
   });
 
@@ -681,6 +742,146 @@
     brushAngle = Math.atan2(tilt.y, tilt.x);
   }
 
+  function selectionAdditiveFrom(event: PointerEvent): boolean {
+    return event.shiftKey || event.metaKey || event.ctrlKey;
+  }
+
+  function beginSelectionGesture(
+    event: PointerEvent,
+    point: { x: number; y: number }
+  ): boolean {
+    const mode = session.snapshot.paintSelectionMode;
+    if (!mode) {
+      return false;
+    }
+    brushVisible = false;
+    if (mode === 'face' || mode === 'island') {
+      session.selectPaintPoint(
+        point.x,
+        point.y,
+        width,
+        height,
+        selectionAdditiveFrom(event)
+      );
+      if (event.pointerType === 'pen') {
+        const releasePen = (): void => {
+          penActive = false;
+          lastPenUpAt = performance.now();
+          window.removeEventListener('pointerup', releasePen);
+          window.removeEventListener('pointercancel', releasePen);
+        };
+        window.addEventListener('pointerup', releasePen);
+        window.addEventListener('pointercancel', releasePen);
+      }
+      return true;
+    }
+    selecting = true;
+    selectionPointerId = event.pointerId;
+    selectionStart = point;
+    selectionCurrent = point;
+    selectionLasso = mode === 'lasso' ? [[point.x, point.y]] : [];
+    selectionAdditive = selectionAdditiveFrom(event);
+    try {
+      canvas.setPointerCapture(event.pointerId);
+    } catch {
+      // Best effort; window listeners still cover the gesture.
+    }
+    window.addEventListener('pointermove', selectionPointerMove);
+    window.addEventListener('pointerup', selectionPointerUp);
+    window.addEventListener('pointercancel', selectionPointerCancel);
+    return true;
+  }
+
+  function selectionPointerMove(event: PointerEvent): void {
+    if (!selecting || event.pointerId !== selectionPointerId) {
+      return;
+    }
+    event.preventDefault();
+    const point = localPoint(event);
+    selectionCurrent = point;
+    if (session.snapshot.paintSelectionMode === 'lasso') {
+      const previous = selectionLasso[selectionLasso.length - 1];
+      if (
+        selectionLasso.length < 512 &&
+        (!previous ||
+          Math.hypot(point.x - previous[0], point.y - previous[1]) >= 1.5)
+      ) {
+        selectionLasso = [...selectionLasso, [point.x, point.y]];
+      }
+    }
+  }
+
+  function selectionPointerUp(event: PointerEvent): void {
+    if (!selecting || event.pointerId !== selectionPointerId) {
+      return;
+    }
+    if (event.pointerType === 'pen') {
+      penActive = false;
+      lastPenUpAt = performance.now();
+    }
+    const mode = session.snapshot.paintSelectionMode;
+    const start = selectionStart;
+    const current = selectionCurrent;
+    const lasso = selectionLasso;
+    cancelSelectionGesture();
+    if (!start || !current || !mode) {
+      return;
+    }
+    if (mode === 'rectangle') {
+      session.selectPaintRectangle(
+        start.x,
+        start.y,
+        current.x,
+        current.y,
+        width,
+        height,
+        selectionAdditive
+      );
+    } else if (mode === 'lasso' && lasso.length >= 3) {
+      session.selectPaintLasso(
+        lasso.map(([x, y]) => ({ x, y })),
+        width,
+        height,
+        selectionAdditive
+      );
+    }
+  }
+
+  function selectionPointerCancel(event: PointerEvent): void {
+    if (event.pointerId === selectionPointerId) {
+      if (event.pointerType === 'pen') {
+        penActive = false;
+        lastPenUpAt = performance.now();
+      }
+      cancelSelectionGesture();
+    }
+  }
+
+  function cancelSelectionGesture(): void {
+    if (selecting && selectionPointerId !== null) {
+      penActive = false;
+      lastPenUpAt = performance.now();
+    }
+    window.removeEventListener('pointermove', selectionPointerMove);
+    window.removeEventListener('pointerup', selectionPointerUp);
+    window.removeEventListener('pointercancel', selectionPointerCancel);
+    if (canvas && selectionPointerId !== null) {
+      try {
+        if (canvas.hasPointerCapture(selectionPointerId)) {
+          canvas.releasePointerCapture(selectionPointerId);
+        }
+      } catch {
+        // Capture may already be released by the system.
+      }
+    }
+    selecting = false;
+    selectionStart = null;
+    selectionCurrent = null;
+    selectionLasso = [];
+    selectionPointerId = null;
+    selectionAdditive = false;
+  }
+
   function pointerDown(event: PointerEvent): void {
     if (eyedropper) {
       event.preventDefault();
@@ -724,6 +925,7 @@
         if (painting) {
           endPointer(false);
         }
+        cancelSelectionGesture();
         stopPaintPan();
         beginPinch();
         return;
@@ -749,6 +951,10 @@
     session.setActiveEditor('paint');
     canvas.focus({ preventScroll: true });
     const point = localPoint(event);
+    const mode = session.snapshot.paintSelectionMode;
+    if (mode && beginSelectionGesture(event, point)) {
+      return;
+    }
     const tilt = tiltOf(event);
     brushX = point.x;
     brushY = point.y;
@@ -785,7 +991,10 @@
   }
 
   function pointerTrack(event: PointerEvent): void {
-    if (event.pointerType === 'touch' && session.pencilMode && !painting) {
+    if (
+      (event.pointerType === 'touch' && session.pencilMode && !painting) ||
+      session.snapshot.paintSelectionMode !== null
+    ) {
       brushVisible = false;
       return;
     }
@@ -1041,6 +1250,16 @@
       }
       return;
     }
+    if (event.key === 'Escape' && selecting) {
+      event.preventDefault();
+      cancelSelectionGesture();
+      return;
+    }
+    if (event.key === 'Escape' && session.snapshot.paintSelectionMode) {
+      event.preventDefault();
+      session.setPaintSelectionMode(null);
+      return;
+    }
     const paintKey: Record<string, 'brush' | 'eraser' | 'line' | 'rectangle' | 'ellipse' | 'gradient' | 'fill'> = {
       b: 'brush',
       e: 'eraser',
@@ -1144,6 +1363,18 @@
           onActivate={() => session.commitImagePlacement()}
         />
       </div>
+    {:else}
+      <div class="paint-selection-summary">
+        <span class="paint-selection-mode">{paintSelectionModeLabel}</span>
+        {#if paintSelection.active}
+          <span>
+            {paintSelection.selectedFaces} face{paintSelection.selectedFaces === 1 ? '' : 's'}
+            · {Math.round(paintSelection.coveragePercent)}% of UV area
+          </span>
+        {:else}
+          <span>Drag in the texture to select.</span>
+        {/if}
+      </div>
     {/if}
   </div>
 {/snippet}
@@ -1152,7 +1383,7 @@
   label="Paint editor"
   header={paintHeader}
   toolbar={paintToolbar}
-  footer={imagePlacement ? paintFooter : undefined}
+  footer={showPaintFooter ? paintFooter : undefined}
 >
 
   <div
@@ -1170,8 +1401,11 @@
       class="paint-canvas"
       class:placing={imagePlacement !== null}
       class:picking-color={eyedropper}
+      class:selection-mode={paintSelectionMode !== null}
       tabindex="0"
-      aria-label="Texture paint surface"
+      aria-label={paintSelectionMode
+        ? `${paintSelectionModeLabel} on the texture. Drag to select.`
+        : 'Texture paint surface'}
       onpointerdown={pointerDown}
       onpointerup={windowPointerUp}
       onpointercancel={windowPointerCancel}
@@ -1186,6 +1420,23 @@
       onwheel={wheel}
       oncontextmenu={(event) => event.preventDefault()}
     ></canvas>
+    {#if selecting && paintSelectionMode === 'rectangle' && selectionStart && selectionCurrent}
+      <svg class="paint-marquee-overlay" aria-hidden="true">
+        <rect
+          x={Math.min(selectionStart.x, selectionCurrent.x)}
+          y={Math.min(selectionStart.y, selectionCurrent.y)}
+          width={Math.abs(selectionCurrent.x - selectionStart.x)}
+          height={Math.abs(selectionCurrent.y - selectionStart.y)}
+        />
+      </svg>
+    {/if}
+    {#if selecting && paintSelectionMode === 'lasso' && selectionLasso.length > 1}
+      <svg class="paint-marquee-overlay" aria-hidden="true">
+        <polygon
+          points={selectionLasso.map(([x, y]) => `${x},${y}`).join(' ')}
+        />
+      </svg>
+    {/if}
     {#if imagePlacement && placementFrame}
       <div
         class="image-placement-frame"
@@ -1205,10 +1456,18 @@
         ></span>
       </div>
     {/if}
-    {#if brushVisible && !imagePlacement}
+    {#if brushVisible && !imagePlacement && !paintSelectionMode}
       <span
         class="brush-cursor"
         style={`left:${brushX}px;top:${brushY}px;width:${brushSize}px;height:${brushSize}px;transform:translate(-50%,-50%) rotate(${brushAngle}rad) scaleY(${brushAspect})`}
+        aria-hidden="true"
+      ></span>
+    {/if}
+    {#if projectionCursorFrame && !paintSelectionMode && !imagePlacement && !painting}
+      <span
+        class="paint-projection-cursor"
+        class:outside-selection={!projectionCursorFrame.insideSelection}
+        style={`left:${projectionCursorFrame.x}px;top:${projectionCursorFrame.y}px;width:${projectionCursorFrame.size}px;height:${projectionCursorFrame.size}px`}
         aria-hidden="true"
       ></span>
     {/if}
@@ -1245,6 +1504,59 @@
     font-family: var(--font-ui);
     font-size: var(--text-sm);
     pointer-events: none;
+  }
+
+  .paint-canvas.selection-mode {
+    cursor: crosshair;
+  }
+
+  .paint-marquee-overlay {
+    position: absolute;
+    z-index: 2;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+
+  .paint-marquee-overlay rect,
+  .paint-marquee-overlay polygon {
+    fill: var(--accent-primary-muted);
+    stroke: var(--accent-primary);
+    stroke-width: 1.5;
+    stroke-dasharray: 5 4;
+  }
+
+  .paint-projection-cursor {
+    position: absolute;
+    z-index: 2;
+    border: 1px dashed var(--accent-primary);
+    border-radius: 50%;
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35);
+    opacity: 0.88;
+    pointer-events: none;
+    transform: translate(-50%, -50%);
+  }
+
+  .paint-projection-cursor::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: var(--accent-primary);
+    transform: translate(-50%, -50%);
+  }
+
+  .paint-projection-cursor.outside-selection {
+    border-color: var(--accent-warning);
+    opacity: 0.72;
+  }
+
+  .paint-projection-cursor.outside-selection::after {
+    background: var(--accent-warning);
   }
 
   .paint-canvas {
@@ -1354,6 +1666,22 @@
     gap: var(--space-2);
     min-height: var(--status-h);
     padding: var(--space-2) var(--space-3);
+  }
+
+  .paint-selection-summary {
+    display: flex;
+    flex: 1 1 auto;
+    min-width: 0;
+    align-items: baseline;
+    gap: var(--space-2);
+    color: var(--text-secondary);
+    font-family: var(--font-ui);
+    font-size: var(--text-xs);
+  }
+
+  .paint-selection-mode {
+    color: var(--text-primary);
+    font-weight: 600;
   }
 
 

@@ -18,12 +18,12 @@ This is the authoritative map of the application shell. New controls must be ass
 | **Application Bar** | Identity, project file state, global document actions | Brand, project name, save state, open, save, undo, redo, about, documentation, Panes menu |
 | **Workspace Tabs** | Switch the working context | Model, UV, Paint, Light, Animate, Render. Reserved: Export interchange workspace |
 | **Tool Rail** | Active-pointer tools shared across editors | Select, Lasso, Move, Rotate, Scale |
-| **Selection Bar** | Element mode and selection combination | Vertex/Edge/Face mode icons (1/2/3 keyboard), Island (UV only), Loop (3D Edge only), All, None, Multi |
+| **Selection Bar** | Element mode and selection combination | 3D: Vertex/Edge/Face; UV: Vertex/Edge/Face/Island; Paint: Face/Island/Rectangle/Lasso; Loop (3D Edge only), All, None, Multi |
 | **Viewport Stage** | 3D editing surface plus its overlays | Viewport context strip, compact Selection Bar, icon-only Shading Bar, bottom-right View Gizmo, lasso, transform/action HUD, Action Dock; Light workspace adds selectable/draggable light markers and arrow-tip direction handles |
 | **PaneHost** | Workspace-owned auxiliary pane | 44 px edge divider, resizable width, hide/restore, and maximize/restore; used by UV, Paint, and Render preview |
 | **PaneFrame** | Shared pane interior | PaneHeader, optional PaneToolbar, flexible body, optional footer; used by UV, Paint, and Render preview |
 | **UV Editor** | UV chart-editing surface inside PaneHost | UV Toolbar, UV Canvas, UV Footer |
-| **Paint Editor** | Texture-space painting surface inside PaneHost | Paint header, texture canvas with optional read-only UV overlay, brush footer |
+| **Paint Editor** | Texture-space painting surface inside PaneHost | Paint header, paint-tool toolbar, texture canvas with selection and optional read-only UV overlays, read-only selection-status footer; image placement swaps in its contextual footer |
 | **Render Preview** | Always-open live output inside PaneHost | Dimensions/upscale/frame header, play/pause, live canvas; camera and scene edits refresh it |
 | **Inspector** | Properties of the active object/selection/context | Capability-filtered Inspector Sections, ordered per workspace; full-space About/Documentation modals |
 | **Action Dock** | One-shot topology actions | Extrude (face region or boundary edges), Inset, Bevel (one edge), Loop Cut, Loop Slide (selected loop), Subdivide (selection or whole mesh) |
@@ -43,13 +43,15 @@ This is the authoritative map of the application shell. New controls must be ass
 - **UV Toolbar** — UV-only operations: U/V locks, Sync 3D, Pin, Unpin, Unwrap selected/all, Project from view, Stack, Mirror stack, pixel grid, Fit, Clamp.
 - **UV Canvas** — charts, texture, picking, lasso, paint, and the 2D U/V transform/rotate gizmo.
 - **UV Footer** — exact UV values and transform hints.
+- **Paint Canvas** — composited texture, projected-brush footprint, exact paint-selection overlay, optional UV wireframe, lasso/rectangle preview, and image placement.
+- **Paint Footer** — read-only paint-selection mode/face/UV-area status. Selection operations are not duplicated here.
 - **Inspector Section** — one collapsible disclosure with a title, optional meta, and body. Visibility and order come from the shared workspace capability policy and section registry, never from per-section workspace checks.
 
 ### Inspector section sets
 
 - **Model:** Scene → Transform → Selection → Mesh → Modifiers. Transform includes Apply transforms. Mesh includes topology statistics and Two-sided. Modifiers includes Apply geometry. PS1 look controls live in Render.
 - **UV:** Scene → Selection. Selection remains for edge/seam authoring; 3D editing sections are hidden.
-- **Paint:** Scene → Brush → Texture. Brush and Texture are adjacent; 3D selection overlays are hidden while the selection set persists.
+- **Paint:** Scene → Selection → Brush → Texture. Selection shows the face/UV-area summary plus Invert selection and Frame selection; selection modes and combination stay in the Selection Bar. Brush and Texture remain adjacent.
 - **Light:** Scene → Lighting → Environment. Mesh editing and selection chrome are hidden; Scene remains for choosing the bake target. Environment is shared with Render.
 - **Render:** Scene → Environment → Camera → Camera animation → Render effects → Render. Mesh editing and selection chrome are hidden; the active camera and output settings drive the clean render. Scene lists only mesh objects/groups; cameras and lights live in their own lists. **View through** hides camera handles; orbit/pan/zoom returns to free editing. Environment holds scene fog; Camera animation owns camera-targeted modulators, including orbit; Render effects is the project-wide material/post stack; PS1 is a preset.
 - **Animate:** Scene → Clip → Object animation → Track / key → Modulators → Transform → Selection. Clip owns the active clip, FPS, range, loop, interpolation, and audio. Object animation contains Mesh motion, Deformation (Twist/Stretch/Bend/Taper), Texture, and Shape keys. Track / key is the contextual editor for the lane selected in the timeline. Modulators own object-targeted modulators. Animate has no Mesh, Modifiers, PS1 look, or ActionDock. Model also exposes Add Reference image in Scene and the Annotate view button.
@@ -64,7 +66,7 @@ This is the authoritative map of the application shell. New controls must be ass
 2. A UV-only action lives in the UV Editor.
 3. The Inspector never owns global tool state.
 The Viewport Stage owns overlays so they adapt to the visible 3D rectangle, not the window.
-4. The Selection Bar owns every selection mode and combination modifier.
+4. The Selection Bar owns every selection mode and combination modifier; Paint rectangle/lasso are selection modes, not Paint toolbar drawing tools. Paint selection operations live in the Selection Inspector, and the Paint footer is a read-only status surface.
 5. The Tool Rail owns pointer tools, not selection combination.
 6. The Action Dock owns one-shot topology commands.
 7. The Application Bar owns document-level actions only, including New Project.
@@ -76,8 +78,8 @@ The Viewport Stage owns overlays so they adapt to the visible 3D rectangle, not 
 - `activeEditor` is `3d` or `uv`.
 - Clicking a canvas or its View Gizmo activates that editor.
 - Clicking shared chrome or the Inspector does not change the active editor.
-- Switching workspace sets the active editor: Model/Light/Animate/Render → 3D; UV/Paint → UV.
-- Island mode, All, Lasso, and context transforms target the active editor.
+- Switching workspace sets the active editor: Model/Light/Animate/Render → 3D; UV/Paint → UV (Paint's active editor owns the texture selection).
+- Island mode, Paint selection modes, All, None, Multi, and context transforms target the active editor.
 - The active editor is shown with a lime dot and title accent, never a full border.
 
 ## Future workspaces

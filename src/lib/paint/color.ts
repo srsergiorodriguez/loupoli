@@ -65,3 +65,13 @@ export function rgbToHex(r: number, g: number, b: number): string {
       .padStart(2, '0');
   return `#${channel(r)}${channel(g)}${channel(b)}`;
 }
+
+/** Convert a six-digit hex color to 0–255 RGB channels. */
+export function hexToRgbColor(value: string): [number, number, number] {
+  const color = normalizeHexColor(value) ?? '#ffffff';
+  return [
+    parseInt(color.slice(1, 3), 16),
+    parseInt(color.slice(3, 5), 16),
+    parseInt(color.slice(5, 7), 16)
+  ];
+}

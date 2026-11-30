@@ -27,7 +27,7 @@ Every command has exactly one visible home. Contextual behavior changes the targ
 
 - Selection modes and combination: Selection Bar.
 - Pointer tools: Tool Rail. ActionDock is Model-only and is hidden while the UV split is open or in Animate.
-- Paint uses a fixed two-row toolbar: icon tool strip, then brush preview/quick controls. Detailed brush options live in the Brush Inspector section; tool changes must not resize the canvas.
+- Paint uses a fixed two-row toolbar: icon tool strip, then brush preview/quick controls. The Paint toolbar contains drawing tools only. Face, Island, Rectangle, and Lasso are selection modes owned by the Selection Bar, never paint-tool buttons. Detailed brush options live in the Brush Inspector section; tool changes must not resize the canvas.
 - Inspector sections are filtered and ordered by the shared workspace capability policy. Never hardcode workspace checks inside a section; require a capability and let the Inspector shell order the visible sections. Hidden sections keep their open state.
 - Edge-loop selection is a sticky toggle shown only in 3D Edge mode; it expands an edge pick through the connected quad loop, following an open boundary and stopping at poles or non-quad junctions.
 - UV-only operations: UV Toolbar.
@@ -49,6 +49,8 @@ Scene fog is an Environment property, not an ordered Render effect: it applies t
 Camera-targeted modulators, including camera orbit, belong in Render → Camera animation because camera framing and the Render preview are the relevant visual context. Object-targeted modulators belong in Animate → Modulators. The shared timeline must not own semantic property forms; it selects lanes and keys for contextual Inspector editing.
 
 Replace / Multi are mutually exclusive, sticky modes in the Selection Bar. Replace replaces the current set; Multi toggles individual picks (whole edge loops where Loop is active) and works with Shift/Cmd as a temporary toggle. An empty click clears the set in both modes; None / Alt+A is the explicit clear command. They apply to clicks and lasso in both editors. UV must not own a second combination control.
+
+Paint selection is a session-only texture-space mask built inside the active object's UV coverage. Face, Island, Rectangle, and Lasso are Selection Bar modes; Rectangle/Lasso are never duplicated in the Paint toolbar. Paint tools are clipped to the mask, the Paint pane shows the exact area, and the 3D view highlights faces touched by it. Selection mode and paint tool are separate state: choosing a paint tool leaves the selection visible, while a selection mode temporarily owns primary drags. Use All, None, and Multi in the Selection Bar, and Invert selection / Frame selection in the Selection Inspector. The Paint selection footer is read-only status and must not accumulate selection action buttons; image placement keeps its own contextual footer. Paint selection never enters `.lpoli`, autosave, or undo history, and must be discarded when the object or texture changes.
 
 ## 4. One disclosure
 
@@ -96,7 +98,7 @@ Use the least ambiguous representation that still fits the context. Do not add t
 | **Icon only** | Universally recognized, frequent, reversible controls in a dense tool or transport surface | Undo/redo, open/save, play/pause, zoom, visibility, view orientation | Accessible name, tooltip, focus state; long-press or first-use discovery on touch |
 | **Icon + short text** | Domain actions, creation actions, expensive actions, and destructive actions | Extrude, Inset, Bevel, Loop Cut, Join, Merge textures, Apply geometry, Delete object | Visible verb label; icon is a scanning aid, not the label |
 | **Text only** | Stateful choices and non-spatial modes | Replace/Multi, Linear/Step, Mute/Unmute, Local/World | The label must name the state or result, not an internal concept |
-| **Mode icons** | Spatial selection granularity | Vertex, Edge, Face, Island | Distinct geometric glyph; accessible name and shortcut tooltip |
+| **Mode icons** | Spatial selection granularity | Vertex, Edge, Face, Island, Paint rectangle, Paint lasso | Distinct geometric glyph; accessible name and shortcut tooltip. Paint rectangle uses the dashed-marquee glyph, not the solid drawing-rectangle glyph. |
 
 Additional rules:
 

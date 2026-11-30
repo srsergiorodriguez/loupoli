@@ -3,6 +3,7 @@ import { drawStamp, drawStampLine, rgbaColor, strokeRandom } from './brush';
 import { getGpuStampSurface, type GpuStampSurface } from './GpuStampSurface';
 import { StrokeSampler, type StrokeDab } from './StrokeSampler';
 import type { PaintSample, PaintSettings } from './types';
+import type { PaintSelectionClip } from './PaintSelection';
 
 interface PaintBounds {
   minX: number;
@@ -52,13 +53,14 @@ export class PaintEngine {
   constructor(
     private readonly asset: TextureAsset,
     private readonly layerId: string,
-    private readonly settings: PaintSettings
+    private readonly settings: PaintSettings,
+    private readonly selection: PaintSelectionClip | null = null
   ) {}
 
   /** Start a gesture and return false when the target layer is unavailable. */
   begin(sample: PaintSample): boolean {
     this.manual = false;
-    if (!this.asset.beginPaint(this.layerId)) {
+    if (!this.asset.beginPaint(this.layerId, this.selection)) {
       return false;
     }
     this.context = this.asset.getPaintContext(this.layerId);
@@ -141,7 +143,7 @@ export class PaintEngine {
    */
   beginProjected(sample: PaintSample): boolean {
     this.manual = true;
-    if (!this.asset.beginPaint(this.layerId)) {
+    if (!this.asset.beginPaint(this.layerId, this.selection)) {
       return false;
     }
     this.context = this.asset.getPaintContext(this.layerId);
@@ -565,6 +567,12 @@ export class PaintEngine {
     const height = this.asset.height;
     const x = Math.max(0, Math.min(width - 1, Math.floor(sample.x)));
     const y = Math.max(0, Math.min(height - 1, Math.floor(sample.y)));
+    if (
+      this.selection &&
+      this.selection.data[y * this.selection.width + x] === 0
+    ) {
+      return false;
+    }
     const image = this.context.getImageData(0, 0, width, height);
     const data = image.data;
     const start = (y * width + x) * 4;
@@ -595,7 +603,11 @@ export class PaintEngine {
         continue;
       }
       const index = py * width + px;
-      if (seen[index] !== 0) {
+      if (
+        seen[index] !== 0 ||
+        (this.selection !== null &&
+          this.selection.data[py * this.selection.width + px] === 0)
+      ) {
         continue;
       }
       const offset = index * 4;

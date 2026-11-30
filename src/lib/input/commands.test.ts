@@ -72,6 +72,19 @@ describe('command registry', () => {
     );
   });
 
+  it('registers the Paint rectangle and lasso selection modes', () => {
+    expect(command('selection.rectangle')).toMatchObject({
+      label: 'Rectangle',
+      scope: 'paint',
+      presentation: 'icon'
+    });
+    expect(command('selection.lasso')).toMatchObject({
+      label: 'Lasso',
+      scope: 'paint',
+      presentation: 'icon'
+    });
+  });
+
   it('derives the shortcut reference from command metadata', () => {
     const reference = commandShortcutReference();
     expect(reference.find((entry) => entry.id === 'selection.vertex')?.display).toBe('1');
@@ -95,6 +108,8 @@ describe('command registry', () => {
       'selection.edge',
       'selection.face',
       'selection.island',
+      'selection.rectangle',
+      'selection.lasso',
       'selection.all',
       'selection.none',
       'selection.toggle',

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   paintBounds,
-  paintPointToTexture
+  paintPointToTexture,
+  paintPointToTextureClamped
 } from './paintView';
 
 describe('paint view math', () => {
@@ -18,6 +19,17 @@ describe('paint view math', () => {
 
 
 describe('rectangular paint bounds', () => {
+  it('clamps area-selection points to the texture view', () => {
+    expect(paintPointToTextureClamped(-100, -100, 400, 300, 1024, 1024)).toEqual({
+      x: 0,
+      y: 0
+    });
+    expect(paintPointToTextureClamped(900, 900, 400, 300, 1024, 1024)).toEqual({
+      x: 1024,
+      y: 1024
+    });
+  });
+
   it('keeps texture proportions and maps corners exactly', () => {
     const bounds = paintBounds(400, 300, 640, 360, 24);
     expect(bounds.width / bounds.height).toBeCloseTo(640 / 360, 5);

@@ -2,6 +2,7 @@
   import Icon from '../Icons/Icon.svelte';
   import type { IconName } from '../Icons/types';
   import type { SelectionMode } from '../../scene/MeshNode';
+  import type { PaintSelectionMode } from '../../paint/PaintSelection';
   import type { EditorSession } from '../../editor/EditorSession.svelte';
   import { command, commandTooltipFor, type CommandId } from '../../input/commands';
 
@@ -12,7 +13,7 @@
 
   let { session }: Props = $props();
 
-  type ContextMode = SelectionMode | 'island';
+  type ContextMode = SelectionMode | 'island' | 'rectangle' | 'lasso';
 
   const paintMode = $derived(session.snapshot.workspace === 'paint');
   const modes = $derived<ReadonlyArray<{
@@ -34,6 +35,18 @@
             icon: 'selection-island',
             label: command('selection.island').label,
             command: 'selection.island'
+          },
+          {
+            id: 'rectangle',
+            icon: 'selection-rectangle',
+            label: command('selection.rectangle').label,
+            command: 'selection.rectangle'
+          },
+          {
+            id: 'lasso',
+            icon: 'lasso',
+            label: command('selection.lasso').label,
+            command: 'selection.lasso'
           }
         ]
       : [
@@ -68,19 +81,19 @@
 
   function chooseMode(mode: ContextMode): void {
     if (paintMode) {
-      if (
-        session.snapshot.paintSelectMode &&
-        session.snapshot.paintSelectScope === mode
-      ) {
-        session.setPaintSelectMode(false);
-        return;
-      }
-      session.setPaintSelectScope(mode === 'island' ? 'island' : 'face');
-      session.setPaintSelectMode(true);
+      const paintModeId = mode as PaintSelectionMode;
+      session.setPaintSelectionMode(
+        session.snapshot.paintSelectionMode === paintModeId
+          ? null
+          : paintModeId
+      );
       return;
     }
     if (mode === 'island') {
       session.setUvSelectionMode('island');
+      return;
+    }
+    if (mode === 'rectangle' || mode === 'lasso') {
       return;
     }
     session.setSelectionMode(mode);
@@ -91,10 +104,10 @@
 
   function isActive(id: ContextMode): boolean {
     if (paintMode) {
-      return (
-        session.snapshot.paintSelectMode &&
-        session.snapshot.paintSelectScope === id
-      );
+      return session.snapshot.paintSelectionMode === id;
+    }
+    if (id === 'rectangle' || id === 'lasso') {
+      return false;
     }
     if (session.snapshot.activeEditor !== 'uv') {
       return session.snapshot.selectionMode === id;

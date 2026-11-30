@@ -128,9 +128,16 @@ import {
   type RenderEffectPreset
 } from '../render/effects';
 import { PaintEngine } from '../paint/PaintEngine';
+import {
+  PaintSelection,
+  emptyPaintSelectionStats,
+  type PaintSelectionClip,
+  type PaintSelectionMode,
+  type PaintSelectionOperation
+} from '../paint/PaintSelection';
 import { ProjectedPaintSession } from '../paint/ProjectedPaintSession';
 import { paintPressure } from '../paint/types';
-import { rgbToHex } from '../paint/color';
+import { hexToRgbColor, rgbToHex } from '../paint/color';
 import { brushPreset, type BrushPresetId } from '../paint/presets';
 import {
   drawTextureChecker,
@@ -165,7 +172,8 @@ import {
 import { brushTextureRadius, uvCanvasToTexture } from '../uv/uvPaint';
 import {
   paintBounds,
-  paintPointToTexture
+  paintPointToTexture,
+  paintPointToTextureClamped
 } from '../texture/paintView';
 import {
   buildUvTopology,
@@ -780,8 +788,10 @@ export class EditorRuntime {
   private uvBrushSize = 36;
   private uvBrushOpacity = 1;
   private paintTool: PaintTool = 'brush';
-  private paintSelectMode = false;
-  private paintSelectScope: 'face' | 'island' = 'face';
+  private paintSelectionMode: PaintSelectionMode | null = null;
+  private paintSelection: PaintSelection | null = null;
+  private paintSelectionNodeId: string | null = null;
+  private paintSelectionTextureId: string | null = null;
   private paintSecondaryColor = '#1a1a1f';
   private paintSecondaryColorAlpha = 1;
   private paintHardness = 0.7;
@@ -807,12 +817,23 @@ export class EditorRuntime {
     key: string;
     canvas: HTMLCanvasElement;
   } | null = null;
+  private paintSelectionOverlayCache: {
+    key: string;
+    fill: HTMLCanvasElement;
+    boundary: HTMLCanvasElement;
+  } | null = null;
   private surfaceCursor: {
     x: number;
     y: number;
     size: number;
     aspect: number;
     angle: number;
+  } | null = null;
+  private paintProjectionCursor: {
+    u: number;
+    v: number;
+    size: number;
+    insideSelection: boolean;
   } | null = null;
   private imagePlacement: ImagePlacementState | null = null;
   private projectionPreview: ProjectionPreview | null = null;
@@ -1159,8 +1180,11 @@ export class EditorRuntime {
       uvBrushSize: this.uvBrushSize,
       uvBrushOpacity: this.uvBrushOpacity,
       paintTool: this.paintTool,
-      paintSelectMode: this.paintSelectMode,
-      paintSelectScope: this.paintSelectScope,
+      paintSelectionMode: this.paintSelectionMode,
+      paintSelection: this.paintSelection?.stats ?? emptyPaintSelectionStats(),
+      paintProjectionCursor: this.paintProjectionCursor
+        ? { ...this.paintProjectionCursor }
+        : null,
       paintSecondaryColor: this.paintSecondaryColor,
       paintSecondaryColorAlpha: this.paintSecondaryColorAlpha,
       paintHardness: this.paintHardness,
@@ -1375,7 +1399,11 @@ export class EditorRuntime {
     if (!this.textureLibrary.setActive(id)) {
       return;
     }
-    this.publish();
+    if (this.workspace === 'paint') {
+      this.clearPaintSelection();
+    } else {
+      this.publish();
+    }
   }
 
   /** Create an empty texture asset and make it the active one. */
@@ -1452,6 +1480,9 @@ export class EditorRuntime {
       this.setWorkspace('paint');
     }
     this.cancelImagePlacement();
+    this.paintSelectionMode = null;
+    this.surfaceCursor = null;
+    this.paintProjectionCursor = null;
     this.paintEyedropper = false;
     let bitmap: ImageBitmap;
     try {
@@ -2828,6 +2859,9 @@ export class EditorRuntime {
     }
     this.uvActiveChart = null;
     this.lastUvSourceSignature = this.uvSourceSignature();
+    if (this.workspace === 'paint') {
+      this.initializePaintSelectionFromCurrentSelection();
+    }
     this.syncScene();
     this.publish();
   }
@@ -2871,6 +2905,9 @@ export class EditorRuntime {
     this.cancelUvPaint();
     this.cancelTexturePaint();
     this.cancelProjectionPaint();
+    this.disposePaintSelection();
+    this.paintSelectionMode = null;
+    this.paintSelectionOverlayCache = null;
     this.surfaceCursor = null;
     this.projectionPreview = null;
     this.armedAction = null;
@@ -3041,11 +3078,14 @@ export class EditorRuntime {
     }
     if (workspace !== 'paint') {
       this.paintEyedropper = false;
+      this.paintSelectionMode = null;
+      this.paintProjectionCursor = null;
       if (this.imagePlacement) {
         this.cancelImagePlacement();
       }
     }
     this.paintWireCache = null;
+    this.paintSelectionOverlayCache = null;
     if (this.shapeEdit) {
       this.cancelShapeEdit();
     }
@@ -3149,6 +3189,8 @@ export class EditorRuntime {
     this.activeEditor = paint ? 'paint' : 'uv';
     if (paint) {
       this.lassoMode = false;
+      this.validatePaintSelectionContext();
+      this.initializePaintSelectionFromCurrentSelection();
     }
     if (this.uvPaintMode !== paint) {
       this.uvPaintMode = paint;
@@ -3960,31 +4002,403 @@ export class EditorRuntime {
   setPaintTool(tool: PaintTool): void {
     this.paintTool = tool;
     this.paintPreset = null;
-    this.paintSelectMode = false;
+    this.paintSelectionMode = null;
+    this.surfaceCursor = null;
+    this.paintProjectionCursor = null;
     this.publish();
   }
 
-  /** Toggle Paint-local face/island selection. */
-  setPaintSelectMode(enabled: boolean): void {
-    if (this.paintSelectMode === enabled) {
+  /**
+   * Seed the texture-space mask from an existing 3D face or UV selection when
+   * Paint opens. This is the bridge that keeps entering Paint from silently
+   * discarding a selection made in Model or UV.
+   */
+  private initializePaintSelectionFromCurrentSelection(): void {
+    const node = this.getActiveNode();
+    const selection = this.ensureActivePaintSelection();
+    if (!node || !selection) {
       return;
     }
-    this.paintSelectMode = enabled;
-    if (enabled && this.selection.mode !== 'face') {
+    if (selection.active) {
+      selection.ensureCoverage(node.mesh, node.id);
+    }
+    const faces = this.currentSelectedFaces(node);
+    const current = new Set(faces);
+    const masked = new Set(selection.faces);
+    const unchanged =
+      selection.active &&
+      current.size === masked.size &&
+      [...current].every((face) => masked.has(face));
+    if (unchanged) {
+      return;
+    }
+    if (faces.length === 0) {
+      selection.clear();
+      this.commitPaintSelectionFaces([], false);
+      return;
+    }
+    selection.selectFaces(node.mesh, node.id, faces, 'replace');
+    this.commitPaintSelectionFaces(selection.faces, false);
+  }
+
+  private currentSelectedFaces(node: MeshNode): number[] {
+    if (this.selection.mode === 'face') {
+      return [...this.selection.values()].filter(
+        (face) => face >= 0 && face < node.mesh.faceCount
+      );
+    }
+    if (this.uvSelection.size === 0) {
+      return [];
+    }
+    const faces = new Set<number>();
+    for (const corner of this.uvSelection) {
+      if (corner >= 0 && corner < node.mesh.halfEdgeCount) {
+        const face = node.mesh.heFace[corner];
+        if (face >= 0) {
+          faces.add(face);
+        }
+      }
+    }
+    return [...faces];
+  }
+
+  /** Select the active Paint selection tool, or null for painting. */
+  setPaintSelectionMode(mode: PaintSelectionMode | null): void {
+    if (this.paintSelectionMode === mode) {
+      return;
+    }
+    this.paintSelectionMode = this.workspace === 'paint' ? mode : null;
+    this.surfaceCursor = null;
+    this.paintProjectionCursor = null;
+    if (this.paintSelectionMode) {
+      this.ensureActivePaintSelection();
+      this.initializePaintSelectionFromCurrentSelection();
+      this.activeEditor = 'paint';
+    }
+    this.publish();
+  }
+
+  /** Invert the current texture-space paint selection. */
+  invertPaintSelection(): void {
+    const node = this.getActiveNode();
+    const selection = this.ensureActivePaintSelection();
+    if (!node || !selection) {
+      return;
+    }
+    this.paintSelectionMode = this.paintSelectionMode ?? 'face';
+    selection.invert(node.mesh, node.id);
+    this.commitPaintSelectionFaces(selection.faces);
+  }
+
+  /** Clear the texture-space paint selection and its linked face selection. */
+  clearPaintSelection(): void {
+    const selection = this.paintSelection;
+    if (!selection) {
+      this.selection.clear();
+      this.uvSelection.clear();
+      this.uvRevision += 1;
+      this.syncScene();
+      this.publish();
+      return;
+    }
+    selection.clear();
+    this.commitPaintSelectionFaces([]);
+  }
+
+  /** Select all UV-covered texels of the active object. */
+  selectAllPaint(): void {
+    const node = this.getActiveNode();
+    if (!node || node.reference) {
+      return;
+    }
+    this.ensureActivePaintSelection();
+    const selection = this.paintSelection;
+    if (!selection) {
+      return;
+    }
+    selection.selectAll(node.mesh, node.id);
+    this.commitPaintSelectionFaces(selection.faces);
+  }
+
+  /**
+   * Resolve and cache the paint selection for the active object's assigned
+   * texture. Object or texture changes intentionally discard the previous mask
+   * so a selection can never silently affect another object.
+   */
+  private ensureActivePaintSelection(): PaintSelection | null {
+    const node = this.getActiveNode();
+    const asset = this.textureLibrary.active;
+    if (!node || node.reference || !asset) {
+      this.disposePaintSelection();
+      return null;
+    }
+    if (
+      this.paintSelection &&
+      this.paintSelectionNodeId === node.id &&
+      this.paintSelectionTextureId === asset.id &&
+      this.paintSelection.width === asset.width &&
+      this.paintSelection.height === asset.height
+    ) {
+      return this.paintSelection;
+    }
+    this.disposePaintSelection();
+    this.paintSelection = new PaintSelection(asset.width, asset.height);
+    this.paintSelectionNodeId = node.id;
+    this.paintSelectionTextureId = asset.id;
+    return this.paintSelection;
+  }
+
+  private disposePaintSelection(): void {
+    this.paintSelection?.dispose();
+    this.paintSelection = null;
+    this.paintSelectionNodeId = null;
+    this.paintSelectionTextureId = null;
+  }
+
+  /** Drop a stale mask after an object, texture, or document change. */
+  private validatePaintSelectionContext(): void {
+    if (!this.paintSelection) {
+      return;
+    }
+    const node = this.getActiveNode();
+    const asset = this.textureLibrary.active;
+    if (
+      !node ||
+      node.reference ||
+      !asset ||
+      this.paintSelectionNodeId !== node.id ||
+      this.paintSelectionTextureId !== asset.id ||
+      this.paintSelection.width !== asset.width ||
+      this.paintSelection.height !== asset.height
+    ) {
+      this.disposePaintSelection();
+    }
+  }
+
+  /**
+   * Push the mask-derived face set into the shared 3D/UV selection so both
+   * views show the same paint area. The mask remains authoritative for tools.
+   */
+  private commitPaintSelectionFaces(
+    faces: readonly number[],
+    publish = true
+  ): void {
+    const node = this.getActiveNode();
+    if (!node) {
+      return;
+    }
+    if (this.selection.mode !== 'face') {
       this.selection.setMode('face');
       this.axisLock = null;
     }
+    this.selection.setContext(node.id, 'face');
+    this.selection.setValues([...faces]);
+    this.uvRevision += 1;
     this.syncScene();
-    this.publish();
+    if (publish) {
+      this.publish();
+    }
   }
 
-  /** Choose whether Paint Select picks one face or its whole UV island. */
-  setPaintSelectScope(scope: 'face' | 'island'): void {
-    if (this.paintSelectScope === scope) {
+  /** Map the current selection-combination state to one mask operation. */
+  private paintSelectionOperation(additive: boolean): PaintSelectionOperation {
+    if (additive) {
+      return 'add';
+    }
+    return this.selectionCombineMode === 'subtract'
+      ? 'subtract'
+      : this.selectionCombineMode === 'add'
+        ? 'add'
+        : 'replace';
+  }
+
+  /** Clip view for the active Paint transaction, or null when unrestricted. */
+  private activePaintSelectionClip(): PaintSelectionClip | null {
+    return this.ensureActivePaintSelection()?.clip ?? null;
+  }
+
+  /** Multi/Shift face or island picks toggle fully selected targets. */
+  private paintPickOperation(
+    faces: readonly number[],
+    additive: boolean
+  ): PaintSelectionOperation {
+    if (!additive && this.selectionCombineMode !== 'add') {
+      return this.selectionCombineMode === 'subtract' ? 'subtract' : 'replace';
+    }
+    const current = new Set(this.paintSelection?.faces ?? []);
+    return faces.length > 0 && faces.every((face) => current.has(face))
+      ? 'subtract'
+      : 'add';
+  }
+
+  /**
+   * Apply a face/island pick to the shared mask and 3D selection.
+   *
+   * Both the Paint pane and projected 3D picking use this path so island
+   * expansion and Multi toggling cannot drift between the two views.
+   */
+  private applyPaintFaceSelection(
+    node: MeshNode,
+    faces: readonly number[],
+    mode: 'face' | 'island',
+    additive: boolean
+  ): boolean {
+    const operation = this.paintPickOperation(faces, additive);
+    const selection = this.ensureActivePaintSelection();
+    if (!selection) {
+      return false;
+    }
+    if (faces.length === 0) {
+      if (operation === 'replace') {
+        selection.clear();
+        this.commitPaintSelectionFaces([]);
+      }
+      return false;
+    }
+    let target = faces;
+    if (mode === 'island') {
+      const charts = extractUvCharts(node.mesh);
+      const chartsToAdd = charts.filter((chart) =>
+        chart.faces.some((face) => faces.includes(face))
+      );
+      if (chartsToAdd.length === 0) {
+        this.projectError = 'No UV island contains the selected surface.';
+        this.publish();
+        return false;
+      }
+      target = [...new Set(chartsToAdd.flatMap((chart) => chart.faces))];
+    }
+    selection.selectFaces(
+      node.mesh,
+      node.id,
+      target,
+      this.paintPickOperation(target, additive)
+    );
+    this.commitPaintSelectionFaces(selection.faces);
+    return true;
+  }
+
+  /** Select one texture-space point in the active Paint selection mode. */
+  selectPaintPoint(
+    x: number,
+    y: number,
+    width: number,
+    height: number,
+    additive: boolean
+  ): void {
+    const mode = this.paintSelectionMode;
+    const node = this.getActiveNode();
+    if (!mode || !node || node.reference || (mode !== 'face' && mode !== 'island')) {
       return;
     }
-    this.paintSelectScope = scope;
-    this.publish();
+    const selection = this.ensureActivePaintSelection();
+    const point = paintPointToTexture(
+      x,
+      y,
+      width,
+      height,
+      this.textureStack.width,
+      this.textureStack.height,
+      24,
+      this.paintViewState()
+    );
+    if (!selection || !point) {
+      return;
+    }
+    this.applyPaintFaceSelection(
+      node,
+      selection.facesAt(node.mesh, point.x, point.y),
+      mode,
+      additive
+    );
+  }
+
+  /** Select a canvas-space rectangle in the active Paint selection mode. */
+  selectPaintRectangle(
+    x0: number,
+    y0: number,
+    x1: number,
+    y1: number,
+    width: number,
+    height: number,
+    additive: boolean
+  ): void {
+    const mode = this.paintSelectionMode;
+    const node = this.getActiveNode();
+    if (mode !== 'rectangle' || !node || node.reference) {
+      return;
+    }
+    const start = paintPointToTextureClamped(
+      x0,
+      y0,
+      width,
+      height,
+      this.textureStack.width,
+      this.textureStack.height,
+      24,
+      this.paintViewState()
+    );
+    const end = paintPointToTextureClamped(
+      x1,
+      y1,
+      width,
+      height,
+      this.textureStack.width,
+      this.textureStack.height,
+      24,
+      this.paintViewState()
+    );
+    const selection = this.ensureActivePaintSelection();
+    if (!selection) {
+      return;
+    }
+    selection.selectRectangle(
+      node.mesh,
+      node.id,
+      start.x,
+      start.y,
+      end.x,
+      end.y,
+      this.paintSelectionOperation(additive)
+    );
+    this.commitPaintSelectionFaces(selection.faces);
+  }
+
+  /** Select a canvas-space lasso polygon in Paint. */
+  selectPaintLasso(
+    points: readonly { x: number; y: number }[],
+    width: number,
+    height: number,
+    additive: boolean
+  ): void {
+    const mode = this.paintSelectionMode;
+    const node = this.getActiveNode();
+    if (mode !== 'lasso' || !node || node.reference || points.length < 3) {
+      return;
+    }
+    const texturePoints = points.map((point) =>
+      paintPointToTextureClamped(
+        point.x,
+        point.y,
+        width,
+        height,
+        this.textureStack.width,
+        this.textureStack.height,
+        24,
+        this.paintViewState()
+      )
+    );
+    const selection = this.ensureActivePaintSelection();
+    if (!selection || texturePoints.length < 3) {
+      return;
+    }
+    selection.selectPolygon(
+      node.mesh,
+      node.id,
+      texturePoints,
+      this.paintSelectionOperation(additive)
+    );
+    this.commitPaintSelectionFaces(selection.faces);
   }
 
   setPaintSecondaryColor(color: string): void {
@@ -4145,6 +4559,47 @@ export class EditorRuntime {
     this.paintZoom = 1;
     this.paintPanX = 0;
     this.paintPanY = 0;
+    this.uvRevision += 1;
+    this.publish();
+  }
+
+  /** Fit the current paint selection into the center of the Paint pane. */
+  framePaintSelection(): void {
+    const selection = this.ensureActivePaintSelection();
+    const bounds = selection?.bounds;
+    if (!selection || !bounds) {
+      return;
+    }
+    const width = this.paintViewportWidth;
+    const height = this.paintViewportHeight;
+    if (width <= 0 || height <= 0) {
+      return;
+    }
+    const texture = this.textureStack;
+    const padding = 48;
+    const scale = Math.min(
+      Math.max(1, width - padding * 2) / texture.width,
+      Math.max(1, height - padding * 2) / texture.height
+    );
+    const selectedWidth = Math.max(1, bounds.maxX - bounds.minX + 1);
+    const selectedHeight = Math.max(1, bounds.maxY - bounds.minY + 1);
+    const zoom = Math.max(
+      0.5,
+      Math.min(
+        8,
+        Math.min(
+          (width * 0.65) / Math.max(1, selectedWidth * scale),
+          (height * 0.65) / Math.max(1, selectedHeight * scale)
+        )
+      )
+    );
+    const fitWidth = texture.width * scale;
+    const fitHeight = texture.height * scale;
+    const centerU = ((bounds.minX + bounds.maxX + 1) / 2) / texture.width;
+    const centerV = ((bounds.minY + bounds.maxY + 1) / 2) / texture.height;
+    this.paintZoom = zoom;
+    this.paintPanX = fitWidth * zoom * (0.5 - centerU);
+    this.paintPanY = fitHeight * zoom * (0.5 - centerV);
     this.uvRevision += 1;
     this.publish();
   }
@@ -4550,6 +5005,7 @@ export class EditorRuntime {
     };
     drawTextureChecker(context, textureRect);
     drawTextureSurface(context, this.textureStack, textureRect);
+    this.drawPaintSelectionOverlay(context, canvas, textureRect, prepared.dpr, 'fill');
     if (this.pixelArtMode) {
       drawTexturePixelGrid(
         context,
@@ -4619,12 +5075,137 @@ export class EditorRuntime {
     } else {
       this.paintWireCache = null;
     }
+    this.drawPaintSelectionOverlay(
+      context,
+      canvas,
+      textureRect,
+      prepared.dpr,
+      'boundary'
+    );
     context.strokeStyle =
       getComputedStyle(document.documentElement)
         .getPropertyValue('--border-subtle')
         .trim() || 'rgba(255,255,255,.12)';
     context.lineWidth = 1;
     context.strokeRect(bounds.x, bounds.y, bounds.width, bounds.height);
+  }
+
+  /**
+   * Draw the texture-space paint selection directly in the Paint pane.
+   *
+   * The overlay is cached at display resolution rather than building a
+   * full-resolution RGBA selection canvas, which would multiply the mask cost
+   * on iPad. Fill and boundary are separate so the UV wireframe stays legible.
+   */
+  private drawPaintSelectionOverlay(
+    context: CanvasRenderingContext2D,
+    canvas: HTMLCanvasElement,
+    rect: { x: number; y: number; width: number; height: number },
+    dpr: number,
+    phase: 'fill' | 'boundary'
+  ): void {
+    const selection = this.paintSelection;
+    if (!selection?.active || !selection.mask || !selection.bounds) {
+      this.paintSelectionOverlayCache = null;
+      return;
+    }
+    const accent =
+      getComputedStyle(document.documentElement)
+        .getPropertyValue('--accent-primary')
+        .trim() || '#ffffff';
+    const key = [
+      selection.revision,
+      selection.width,
+      selection.height,
+      canvas.width,
+      canvas.height,
+      dpr,
+      rect.x,
+      rect.y,
+      rect.width,
+      rect.height,
+      accent
+    ].join(':');
+    if (!this.paintSelectionOverlayCache || this.paintSelectionOverlayCache.key !== key) {
+      const fill = document.createElement('canvas');
+      const boundary = document.createElement('canvas');
+      fill.width = canvas.width;
+      fill.height = canvas.height;
+      boundary.width = canvas.width;
+      boundary.height = canvas.height;
+      const fillContext = fill.getContext('2d');
+      const boundaryContext = boundary.getContext('2d');
+      const mask = selection.mask;
+      if (!fillContext || !boundaryContext || !mask) {
+        return;
+      }
+      const [r, g, b] = hexToRgbColor(accent);
+      const left = Math.max(0, Math.floor(rect.x * dpr));
+      const top = Math.max(0, Math.floor(rect.y * dpr));
+      const right = Math.min(canvas.width, Math.ceil((rect.x + rect.width) * dpr));
+      const bottom = Math.min(canvas.height, Math.ceil((rect.y + rect.height) * dpr));
+      const fillImage = fillContext.createImageData(canvas.width, canvas.height);
+      const boundaryImage = boundaryContext.createImageData(canvas.width, canvas.height);
+      const selected = (x: number, y: number): boolean => {
+        if (
+          x < 0 ||
+          y < 0 ||
+          x >= selection.width ||
+          y >= selection.height
+        ) {
+          return false;
+        }
+        return mask[y * selection.width + x] !== 0;
+      };
+      for (let sy = top; sy < bottom; sy += 1) {
+        const ty = Math.min(
+          selection.height - 1,
+          Math.max(0, Math.floor(((sy + 0.5) / dpr - rect.y) / rect.height * selection.height))
+        );
+        for (let sx = left; sx < right; sx += 1) {
+          const tx = Math.min(
+            selection.width - 1,
+            Math.max(0, Math.floor(((sx + 0.5) / dpr - rect.x) / rect.width * selection.width))
+          );
+          if (!selected(tx, ty)) {
+            continue;
+          }
+          const offset = (sy * canvas.width + sx) * 4;
+          fillImage.data[offset] = r;
+          fillImage.data[offset + 1] = g;
+          fillImage.data[offset + 2] = b;
+          fillImage.data[offset + 3] = 34;
+          if (
+            !selected(tx - 1, ty) ||
+            !selected(tx + 1, ty) ||
+            !selected(tx, ty - 1) ||
+            !selected(tx, ty + 1)
+          ) {
+            boundaryImage.data[offset] = r;
+            boundaryImage.data[offset + 1] = g;
+            boundaryImage.data[offset + 2] = b;
+            boundaryImage.data[offset + 3] = 230;
+          }
+        }
+      }
+      fillContext.putImageData(fillImage, 0, 0);
+      boundaryContext.putImageData(boundaryImage, 0, 0);
+      this.paintSelectionOverlayCache = { key, fill, boundary };
+    }
+    const overlay =
+      phase === 'fill'
+        ? this.paintSelectionOverlayCache.fill
+        : this.paintSelectionOverlayCache.boundary;
+    context.save();
+    context.setTransform(1, 0, 0, 1, 0, 0);
+    context.drawImage(overlay, 0, 0);
+    if (phase === 'boundary') {
+      // A one-physical-pixel boundary disappears at typical DPR; widen it by
+      // one pixel in each screen direction without generating a second path.
+      context.drawImage(overlay, 1, 0);
+      context.drawImage(overlay, 0, 1);
+    }
+    context.restore();
   }
 
   /** Screen-space footprint of the current brush tilt. */
@@ -4642,25 +5223,29 @@ export class EditorRuntime {
     };
   }
 
-  /** Update the 3D surface brush cursor during hover. */
+  /** Clear both the 3D and Paint-pane hover previews. */
+  private clearPaintHoverCursors(): void {
+    if (this.surfaceCursor === null && this.paintProjectionCursor === null) {
+      return;
+    }
+    this.surfaceCursor = null;
+    this.paintProjectionCursor = null;
+    this.publish();
+  }
+
   private hoverToolPointer(sample: PointerSample | null): void {
     if (
       this.workspace !== 'paint' ||
+      this.imagePlacement !== null ||
       !sample ||
       (sample.pointerType !== 'mouse' && sample.pointerType !== 'pen')
     ) {
-      if (this.surfaceCursor !== null) {
-        this.surfaceCursor = null;
-        this.publish();
-      }
+      this.clearPaintHoverCursors();
       return;
     }
     const node = this.getActiveNode();
     if (!node || node.reference) {
-      if (this.surfaceCursor !== null) {
-        this.surfaceCursor = null;
-        this.publish();
-      }
+      this.clearPaintHoverCursors();
       return;
     }
     const supported =
@@ -4671,32 +5256,50 @@ export class EditorRuntime {
       this.paintTool === 'ellipse' ||
       this.paintTool === 'gradient' ||
       this.paintTool === 'fill';
-    const textureId = this.effectiveNodeTextureId(node);
-    const asset = textureId ? this.textureLibrary.get(textureId) : null;
+    const asset = this.textureLibrary.active;
     const hit =
       supported && asset
         ? this.renderer.pickSurface(sample.clientX, sample.clientY)
         : null;
     const tilt = this.paintCursorTilt(sample.tiltX, sample.tiltY);
-    const next = hit && asset
-      ? {
-          x: sample.clientX,
-          y: sample.clientY,
-          size: this.brushScreenDiameter(hit, asset),
-          ...tilt
-        }
-      : null;
+    const next =
+      hit && asset
+        ? {
+            x: sample.clientX,
+            y: sample.clientY,
+            size: this.brushScreenDiameter(hit, asset),
+            ...tilt
+          }
+        : null;
+    const projection =
+      hit && asset && this.paintSelectionMode === null && this.paintTool !== 'fill'
+        ? {
+            u: hit.uv[0],
+            v: hit.uv[1],
+            size: this.uvBrushSize,
+            insideSelection:
+              this.paintSelection?.containsTexture(
+                hit.uv[0] * asset.width,
+                (1 - hit.uv[1]) * asset.height
+              ) ?? true
+          }
+        : null;
     const current = this.surfaceCursor;
+    const previousProjection = this.paintProjectionCursor;
     if (
       current?.x === next?.x &&
       current?.y === next?.y &&
       current?.size === next?.size &&
       current?.aspect === next?.aspect &&
-      current?.angle === next?.angle
+      current?.angle === next?.angle &&
+      previousProjection?.u === projection?.u &&
+      previousProjection?.v === projection?.v &&
+      previousProjection?.insideSelection === projection?.insideSelection
     ) {
       return;
     }
     this.surfaceCursor = next;
+    this.paintProjectionCursor = projection;
     this.publish();
   }
 
@@ -4719,7 +5322,8 @@ export class EditorRuntime {
     const engine = new PaintEngine(
       asset,
       asset.activeLayerId,
-      this.paintSettings(1)
+      this.paintSettings(1),
+      this.activePaintSelectionClip()
     );
     if (!engine.beginProjected({
       x: startHit.uv[0] * asset.width,
@@ -4986,7 +5590,8 @@ export class EditorRuntime {
     const engine = new PaintEngine(
       asset,
       layerId,
-      this.paintSettings(this.brushTextureRadius())
+      this.paintSettings(this.brushTextureRadius()),
+      this.activePaintSelectionClip()
     );
     if (!engine.begin({ x: point.x, y: point.y, pressure, tiltX, tiltY })) {
       return false;
@@ -5036,66 +5641,33 @@ export class EditorRuntime {
       this.cancelTexturePaint();
     }
     this.projectError = null;
-    if (this.paintSelectMode) {
-      const before = this.captureSelection();
-      if (this.selection.mode !== 'face') {
-        this.selection.setMode('face');
-        this.axisLock = null;
+    if (this.paintSelectionMode) {
+      if (
+        this.paintSelectionMode !== 'face' &&
+        this.paintSelectionMode !== 'island'
+      ) {
+        // Rectangle and lasso are texture-space tools; a 3D drag must not
+        // silently paint or select a single face in those modes.
+        return false;
       }
-      if (this.paintSelectScope === 'face') {
-        this.selectEvaluatedElementAt(
-          sample.clientX,
-          sample.clientY,
-          sample.shiftKey ? 'add' : this.selectionCombineMode,
-          node,
-          false
-        );
-      } else {
-        const evaluated = node.getEvaluatedMesh();
-        const evaluatedFace = this.renderer.pickFace(
-          sample.clientX,
-          sample.clientY
-        );
-        const baseFace =
-          evaluatedFace === null
-            ? null
-            : (evaluated.provenance?.faceBase[evaluatedFace] ?? evaluatedFace);
-        const chart =
-          baseFace === null
-            ? null
-            : extractUvCharts(node.mesh).find((candidate) =>
-                candidate.faces.includes(baseFace)
-              );
-        if (!chart) {
-          this.projectError = 'No UV island contains the selected surface.';
-          this.publish();
-          return false;
-        }
-        if (
-          sample.shiftKey ||
-          this.selectionCombineMode === 'add'
-        ) {
-          this.selection.setValues([
-            ...new Set([...this.selection.values(), ...chart.faces])
-          ]);
-        } else if (this.selectionCombineMode === 'subtract') {
-          const remove = new Set(chart.faces);
-          this.selection.setValues(
-            this.selection.values().filter((face) => !remove.has(face))
-          );
-        } else {
-          this.selection.setValues([...chart.faces]);
-        }
-      }
-      this.syncScene();
-      this.recordSelection(
-        before,
-        this.paintSelectScope === 'island'
-          ? 'Select paint island'
-          : 'Select paint face'
+      const evaluated = node.getEvaluatedMesh();
+      const evaluatedFace = this.renderer.pickFace(
+        sample.clientX,
+        sample.clientY
       );
-      this.publish();
-      return true;
+      const baseFace =
+        evaluatedFace === null
+          ? null
+          : (evaluated.provenance?.faceBase[evaluatedFace] ?? evaluatedFace);
+      if (baseFace === null) {
+        return false;
+      }
+      return this.applyPaintFaceSelection(
+        node,
+        [baseFace],
+        this.paintSelectionMode === 'island' ? 'island' : 'face',
+        sample.shiftKey
+      );
     }
     this.surfaceCursor = {
       x: sample.clientX,
@@ -5113,7 +5685,8 @@ export class EditorRuntime {
       const engine = new PaintEngine(
         asset,
         asset.activeLayerId,
-        this.paintSettings(1)
+        this.paintSettings(1),
+        this.activePaintSelectionClip()
       );
       if (!engine.beginProjected({
         x: hit.uv[0] * asset.width,
@@ -5172,7 +5745,8 @@ export class EditorRuntime {
       mesh,
       rect.width,
       rect.height,
-      screenRadius
+      screenRadius,
+      this.activePaintSelectionClip()
     );
     const screenPoint = {
       x: sample.clientX - rect.left,
@@ -5513,113 +6087,6 @@ export class EditorRuntime {
     if (patch) {
       this.history.execute(new PaintTextureCommand(asset, patch));
     }
-    this.renderer.refreshTexture();
-    this.publish();
-  }
-
-  /** Fill explicitly selected faces and UV islands in the active paint texture. */
-  fillPaintSelection(): void {
-    if (this.workspace !== 'paint' || this.imagePlacement) {
-      return;
-    }
-    const node = this.getActiveNode();
-    if (!node || node.reference) {
-      return;
-    }
-    const textureId = this.effectiveNodeTextureId(node);
-    const asset = textureId ? this.textureLibrary.get(textureId) : null;
-    if (!asset || !asset.activeLayerId) {
-      this.projectError =
-        'Assign a texture and active paint layer before filling a selection.';
-      this.publish();
-      return;
-    }
-    const mesh = node.mesh;
-    const faces = new Set<number>();
-    if (this.selection.mode === 'face') {
-      for (const face of this.selection.values()) {
-        if (face >= 0 && face < mesh.faceCount) {
-          faces.add(face);
-        }
-      }
-    }
-    if (this.uvSelection.size > 0) {
-      const selectedCorners = new Set(this.uvSelection);
-      for (const chart of extractUvCharts(mesh)) {
-        const touchesSelection = chart.faces.some((face) => {
-          const start = mesh.faceHalfEdge[face];
-          let halfEdge = start;
-          do {
-            if (selectedCorners.has(halfEdge)) {
-              return true;
-            }
-            halfEdge = mesh.heNext[halfEdge];
-          } while (halfEdge !== start);
-          return false;
-        });
-        if (touchesSelection) {
-          for (const face of chart.faces) {
-            faces.add(face);
-          }
-        }
-      }
-    }
-    if (faces.size === 0) {
-      this.projectError =
-        'Select faces or UV island corners in the viewport or UV pane first.';
-      this.publish();
-      return;
-    }
-    const path = new Path2D();
-    let minX = Infinity;
-    let minY = Infinity;
-    let maxX = -Infinity;
-    let maxY = -Infinity;
-    for (const face of faces) {
-      const start = mesh.faceHalfEdge[face];
-      let halfEdge = start;
-      let first = true;
-      do {
-        const x = mesh.heUv[halfEdge * 2] * asset.width;
-        const y = (1 - mesh.heUv[halfEdge * 2 + 1]) * asset.height;
-        if (first) {
-          path.moveTo(x, y);
-          first = false;
-        } else {
-          path.lineTo(x, y);
-        }
-        minX = Math.min(minX, x);
-        minY = Math.min(minY, y);
-        maxX = Math.max(maxX, x);
-        maxY = Math.max(maxY, y);
-        halfEdge = mesh.heNext[halfEdge];
-      } while (halfEdge !== start);
-      path.closePath();
-    }
-    if (!Number.isFinite(minX) || !Number.isFinite(minY)) {
-      return;
-    }
-    const engine = new PaintEngine(
-      asset,
-      asset.activeLayerId,
-      this.paintSettings(1)
-    );
-    if (!engine.beginProjected({ x: 0, y: 0, pressure: 1 })) {
-      this.projectError = 'The active texture layer cannot be painted.';
-      this.publish();
-      return;
-    }
-    engine.fillProjected(path, { minX, minY, maxX, maxY });
-    engine.finish();
-    const patch = asset.endPaint();
-    if (patch) {
-      this.history.execute(
-        new PaintTextureCommand(asset, patch, 'Fill selected faces')
-      );
-    }
-    this.textureLibrary.setActive(asset.id);
-    this.projectError = null;
-    this.uvRevision += 1;
     this.renderer.refreshTexture();
     this.publish();
   }
@@ -6228,9 +6695,7 @@ export class EditorRuntime {
       return;
     }
     if (this.activeEditor === 'paint') {
-      if (this.paintSelectMode) {
-        this.selectAll3d();
-      }
+      this.selectAllPaint();
       return;
     }
     if (this.activeEditor === 'uv' && this.uvOpen) {
@@ -6242,6 +6707,10 @@ export class EditorRuntime {
 
   /** Clear the element selection in the active editor. */
   clearSelectionActive(): void {
+    if (this.activeEditor === 'paint') {
+      this.clearPaintSelection();
+      return;
+    }
     if (this.activeEditor === 'uv' && this.uvOpen) {
       this.clearUvSelectionOnClick();
       return;
@@ -11929,6 +12398,9 @@ export class EditorRuntime {
     if (!this.document.getNode(nodeId)) {
       return;
     }
+    if (this.workspace === 'paint' && nodeId !== this.activeNodeId) {
+      this.disposePaintSelection();
+    }
     this.deformPreview = null;
     this.activeGroupId = null;
     this.activeLightId = null;
@@ -13710,6 +14182,7 @@ export class EditorRuntime {
       return;
     }
     this.disposed = true;
+    this.disposePaintSelection();
     if (this.imagePlacement) {
       this.imagePlacement.bitmap.close();
       this.imagePlacement = null;
@@ -17053,11 +17526,16 @@ export class EditorRuntime {
     this.publish();
   }
 
-  /** Paint hides selection overlays until its local Select mode is active. */
+  /**
+   * Selection overlays stay visible in Paint whenever a paint selection
+   * exists; the selection tool mode only controls pointer behavior.
+   */
   private selectionOverlayVisible(): boolean {
     return (
       workspaceCan(this.workspace, 'select3d') &&
-      (this.workspace !== 'paint' || this.paintSelectMode)
+      (this.workspace !== 'paint' ||
+        this.paintSelection?.active === true ||
+        this.selection.count > 0)
     );
   }
 
@@ -17198,6 +17676,9 @@ export class EditorRuntime {
   }
 
   private applyLoadedDocument(decoded: DecodedProject, name: string): void {
+    this.disposePaintSelection();
+    this.paintSelectionMode = null;
+    this.paintSelectionOverlayCache = null;
     this.renderer.clearAllTextureMaterials();
     this.textureLibrary.reset(512);
     this.document.replaceNodes(decoded.document.nodes);
@@ -17283,6 +17764,7 @@ export class EditorRuntime {
 
   private publish(): void {
     if (!this.disposed) {
+      this.validatePaintSelectionContext();
       if (this.workspace === 'render') {
         this.renderPreviewRevision += 1;
       }

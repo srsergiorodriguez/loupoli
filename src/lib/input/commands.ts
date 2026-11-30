@@ -17,6 +17,8 @@ export type CommandId =
   | 'selection.edge'
   | 'selection.face'
   | 'selection.island'
+  | 'selection.rectangle'
+  | 'selection.lasso'
   | 'selection.loop'
   | 'selection.all'
   | 'selection.none'
@@ -82,6 +84,8 @@ const definitions: Record<CommandId, Omit<CommandDefinition, 'id'>> = {
   'selection.edge': { label: 'Edge', scope: 'active', shortcut: 'edgeMode', presentation: 'text', bindings: [{ key: '2' }] },
   'selection.face': { label: 'Face', scope: 'active', shortcut: 'faceMode', presentation: 'text', bindings: [{ key: '3' }] },
   'selection.island': { label: 'Island', scope: 'uv', presentation: 'text' },
+  'selection.rectangle': { label: 'Rectangle', scope: 'paint', presentation: 'icon' },
+  'selection.lasso': { label: 'Lasso', scope: 'paint', presentation: 'icon' },
   'selection.loop': { label: 'Loop', scope: 'active', presentation: 'text' },
   'selection.all': { label: 'All', scope: 'active', shortcut: 'selectAll', presentation: 'text', bindings: [{ key: 'a', mod: true }] },
   'selection.none': { label: 'None', scope: 'active', shortcut: 'selectNone', presentation: 'text', bindings: [{ key: 'a', alt: true }] },

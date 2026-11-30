@@ -8,6 +8,7 @@ import {
 import { StrokeSampler, type StrokeDab } from './StrokeSampler';
 import { strokeRandom } from './brush';
 import type { PaintSample, PaintSettings } from './types';
+import type { PaintSelectionClip } from './PaintSelection';
 
 function includeBounds(
   current: ProjectedPaintBounds | null,
@@ -48,7 +49,8 @@ export class ProjectedPaintSession {
     mesh: ProjectedPaintMesh,
     viewWidth: number,
     viewHeight: number,
-    screenRadius: number
+    screenRadius: number,
+    private readonly selection: PaintSelectionClip | null = null
   ) {
     this.settings = settings;
     this.surface = getGpuProjectedPaintSurface();
@@ -80,7 +82,11 @@ export class ProjectedPaintSession {
 
   /** Start the transaction and apply the initial dab. */
   begin(sample: PaintSample): boolean {
-    if (!this.ready || !this.surface || !this.asset.beginPaint(this.layerId)) {
+    if (
+      !this.ready ||
+      !this.surface ||
+      !this.asset.beginPaint(this.layerId, this.selection)
+    ) {
       return false;
     }
     this.active = true;

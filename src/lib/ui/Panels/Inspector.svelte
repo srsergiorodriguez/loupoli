@@ -329,9 +329,17 @@
             ? 'Closed manifold'
             : `${boundaryEdges} boundary edges`
   );
-  const selectionMeta = $derived(
-    selectionCount > 0 ? `${selectionCount} selected` : modeLabel
-  );
+  const paintSelection = $derived(session.snapshot.paintSelection);
+  const selectionMeta = $derived.by(() => {
+    if (session.snapshot.workspace === 'paint') {
+      return paintSelection.active
+        ? `${paintSelection.selectedFaces} face${paintSelection.selectedFaces === 1 ? '' : 's'} · ${Math.round(paintSelection.coveragePercent)}%`
+        : session.snapshot.paintSelectionMode
+          ? 'Paint area'
+          : 'Paint';
+    }
+    return selectionCount > 0 ? `${selectionCount} selected` : modeLabel;
+  });
 
   const selectionTitle = $derived(
     selectionCount === 1
@@ -2419,7 +2427,43 @@
       open={sections.selection}
       onToggle={(open) => setSection('selection', open)}
     >
-      {#if activeGroupId !== null}
+      {#if session.snapshot.workspace === 'paint'}
+        <div class="selection-summary">
+          <span class="selection-badge">
+            {paintSelection.active ? paintSelection.selectedFaces : 'S'}
+          </span>
+          <div class="selection-summary-text">
+            <p class="selection-title">
+              {paintSelection.active
+                ? `${paintSelection.selectedFaces} face${paintSelection.selectedFaces === 1 ? '' : 's'} selected`
+                : 'No paint selection'}
+            </p>
+            <p class="selection-subtitle">
+              {paintSelection.active
+                ? `${Math.round(paintSelection.coveragePercent)}% of the active UV area · all paint tools are clipped`
+                : 'Face, island, rectangle, and lasso selections constrain every paint tool.'}
+            </p>
+          </div>
+        </div>
+        {#if paintSelection.active}
+          <ActionRow>
+            <ActionButton
+              label="Invert selection"
+              onActivate={() => session.invertPaintSelection()}
+            />
+            <ActionButton
+              label="Frame selection"
+              icon="frame"
+              onActivate={() => session.framePaintSelection()}
+            />
+          </ActionRow>
+        {:else}
+          <p class="hint">
+            Choose a selection mode in the Selection Bar, then drag in the
+            texture or click faces in the 3D viewport.
+          </p>
+        {/if}
+      {:else if activeGroupId !== null}
         <div class="selection-summary">
           <span class="selection-badge">G</span>
           <div class="selection-summary-text">

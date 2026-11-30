@@ -15,6 +15,7 @@ import type {
 } from '../render/effects';
 import { DEFAULT_FOG } from '../render/fog';
 import { NEUTRAL_DEFORM } from '../animation/AnimationDeform';
+import { emptyPaintSelectionStats } from '../paint/PaintSelection';
 import type {
   AnimationModulatorKind,
   AnimationModulatorSnapshot,
@@ -85,8 +86,9 @@ const INITIAL_SNAPSHOT: EditorSnapshot = {
   uvBrushSize: 36,
   uvBrushOpacity: 1,
   paintTool: 'brush',
-  paintSelectMode: false,
-  paintSelectScope: 'face',
+  paintSelectionMode: null,
+  paintSelection: emptyPaintSelectionStats(),
+  paintProjectionCursor: null,
   paintSecondaryColor: '#1a1a1f',
   paintSecondaryColorAlpha: 1,
   paintHardness: 0.7,
@@ -572,10 +574,6 @@ export class EditorSession {
     this.runtime?.finishTexturePaint();
   }
 
-  fillPaintSelection(): void {
-    this.runtime?.fillPaintSelection();
-  }
-
   cancelTexturePaint(): void {
     this.runtime?.cancelTexturePaint();
   }
@@ -739,12 +737,61 @@ export class EditorSession {
     this.runtime?.setPaintTool(tool);
   }
 
-  setPaintSelectMode(enabled: boolean): void {
-    this.runtime?.setPaintSelectMode(enabled);
+  setPaintSelectionMode(
+    mode: import('../paint/PaintSelection').PaintSelectionMode | null
+  ): void {
+    this.runtime?.setPaintSelectionMode(mode);
   }
 
-  setPaintSelectScope(scope: 'face' | 'island'): void {
-    this.runtime?.setPaintSelectScope(scope);
+  selectAllPaint(): void {
+    this.runtime?.selectAllPaint();
+  }
+
+  clearPaintSelection(): void {
+    this.runtime?.clearPaintSelection();
+  }
+
+  invertPaintSelection(): void {
+    this.runtime?.invertPaintSelection();
+  }
+
+  selectPaintPoint(
+    x: number,
+    y: number,
+    width: number,
+    height: number,
+    additive: boolean
+  ): void {
+    this.runtime?.selectPaintPoint(x, y, width, height, additive);
+  }
+
+  selectPaintRectangle(
+    x0: number,
+    y0: number,
+    x1: number,
+    y1: number,
+    width: number,
+    height: number,
+    additive: boolean
+  ): void {
+    this.runtime?.selectPaintRectangle(
+      x0,
+      y0,
+      x1,
+      y1,
+      width,
+      height,
+      additive
+    );
+  }
+
+  selectPaintLasso(
+    points: readonly { x: number; y: number }[],
+    width: number,
+    height: number,
+    additive: boolean
+  ): void {
+    this.runtime?.selectPaintLasso(points, width, height, additive);
   }
 
   setPaintSecondaryColor(color: string): void {
@@ -817,6 +864,10 @@ export class EditorSession {
 
   resetPaintView(): void {
     this.runtime?.resetPaintView();
+  }
+
+  framePaintSelection(): void {
+    this.runtime?.framePaintSelection();
   }
 
   beginUvPaint(

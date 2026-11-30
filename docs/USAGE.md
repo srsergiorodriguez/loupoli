@@ -55,6 +55,10 @@ The Pencil toggle sits before Snap in the status bar and is stored in `localStor
 | Two-sided (Mesh Inspector) | Render backfaces for billboard/foliage cards. Works with Cutout or Blend texture alpha. |
 | Texture + Wire | Texture surface plus a front-only topological wire overlay. Back edges are depth-occluded. |
 | Select object in Paint | Activates that object's assigned texture for painting; selecting another object switches to its texture automatically. |
+| Paint selection | Choose Face, Island, Rectangle, or Lasso in the Selection Bar. Face/Island can be picked in the texture or the 3D viewport; Rectangle and Lasso drag directly in the texture. The selected texture area clips every paint tool. |
+| Paint selection combination | Replace/Multi in the Selection Bar; Shift/Cmd adds or toggles. All selects the active object's UV-covered texels, None clears the paint selection. |
+| Paint selection actions | The Paint Selection Inspector provides Invert selection and Frame selection. The Paint footer only reports the active mode, face count, and percentage of UV area. |
+| Projected brush feedback | Hovering the 3D model while Brush is active shows a dashed projected footprint in the Paint pane; it turns to the warning color outside the active selection. |
 | Hide a pane | Use the eye-off control in a UV, Paint, Render preview, or Inspector header. The 3D stage expands into the freed space; restore the pane from the **Panes** menu in the Application Bar. |
 | Animation duration | The timeline readout shows the current and total clip time in seconds, alongside the frame and FPS. The Clip Inspector repeats the total duration. |
 | Deformation | In Object animation, set Axis, Twist, Stretch, Bend, and Taper, then choose **Key deformation**. Values preview on the mesh; a key stores all four values at the playhead, and the Deformation lane interpolates them. |

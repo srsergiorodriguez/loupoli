@@ -1,6 +1,7 @@
 import type { AxisProjection } from '../render/CameraRig';
 import type { RenderEffect } from '../render/effects';
 import type { DeformAxis, DeformValues } from '../animation/AnimationDeform';
+import type { PaintSelectionMode, PaintSelectionStats } from '../paint/PaintSelection';
 import type { FogSettings } from '../render/fog';
 import type { NodeSummary, NodeTransform, SelectionMode } from '../scene/MeshNode';
 import type { GroupSummary } from '../scene/SceneGroup';
@@ -365,8 +366,14 @@ export interface EditorSnapshot {
   readonly uvBrushSize: number;
   readonly uvBrushOpacity: number;
   readonly paintTool: PaintTool;
-  readonly paintSelectMode: boolean;
-  readonly paintSelectScope: 'face' | 'island';
+  readonly paintSelectionMode: PaintSelectionMode | null;
+  readonly paintSelection: PaintSelectionStats;
+  readonly paintProjectionCursor: {
+    readonly u: number;
+    readonly v: number;
+    readonly size: number;
+    readonly insideSelection: boolean;
+  } | null;
   readonly paintSecondaryColor: string;
   readonly paintSecondaryColorAlpha: number;
   readonly paintHardness: number;

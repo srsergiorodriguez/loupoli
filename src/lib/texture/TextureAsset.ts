@@ -19,6 +19,8 @@ import {
   SRGBColorSpace,
   type Texture
 } from 'three';
+import type { PaintSelectionClip } from '../paint/PaintSelection';
+import { restoreUnselectedPixels } from '../paint/selectionClip';
 
 /** A deterministic fill pattern for a texture layer. */
 export type TextureLayerPattern = 'checker' | 'solid' | 'transparent';
@@ -241,6 +243,7 @@ export class TextureAsset {
   private readonly compositeContext: CanvasRenderingContext2D;
   private activeId: string | null = null;
   private paintLayerId: string | null = null;
+  private paintSelection: PaintSelectionClip | null = null;
   private previewCanvas: OffscreenCanvas | null = null;
   private previewContext: OffscreenCanvasRenderingContext2D | null = null;
   private paintBounds: { minX: number; minY: number; maxX: number; maxY: number } | null = null;
@@ -480,9 +483,18 @@ export class TextureAsset {
    * until the gesture commits. The composite substitutes this scratch layer,
    * so previews and erasers look correct without mutating document pixels.
    */
-  beginPaint(layerId: string): boolean {
+  beginPaint(
+    layerId: string,
+    selection: PaintSelectionClip | null = null
+  ): boolean {
     const layer = this.layers.find((item) => item.id === layerId);
     if (!layer || this.paintLayerId !== null || layer.kind === 'effect') {
+      return false;
+    }
+    if (
+      selection !== null &&
+      (selection.width !== this.width || selection.height !== this.height)
+    ) {
       return false;
     }
     const preview = new OffscreenCanvas(this.width, this.height);
@@ -497,11 +509,20 @@ export class TextureAsset {
     this.previewCanvas = preview;
     this.previewContext = context;
     this.paintBounds = null;
+    this.paintSelection = selection;
     return true;
   }
 
   /** Refresh the composite from the scratch layer while a gesture is live. */
   refreshPreview(): void {
+    if (this.paintSelection && this.paintBounds) {
+      this.clipPreviewToSelection(
+        this.paintBounds.minX,
+        this.paintBounds.minY,
+        this.paintBounds.maxX,
+        this.paintBounds.maxY
+      );
+    }
     this.compositeLayers(true);
   }
 
@@ -523,6 +544,9 @@ export class TextureAsset {
     const bottom = Math.min(this.height, Math.ceil(maxY));
     if (right <= left || bottom <= top) {
       return;
+    }
+    if (this.paintSelection) {
+      this.clipPreviewToSelection(left, top, right, bottom);
     }
     const fullDependency = this.layers.some(
       (layer) =>
@@ -716,6 +740,51 @@ export class TextureAsset {
     this.compositeLayers(true);
   }
 
+  /**
+   * Restore unselected preview pixels from the committed raster layer.
+   *
+   * The shared transaction clip keeps every paint tool consistent without a
+   * second stroke buffer. Selected pixels remain painted; committed pixels are
+   * never touched here.
+   */
+  private clipPreviewToSelection(
+    minX: number,
+    minY: number,
+    maxX: number,
+    maxY: number
+  ): void {
+    const selection = this.paintSelection;
+    const layer = this.layers.find((item) => item.id === this.paintLayerId);
+    const preview = this.previewContext;
+    if (!selection || !layer || !preview) {
+      return;
+    }
+    const left = Math.max(0, Math.min(this.width, Math.floor(minX)));
+    const top = Math.max(0, Math.min(this.height, Math.floor(minY)));
+    const right = Math.max(0, Math.min(this.width, Math.ceil(maxX)));
+    const bottom = Math.max(0, Math.min(this.height, Math.ceil(maxY)));
+    const width = right - left;
+    const height = bottom - top;
+    if (width <= 0 || height <= 0) {
+      return;
+    }
+    const committed = layer.context.getImageData(left, top, width, height);
+    const painted = preview.getImageData(left, top, width, height);
+    if (
+      restoreUnselectedPixels(
+        painted,
+        committed,
+        selection,
+        left,
+        top,
+        width,
+        height
+      )
+    ) {
+      preview.putImageData(painted, left, top);
+    }
+  }
+
   /** Flatten the scratch layer into the document and return one undo patch. */
   endPaint(): TexturePaintPatch | null {
     const layerId = this.paintLayerId;
@@ -725,6 +794,14 @@ export class TextureAsset {
     if (!layer || !preview || !bounds) {
       this.cancelPaint();
       return null;
+    }
+    if (this.paintSelection) {
+      this.clipPreviewToSelection(
+        bounds.minX,
+        bounds.minY,
+        bounds.maxX,
+        bounds.maxY
+      );
     }
     const x = Math.max(0, bounds.minX);
     const y = Math.max(0, bounds.minY);
@@ -738,6 +815,7 @@ export class TextureAsset {
     this.previewCanvas = null;
     this.previewContext = null;
     this.paintBounds = null;
+    this.paintSelection = null;
     this.compositeLayers();
     return {
       layerId: layer.id,
@@ -756,6 +834,7 @@ export class TextureAsset {
     this.previewCanvas = null;
     this.previewContext = null;
     this.paintBounds = null;
+    this.paintSelection = null;
     this.compositeLayers();
   }
 
