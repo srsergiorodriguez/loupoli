@@ -63,6 +63,7 @@ export type IconName =
   | 'rows'
   | 'brush'
   | 'eraser'
+  | 'stamp'
   | 'line'
   | 'rectangle'
   | 'ellipse'

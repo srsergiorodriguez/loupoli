@@ -414,11 +414,14 @@
   const canEdit3d = $derived(session.can('edit3d'));
   const canSeam = $derived(session.can('seamAuthoring'));
 
+  const paintCloneSource = $derived(session.snapshot.paintCloneSource);
   const paintToolLabel = $derived(
     session.snapshot.paintTool === 'brush'
       ? 'Brush'
       : session.snapshot.paintTool === 'eraser'
         ? 'Eraser'
+        : session.snapshot.paintTool === 'clone'
+          ? 'Clone stamp'
         : session.snapshot.paintTool === 'rectangle'
           ? 'Rectangle'
           : session.snapshot.paintTool === 'ellipse'
@@ -2648,6 +2651,28 @@
             </div>
           {/if}
 
+          {#if session.snapshot.paintTool === 'clone'}
+            <div class="brush-group">
+              <span class="brush-group-title">Clone source</span>
+              {#if paintCloneSource}
+                <p class="hint">
+                  Source U {(paintCloneSource.u * 100).toFixed(1)}% · V {(paintCloneSource.v * 100).toFixed(1)}% on the active layer.
+                  Click or tap again to paint cloned pixels; Alt-click to reset the source.
+                </p>
+                <ActionRow>
+                  <ActionButton
+                    label="Clear source"
+                    onActivate={() => session.clearPaintCloneSource()}
+                  />
+                </ActionRow>
+              {:else}
+                <p class="hint">
+                  Click or tap a source point in the texture, or in the 3D viewport.
+                  The next stroke clones from that point.
+                </p>
+              {/if}
+            </div>
+          {/if}
           <div class="brush-group">
             <span class="brush-group-title">Tip</span>
             <SliderNumberField

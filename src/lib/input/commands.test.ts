@@ -72,6 +72,14 @@ describe('command registry', () => {
     );
   });
 
+  it('registers the Paint clone stamp tool and shortcut', () => {
+    expect(command('paint.clone')).toMatchObject({
+      label: 'Clone stamp',
+      scope: 'paint',
+      presentation: 'icon'
+    });
+  });
+
   it('registers the Paint rectangle and lasso selection modes', () => {
     expect(command('selection.rectangle')).toMatchObject({
       label: 'Rectangle',

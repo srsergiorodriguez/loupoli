@@ -2,6 +2,7 @@
 export type PaintTool =
   | 'brush'
   | 'eraser'
+  | 'clone'
   | 'line'
   | 'rectangle'
   | 'ellipse'
@@ -19,6 +20,14 @@ export const MAX_PAINT_SPACING = 2;
 
 /** Default stamp spacing: one stamp every quarter of the brush diameter. */
 export const DEFAULT_PAINT_SPACING = 0.25;
+
+/** Frozen source layer and destination offset for a Clone Stamp stroke. */
+export interface ClonePaintSource {
+  readonly source: CanvasImageSource;
+  /** Destination texel minus source texel. */
+  readonly offsetX: number;
+  readonly offsetY: number;
+}
 
 /** Complete brush/tool settings for one paint gesture. */
 export interface PaintSettings {

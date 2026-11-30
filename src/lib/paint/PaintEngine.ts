@@ -2,7 +2,7 @@ import type { TextureAsset } from '../texture/TextureAsset';
 import { drawStamp, drawStampLine, rgbaColor, strokeRandom } from './brush';
 import { getGpuStampSurface, type GpuStampSurface } from './GpuStampSurface';
 import { StrokeSampler, type StrokeDab } from './StrokeSampler';
-import type { PaintSample, PaintSettings } from './types';
+import type { ClonePaintSource, PaintSample, PaintSettings } from './types';
 import type { PaintSelectionClip } from './PaintSelection';
 
 interface PaintBounds {
@@ -54,7 +54,8 @@ export class PaintEngine {
     private readonly asset: TextureAsset,
     private readonly layerId: string,
     private readonly settings: PaintSettings,
-    private readonly selection: PaintSelectionClip | null = null
+    private readonly selection: PaintSelectionClip | null = null,
+    private readonly clone: ClonePaintSource | null = null
   ) {}
 
   /** Start a gesture and return false when the target layer is unavailable. */
@@ -72,12 +73,18 @@ export class PaintEngine {
     this.last = sample;
     this.filtered = sample;
     this.lastStamp = sample;
-    if (
-      (this.settings.tool === 'brush' || this.settings.tool === 'eraser') &&
-      this.beginGpu(sample)
-    ) {
+    const brushLike =
+      this.settings.tool === 'brush' ||
+      this.settings.tool === 'eraser' ||
+      this.settings.tool === 'clone';
+    if (brushLike && this.beginGpu(sample)) {
       this.asset.refreshPreview();
       return true;
+    }
+    if (this.settings.tool === 'clone') {
+      this.asset.cancelPaint();
+      this.context = null;
+      return false;
     }
     if (this.settings.tool === 'fill') {
       this.changed = this.floodFill(sample);
@@ -110,13 +117,16 @@ export class PaintEngine {
     }
     this.last = last;
     const tool = this.settings.tool;
-    if (tool === 'brush' || tool === 'eraser') {
+    if (tool === 'brush' || tool === 'eraser' || tool === 'clone') {
       if (this.gpu && this.sampler) {
         const dabs: StrokeDab[] = [];
         for (const sample of samples) {
           dabs.push(...this.sampler.add(sample));
         }
         this.applyGpuDabs(dabs);
+        return;
+      }
+      if (tool === 'clone') {
         return;
       }
       for (const sample of samples) {
@@ -285,7 +295,18 @@ export class PaintEngine {
   /** Initialize the shared GPU dab rasterizer for brush and eraser strokes. */
   private beginGpu(sample: PaintSample): boolean {
     const gpu = getGpuStampSurface();
-    if (!gpu || !gpu.begin(this.asset.width, this.asset.height, this.settings)) {
+    const surfaceSettings = this.clone
+      ? {
+          ...this.settings,
+          color: '#ffffff',
+          colorAlpha: 1,
+          opacity: 1
+        }
+      : this.settings;
+    if (
+      !gpu ||
+      !gpu.begin(this.asset.width, this.asset.height, surfaceSettings)
+    ) {
       return false;
     }
     this.gpu = gpu;
@@ -328,7 +349,19 @@ export class PaintEngine {
     this.asset.preparePaintRegion(left, top, right, bottom);
     this.asset.resetPaintRegion(left, top, right, bottom);
     const source = this.gpu.present(bounds);
-    if (source) {
+    if (source && this.clone) {
+      this.asset.applyCloneOverlay(
+        left,
+        top,
+        right,
+        bottom,
+        source,
+        this.clone.source,
+        this.clone.offsetX,
+        this.clone.offsetY,
+        this.settings.opacity
+      );
+    } else if (source) {
       this.asset.applyPaintOverlay(
         left,
         top,

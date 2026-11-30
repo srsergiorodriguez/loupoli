@@ -239,6 +239,10 @@
   {:else if name === 'eraser'}
     <path d="m4 15 6.5-6.5a2 2 0 0 1 2.8 0l3.2 3.2a2 2 0 0 1 0 2.8L12 19H7l-3-3.2a1.5 1.5 0 0 1 0-1.8Z" />
     <path d="m10 9 6 6M12 19h8" />
+  {:else if name === 'stamp'}
+    <path d="M7.5 13h9l-1.3-4.1A2.2 2.2 0 0 0 13 7.4h-2a2.2 2.2 0 0 0-2.1 1.5L7.5 13Z" />
+    <rect x="6" y="13" width="12" height="3.5" rx=".8" />
+    <path d="M4.5 19.5h15" />
   {:else if name === 'line'}
     <path d="M5 19 19 5" />
     <circle cx="5" cy="19" r="1.4" fill="currentColor" />

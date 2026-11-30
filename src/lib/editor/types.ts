@@ -368,6 +368,10 @@ export interface EditorSnapshot {
   readonly paintTool: PaintTool;
   readonly paintSelectionMode: PaintSelectionMode | null;
   readonly paintSelection: PaintSelectionStats;
+  readonly paintCloneSource: {
+    readonly u: number;
+    readonly v: number;
+  } | null;
   readonly paintProjectionCursor: {
     readonly u: number;
     readonly v: number;

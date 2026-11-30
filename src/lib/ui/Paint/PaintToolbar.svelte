@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import type { EditorSession } from '../../editor/EditorSession.svelte';
   import { rgbaColor } from '../../paint/brush';
   import {
@@ -17,6 +18,29 @@
 
   let { session }: Props = $props();
 
+  let toolsEl: HTMLDivElement | undefined = $state();
+  let toolsOverflow = $state(false);
+  let toolsAtEnd = $state(false);
+
+  function updateToolScroll(): void {
+    if (!toolsEl) {
+      return;
+    }
+    toolsOverflow = toolsEl.scrollWidth > toolsEl.clientWidth + 1;
+    toolsAtEnd =
+      toolsEl.scrollLeft + toolsEl.clientWidth >= toolsEl.scrollWidth - 1;
+  }
+
+  onMount(() => {
+    if (!toolsEl) {
+      return;
+    }
+    const observer = new ResizeObserver(updateToolScroll);
+    observer.observe(toolsEl);
+    updateToolScroll();
+    return () => observer.disconnect();
+  });
+
   interface ToolChoice {
     readonly tool: PaintTool;
     readonly icon: IconName;
@@ -27,6 +51,7 @@
   const tools: readonly ToolChoice[] = [
     { tool: 'brush', icon: 'brush', command: 'paint.brush', key: 'B' },
     { tool: 'eraser', icon: 'eraser', command: 'paint.eraser', key: 'E' },
+    { tool: 'clone', icon: 'stamp', command: 'paint.clone', key: 'C' },
     { tool: 'line', icon: 'line', command: 'paint.line', key: 'L' },
     { tool: 'rectangle', icon: 'rectangle', command: 'paint.rectangle', key: 'R' },
     { tool: 'ellipse', icon: 'ellipse', command: 'paint.ellipse', key: 'O' },
@@ -68,20 +93,32 @@
 </script>
 
 <div class="paint-toolbar">
-  <div class="paint-tools" role="group" aria-label="Paint tool">
-    {#each tools as item (item.tool)}
-      <IconButton
-        label={commandTooltipFor(item.command)}
-        icon={item.icon}
-        active={session.snapshot.paintTool === item.tool}
-        tooltip={commandTooltipFor(item.command)}
-        shortcut={item.key}
-        tooltipPlacement="bottom"
-        onActivate={() => session.setPaintTool(item.tool)}
-      />
-    {/each}
+  <div class="paint-tools-shell">
+    <div
+      class="paint-tools"
+      role="group"
+      aria-label="Paint tool"
+      bind:this={toolsEl}
+      onscroll={updateToolScroll}
+    >
+      {#each tools as item (item.tool)}
+        <IconButton
+          label={commandTooltipFor(item.command)}
+          icon={item.icon}
+          active={session.snapshot.paintTool === item.tool}
+          tooltip={commandTooltipFor(item.command)}
+          shortcut={item.key}
+          tooltipPlacement="bottom"
+          onActivate={() => session.setPaintTool(item.tool)}
+        />
+      {/each}
+    </div>
+    {#if toolsOverflow && !toolsAtEnd}
+      <span class="paint-tools-fade" aria-hidden="true"></span>
+    {/if}
   </div>
   <div class="paint-brush-row">
+  {#if session.snapshot.paintTool !== 'clone'}
   <div class="paint-color-pair">
     <PaintColorSwatch
       label={session.snapshot.paintTool === 'gradient' ? 'From' : 'Color'}
@@ -105,7 +142,8 @@
       />
     {/if}
   </div>
-  {#if session.snapshot.paintTool !== 'gradient'}
+  {/if}
+  {#if session.snapshot.paintTool !== 'gradient' && session.snapshot.paintTool !== 'clone'}
     <BrushPreview {settings} />
   {/if}
   <span class="paint-size">{session.snapshot.uvBrushSize} texel{session.snapshot.uvBrushSize === 1 ? '' : 's'}</span>
@@ -175,8 +213,34 @@
     min-width: 0;
   }
 
+  .paint-tools-shell {
+    position: relative;
+    display: flex;
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
   .paint-tools {
+    flex: 1 1 auto;
+    min-width: 0;
     gap: 1px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+  }
+
+  .paint-tools::-webkit-scrollbar {
+    display: none;
+  }
+
+  .paint-tools-fade {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 18px;
+    background: linear-gradient(to right, transparent, var(--bg-panel-strong));
+    pointer-events: none;
   }
 
   .paint-color-pair {

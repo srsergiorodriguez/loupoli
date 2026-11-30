@@ -83,6 +83,8 @@
   const activeEditor = $derived(session.snapshot.activeEditor);
   const paintSelectionMode = $derived(session.snapshot.paintSelectionMode);
   const paintSelection = $derived(session.snapshot.paintSelection);
+  const cloneTool = $derived(session.snapshot.paintTool === 'clone');
+  const cloneSource = $derived(session.snapshot.paintCloneSource);
   const paintSelectionModeLabel = $derived(
     paintSelectionMode === 'face'
       ? 'Face selection'
@@ -106,6 +108,27 @@
     imagePlacement ? (imagePlacement.rotation * 180) / Math.PI : 0
   );
 
+  const cloneSourceFrame = $derived.by(() => {
+    if (!cloneSource || !activeAsset || width <= 0 || height <= 0) {
+      return null;
+    }
+    const bounds = paintBounds(
+      width,
+      height,
+      activeAsset.width,
+      activeAsset.height,
+      24,
+      {
+        zoom: session.snapshot.paintZoom,
+        panX: session.snapshot.paintPanX,
+        panY: session.snapshot.paintPanY
+      }
+    );
+    return {
+      x: bounds.x + cloneSource.u * bounds.width,
+      y: bounds.y + (1 - cloneSource.v) * bounds.height
+    };
+  });
   const projectionCursor = $derived(session.snapshot.paintProjectionCursor);
   const projectionCursorFrame = $derived.by(() => {
     const cursor = projectionCursor;
@@ -764,14 +787,7 @@
         selectionAdditiveFrom(event)
       );
       if (event.pointerType === 'pen') {
-        const releasePen = (): void => {
-          penActive = false;
-          lastPenUpAt = performance.now();
-          window.removeEventListener('pointerup', releasePen);
-          window.removeEventListener('pointercancel', releasePen);
-        };
-        window.addEventListener('pointerup', releasePen);
-        window.addEventListener('pointercancel', releasePen);
+        releasePenAfterClick();
       }
       return true;
     }
@@ -882,6 +898,17 @@
     selectionAdditive = false;
   }
 
+  function releasePenAfterClick(): void {
+    const release = (): void => {
+      penActive = false;
+      lastPenUpAt = performance.now();
+      window.removeEventListener('pointerup', release);
+      window.removeEventListener('pointercancel', release);
+    };
+    window.addEventListener('pointerup', release);
+    window.addEventListener('pointercancel', release);
+  }
+
   function pointerDown(event: PointerEvent): void {
     if (eyedropper) {
       event.preventDefault();
@@ -953,6 +980,14 @@
     const point = localPoint(event);
     const mode = session.snapshot.paintSelectionMode;
     if (mode && beginSelectionGesture(event, point)) {
+      return;
+    }
+    if (cloneTool && (event.altKey || !cloneSource)) {
+      session.setPaintCloneSourceAtCanvas(point.x, point.y, width, height);
+      brushVisible = false;
+      if (event.pointerType === 'pen') {
+        releasePenAfterClick();
+      }
       return;
     }
     const tilt = tiltOf(event);
@@ -1260,9 +1295,10 @@
       session.setPaintSelectionMode(null);
       return;
     }
-    const paintKey: Record<string, 'brush' | 'eraser' | 'line' | 'rectangle' | 'ellipse' | 'gradient' | 'fill'> = {
+    const paintKey: Record<string, 'brush' | 'eraser' | 'clone' | 'line' | 'rectangle' | 'ellipse' | 'gradient' | 'fill'> = {
       b: 'brush',
       e: 'eraser',
+      c: 'clone',
       l: 'line',
       r: 'rectangle',
       o: 'ellipse',
@@ -1405,7 +1441,9 @@
       tabindex="0"
       aria-label={paintSelectionMode
         ? `${paintSelectionModeLabel} on the texture. Drag to select.`
-        : 'Texture paint surface'}
+        : cloneTool
+          ? 'Clone stamp texture surface. Click to set or use the source, then paint.'
+          : 'Texture paint surface'}
       onpointerdown={pointerDown}
       onpointerup={windowPointerUp}
       onpointercancel={windowPointerCancel}
@@ -1436,6 +1474,13 @@
           points={selectionLasso.map(([x, y]) => `${x},${y}`).join(' ')}
         />
       </svg>
+    {/if}
+    {#if cloneSourceFrame && cloneTool && !imagePlacement}
+      <span
+        class="paint-clone-source-marker"
+        style={`left:${cloneSourceFrame.x}px;top:${cloneSourceFrame.y}px`}
+        aria-hidden="true"
+      ></span>
     {/if}
     {#if imagePlacement && placementFrame}
       <div
@@ -1525,6 +1570,39 @@
     stroke: var(--accent-primary);
     stroke-width: 1.5;
     stroke-dasharray: 5 4;
+  }
+
+  .paint-clone-source-marker {
+    position: absolute;
+    z-index: 2;
+    width: 22px;
+    height: 22px;
+    border: 1px solid var(--accent-secondary);
+    border-radius: 50%;
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35);
+    opacity: 0.9;
+    pointer-events: none;
+    transform: translate(-50%, -50%);
+  }
+
+  .paint-clone-source-marker::before,
+  .paint-clone-source-marker::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    background: var(--accent-secondary);
+    transform: translate(-50%, -50%);
+  }
+
+  .paint-clone-source-marker::before {
+    width: 8px;
+    height: 1px;
+  }
+
+  .paint-clone-source-marker::after {
+    width: 1px;
+    height: 8px;
   }
 
   .paint-projection-cursor {

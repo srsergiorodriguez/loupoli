@@ -47,6 +47,7 @@ export type CommandId =
   | 'uv.clamp'
   | 'paint.brush'
   | 'paint.eraser'
+  | 'paint.clone'
   | 'paint.line'
   | 'paint.rectangle'
   | 'paint.ellipse'
@@ -115,6 +116,7 @@ const definitions: Record<CommandId, Omit<CommandDefinition, 'id'>> = {
   'uv.clamp': { label: 'Clamp', scope: 'uv', presentation: 'text' },
   'paint.brush': { label: 'Brush', scope: 'paint', presentation: 'icon', bindings: [{ key: 'b' }] },
   'paint.eraser': { label: 'Eraser', scope: 'paint', presentation: 'icon', bindings: [{ key: 'e' }] },
+  'paint.clone': { label: 'Clone stamp', scope: 'paint', presentation: 'icon', bindings: [{ key: 'c' }] },
   'paint.line': { label: 'Line', scope: 'paint', presentation: 'icon', bindings: [{ key: 'l' }] },
   'paint.rectangle': { label: 'Rectangle', scope: 'paint', presentation: 'icon', bindings: [{ key: 'r' }] },
   'paint.ellipse': { label: 'Ellipse', scope: 'paint', presentation: 'icon', bindings: [{ key: 'o' }] },

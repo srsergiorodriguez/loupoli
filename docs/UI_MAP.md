@@ -23,7 +23,7 @@ This is the authoritative map of the application shell. New controls must be ass
 | **PaneHost** | Workspace-owned auxiliary pane | 44 px edge divider, resizable width, hide/restore, and maximize/restore; used by UV, Paint, and Render preview |
 | **PaneFrame** | Shared pane interior | PaneHeader, optional PaneToolbar, flexible body, optional footer; used by UV, Paint, and Render preview |
 | **UV Editor** | UV chart-editing surface inside PaneHost | UV Toolbar, UV Canvas, UV Footer |
-| **Paint Editor** | Texture-space painting surface inside PaneHost | Paint header, paint-tool toolbar, texture canvas with selection and optional read-only UV overlays, read-only selection-status footer; image placement swaps in its contextual footer |
+| **Paint Editor** | Texture-space painting surface inside PaneHost | Paint header, paint-tool toolbar including Clone stamp, texture canvas with clone-source and selection overlays plus optional read-only UV overlay, read-only selection-status footer; image placement swaps in its contextual footer |
 | **Render Preview** | Always-open live output inside PaneHost | Dimensions/upscale/frame header, play/pause, live canvas; camera and scene edits refresh it |
 | **Inspector** | Properties of the active object/selection/context | Capability-filtered Inspector Sections, ordered per workspace; full-space About/Documentation modals |
 | **Action Dock** | One-shot topology actions | Extrude (face region or boundary edges), Inset, Bevel (one edge), Loop Cut, Loop Slide (selected loop), Subdivide (selection or whole mesh) |
@@ -43,7 +43,8 @@ This is the authoritative map of the application shell. New controls must be ass
 - **UV Toolbar** — UV-only operations: U/V locks, Sync 3D, Pin, Unpin, Unwrap selected/all, Project from view, Stack, Mirror stack, pixel grid, Fit, Clamp.
 - **UV Canvas** — charts, texture, picking, lasso, paint, and the 2D U/V transform/rotate gizmo.
 - **UV Footer** — exact UV values and transform hints.
-- **Paint Canvas** — composited texture, projected-brush footprint, exact paint-selection overlay, optional UV wireframe, lasso/rectangle preview, and image placement.
+- **Paint Toolbar** — drawing tools only: Brush, Eraser, Clone stamp, Line, Rectangle, Ellipse, Gradient, Fill, plus quick brush/texture controls. The tool strip scrolls horizontally when the pane is too narrow for every 44 px target.
+- **Paint Canvas** — composited texture, projected-brush footprint, clone-source marker, exact paint-selection overlay, optional UV wireframe, lasso/rectangle preview, and image placement.
 - **Paint Footer** — read-only paint-selection mode/face/UV-area status. Selection operations are not duplicated here.
 - **Inspector Section** — one collapsible disclosure with a title, optional meta, and body. Visibility and order come from the shared workspace capability policy and section registry, never from per-section workspace checks.
 
@@ -51,7 +52,7 @@ This is the authoritative map of the application shell. New controls must be ass
 
 - **Model:** Scene → Transform → Selection → Mesh → Modifiers. Transform includes Apply transforms. Mesh includes topology statistics and Two-sided. Modifiers includes Apply geometry. PS1 look controls live in Render.
 - **UV:** Scene → Selection. Selection remains for edge/seam authoring; 3D editing sections are hidden.
-- **Paint:** Scene → Selection → Brush → Texture. Selection shows the face/UV-area summary plus Invert selection and Frame selection; selection modes and combination stay in the Selection Bar. Brush and Texture remain adjacent.
+- **Paint:** Scene → Selection → Brush → Texture. Selection shows the face/UV-area summary plus Invert selection and Frame selection; selection modes and combination stay in the Selection Bar. Brush contains Clone source status and Clear source when Clone stamp is active. Brush and Texture remain adjacent.
 - **Light:** Scene → Lighting → Environment. Mesh editing and selection chrome are hidden; Scene remains for choosing the bake target. Environment is shared with Render.
 - **Render:** Scene → Environment → Camera → Camera animation → Render effects → Render. Mesh editing and selection chrome are hidden; the active camera and output settings drive the clean render. Scene lists only mesh objects/groups; cameras and lights live in their own lists. **View through** hides camera handles; orbit/pan/zoom returns to free editing. Environment holds scene fog; Camera animation owns camera-targeted modulators, including orbit; Render effects is the project-wide material/post stack; PS1 is a preset.
 - **Animate:** Scene → Clip → Object animation → Track / key → Modulators → Transform → Selection. Clip owns the active clip, FPS, range, loop, interpolation, and audio. Object animation contains Mesh motion, Deformation (Twist/Stretch/Bend/Taper), Texture, and Shape keys. Track / key is the contextual editor for the lane selected in the timeline. Modulators own object-targeted modulators. Animate has no Mesh, Modifiers, PS1 look, or ActionDock. Model also exposes Add Reference image in Scene and the Annotate view button.

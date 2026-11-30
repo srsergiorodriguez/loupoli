@@ -149,6 +149,7 @@ import {
   DEFAULT_PAINT_SPACING,
   MAX_PAINT_SPACING,
   MIN_PAINT_SPACING,
+  type ClonePaintSource,
   type PaintGradient,
   type PaintSample,
   type PaintTool
@@ -829,6 +830,10 @@ export class EditorRuntime {
     aspect: number;
     angle: number;
   } | null = null;
+  private paintCloneSource: { x: number; y: number } | null = null;
+  private paintCloneNodeId: string | null = null;
+  private paintCloneTextureId: string | null = null;
+  private paintCloneLayerId: string | null = null;
   private paintProjectionCursor: {
     u: number;
     v: number;
@@ -1182,6 +1187,7 @@ export class EditorRuntime {
       paintTool: this.paintTool,
       paintSelectionMode: this.paintSelectionMode,
       paintSelection: this.paintSelection?.stats ?? emptyPaintSelectionStats(),
+      paintCloneSource: this.paintCloneSourceSnapshot(),
       paintProjectionCursor: this.paintProjectionCursor
         ? { ...this.paintProjectionCursor }
         : null,
@@ -1399,6 +1405,7 @@ export class EditorRuntime {
     if (!this.textureLibrary.setActive(id)) {
       return;
     }
+    this.clearPaintCloneSource(false);
     if (this.workspace === 'paint') {
       this.clearPaintSelection();
     } else {
@@ -2206,6 +2213,9 @@ export class EditorRuntime {
   /** Activate a texture layer without adding an undo step. */
   setActiveTextureLayer(id: string): void {
     this.cancelImagePlacement();
+    if (id !== this.textureStack.activeLayerId) {
+      this.clearPaintCloneSource(false);
+    }
     this.textureStack.setActive(id);
     this.publish();
   }
@@ -2906,6 +2916,7 @@ export class EditorRuntime {
     this.cancelTexturePaint();
     this.cancelProjectionPaint();
     this.disposePaintSelection();
+    this.clearPaintCloneSource(false);
     this.paintSelectionMode = null;
     this.paintSelectionOverlayCache = null;
     this.surfaceCursor = null;
@@ -4006,6 +4017,142 @@ export class EditorRuntime {
     this.surfaceCursor = null;
     this.paintProjectionCursor = null;
     this.publish();
+  }
+
+  /** Snapshot-safe clone source in UV space for the Paint overlay. */
+  private paintCloneSourceSnapshot(): { u: number; v: number } | null {
+    const source = this.paintCloneSource;
+    const asset = this.textureLibrary.active;
+    if (!source || !asset) {
+      return null;
+    }
+    return {
+      u: source.x / Math.max(1, asset.width),
+      v: 1 - source.y / Math.max(1, asset.height)
+    };
+  }
+
+  /** Set the Clone Stamp source from a point in the Paint pane. */
+  setPaintCloneSourceAtCanvas(
+    x: number,
+    y: number,
+    width: number,
+    height: number
+  ): boolean {
+    if (this.paintTool !== 'clone') {
+      return false;
+    }
+    const asset = this.textureLibrary.active;
+    if (!asset) {
+      return false;
+    }
+    const point = paintPointToTexture(
+      x,
+      y,
+      width,
+      height,
+      asset.width,
+      asset.height,
+      24,
+      this.paintViewState()
+    );
+    if (!point) {
+      return false;
+    }
+    return this.commitPaintCloneSource(point.x, point.y, asset);
+  }
+
+  /** Set the Clone Stamp source from a projected 3D surface hit. */
+  setPaintCloneSourceFromUv(u: number, v: number): boolean {
+    const asset = this.textureLibrary.active;
+    if (this.paintTool !== 'clone' || !asset) {
+      return false;
+    }
+    return this.commitPaintCloneSource(
+      u * asset.width,
+      (1 - v) * asset.height,
+      asset
+    );
+  }
+
+  /** Clear the Clone Stamp source while keeping the clone tool selected. */
+  clearPaintCloneSource(publish = true): void {
+    if (!this.paintCloneSource) {
+      return;
+    }
+    this.paintCloneSource = null;
+    this.paintCloneNodeId = null;
+    this.paintCloneTextureId = null;
+    this.paintCloneLayerId = null;
+    if (publish) {
+      this.publish();
+    }
+  }
+
+  private commitPaintCloneSource(
+    x: number,
+    y: number,
+    asset: TextureAsset
+  ): boolean {
+    const node = this.getActiveNode();
+    const layerId = asset.activeLayerId;
+    const layer = asset.summaries().find((item) => item.id === layerId);
+    if (!node || !layerId || !layer || layer.kind === 'effect') {
+      return false;
+    }
+    this.paintCloneSource = {
+      x: Math.max(0.5, Math.min(asset.width - 0.5, x)),
+      y: Math.max(0.5, Math.min(asset.height - 0.5, y))
+    };
+    this.paintCloneNodeId = node.id;
+    this.paintCloneTextureId = asset.id;
+    this.paintCloneLayerId = layerId;
+    this.publish();
+    return true;
+  }
+
+  private clonePaintSourceFor(
+    asset: TextureAsset,
+    layerId: string,
+    destinationX: number,
+    destinationY: number
+  ): ClonePaintSource | null {
+    const source = this.paintCloneSource;
+    if (
+      !source ||
+      this.paintCloneNodeId !== this.getActiveNode()?.id ||
+      this.paintCloneTextureId !== asset.id ||
+      this.paintCloneLayerId !== layerId
+    ) {
+      return null;
+    }
+    const canvas = asset.getLayerCanvas(layerId);
+    if (!canvas) {
+      return null;
+    }
+    return {
+      source: canvas,
+      offsetX: Math.round(destinationX - source.x),
+      offsetY: Math.round(destinationY - source.y)
+    };
+  }
+
+  /** Discard a source that no longer belongs to the active Paint target. */
+  private validatePaintCloneSource(): void {
+    if (!this.paintCloneSource) {
+      return;
+    }
+    const node = this.getActiveNode();
+    const asset = this.textureLibrary.active;
+    if (
+      !node ||
+      !asset ||
+      this.paintCloneNodeId !== node.id ||
+      this.paintCloneTextureId !== asset.id ||
+      this.paintCloneLayerId !== asset.activeLayerId
+    ) {
+      this.clearPaintCloneSource(false);
+    }
   }
 
   /**
@@ -5251,6 +5398,7 @@ export class EditorRuntime {
     const supported =
       this.paintTool === 'brush' ||
       this.paintTool === 'eraser' ||
+      this.paintTool === 'clone' ||
       this.paintTool === 'line' ||
       this.paintTool === 'rectangle' ||
       this.paintTool === 'ellipse' ||
@@ -5587,11 +5735,19 @@ export class EditorRuntime {
     if (!layerId || !point) {
       return false;
     }
+    const clone =
+      this.paintTool === 'clone'
+        ? this.clonePaintSourceFor(asset, layerId, point.x, point.y)
+        : null;
+    if (this.paintTool === 'clone' && !clone) {
+      return false;
+    }
     const engine = new PaintEngine(
       asset,
       layerId,
       this.paintSettings(this.brushTextureRadius()),
-      this.activePaintSelectionClip()
+      this.activePaintSelectionClip(),
+      clone
     );
     if (!engine.begin({ x: point.x, y: point.y, pressure, tiltX, tiltY })) {
       return false;
@@ -5641,6 +5797,14 @@ export class EditorRuntime {
       this.cancelTexturePaint();
     }
     this.projectError = null;
+    if (this.paintTool === 'clone' && !this.paintSelectionMode) {
+      if (
+        !this.paintCloneSource ||
+        sample.altKey
+      ) {
+        return this.setPaintCloneSourceFromUv(hit.uv[0], hit.uv[1]);
+      }
+    }
     if (this.paintSelectionMode) {
       if (
         this.paintSelectionMode !== 'face' &&
@@ -5738,6 +5902,17 @@ export class EditorRuntime {
       1,
       this.brushScreenDiameter(hit, asset) * 0.5
     );
+    const destinationX = hit.uv[0] * asset.width;
+    const destinationY = (1 - hit.uv[1]) * asset.height;
+    const clone = this.clonePaintSourceFor(
+      asset,
+      asset.activeLayerId,
+      destinationX,
+      destinationY
+    );
+    if (this.paintTool === 'clone' && !clone) {
+      return false;
+    }
     const session = new ProjectedPaintSession(
       asset,
       asset.activeLayerId,
@@ -5746,7 +5921,8 @@ export class EditorRuntime {
       rect.width,
       rect.height,
       screenRadius,
-      this.activePaintSelectionClip()
+      this.activePaintSelectionClip(),
+      clone
     );
     const screenPoint = {
       x: sample.clientX - rect.left,
@@ -12401,6 +12577,9 @@ export class EditorRuntime {
     if (this.workspace === 'paint' && nodeId !== this.activeNodeId) {
       this.disposePaintSelection();
     }
+    if (nodeId !== this.activeNodeId) {
+      this.clearPaintCloneSource(false);
+    }
     this.deformPreview = null;
     this.activeGroupId = null;
     this.activeLightId = null;
@@ -14183,6 +14362,7 @@ export class EditorRuntime {
     }
     this.disposed = true;
     this.disposePaintSelection();
+    this.clearPaintCloneSource(false);
     if (this.imagePlacement) {
       this.imagePlacement.bitmap.close();
       this.imagePlacement = null;
@@ -17677,6 +17857,7 @@ export class EditorRuntime {
 
   private applyLoadedDocument(decoded: DecodedProject, name: string): void {
     this.disposePaintSelection();
+    this.clearPaintCloneSource(false);
     this.paintSelectionMode = null;
     this.paintSelectionOverlayCache = null;
     this.renderer.clearAllTextureMaterials();
@@ -17764,6 +17945,7 @@ export class EditorRuntime {
 
   private publish(): void {
     if (!this.disposed) {
+      this.validatePaintCloneSource();
       this.validatePaintSelectionContext();
       if (this.workspace === 'render') {
         this.renderPreviewRevision += 1;

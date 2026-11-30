@@ -7,7 +7,7 @@ import {
 } from './GpuProjectedPaintSurface';
 import { StrokeSampler, type StrokeDab } from './StrokeSampler';
 import { strokeRandom } from './brush';
-import type { PaintSample, PaintSettings } from './types';
+import type { ClonePaintSource, PaintSample, PaintSettings } from './types';
 import type { PaintSelectionClip } from './PaintSelection';
 
 function includeBounds(
@@ -50,7 +50,8 @@ export class ProjectedPaintSession {
     viewWidth: number,
     viewHeight: number,
     screenRadius: number,
-    private readonly selection: PaintSelectionClip | null = null
+    private readonly selection: PaintSelectionClip | null = null,
+    private readonly clone: ClonePaintSource | null = null
   ) {
     this.settings = settings;
     this.surface = getGpuProjectedPaintSurface();
@@ -69,13 +70,16 @@ export class ProjectedPaintSession {
         (Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) >>> 0
       )
     });
+    const surfaceSettings = this.clone
+      ? { ...settings, color: '#ffffff', colorAlpha: 1, opacity: 1 }
+      : settings;
     this.ready =
       this.surface?.begin(
         asset.width,
         asset.height,
         viewWidth,
         viewHeight,
-        settings,
+        surfaceSettings,
         mesh
       ) ?? false;
   }
@@ -145,14 +149,28 @@ export class ProjectedPaintSession {
       next.maxY
     );
     this.asset.resetPaintRegion(next.minX, next.minY, next.maxX, next.maxY);
-    this.asset.applyPaintOverlay(
-      next.minX,
-      next.minY,
-      next.maxX,
-      next.maxY,
-      source,
-      this.settings.tool === 'eraser'
-    );
+    if (this.clone) {
+      this.asset.applyCloneOverlay(
+        next.minX,
+        next.minY,
+        next.maxX,
+        next.maxY,
+        source,
+        this.clone.source,
+        this.clone.offsetX,
+        this.clone.offsetY,
+        this.settings.opacity
+      );
+    } else {
+      this.asset.applyPaintOverlay(
+        next.minX,
+        next.minY,
+        next.maxX,
+        next.maxY,
+        source,
+        this.settings.tool === 'eraser'
+      );
+    }
     this.asset.refreshPreviewRegion(
       next.minX,
       next.minY,

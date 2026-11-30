@@ -21,6 +21,7 @@ import {
 } from 'three';
 import type { PaintSelectionClip } from '../paint/PaintSelection';
 import { restoreUnselectedPixels } from '../paint/selectionClip';
+import { cloneSourceDrawOrigin } from '../paint/clone';
 
 /** A deterministic fill pattern for a texture layer. */
 export type TextureLayerPattern = 'checker' | 'solid' | 'transparent';
@@ -244,6 +245,8 @@ export class TextureAsset {
   private activeId: string | null = null;
   private paintLayerId: string | null = null;
   private paintSelection: PaintSelectionClip | null = null;
+  private cloneScratchCanvas: OffscreenCanvas | null = null;
+  private cloneScratchContext: OffscreenCanvasRenderingContext2D | null = null;
   private previewCanvas: OffscreenCanvas | null = null;
   private previewContext: OffscreenCanvasRenderingContext2D | null = null;
   private paintBounds: { minX: number; minY: number; maxX: number; maxY: number } | null = null;
@@ -474,6 +477,92 @@ export class TextureAsset {
     this.layers.splice(0, this.layers.length, ...next);
     this.activeId = state.activeId;
     this.compositeLayers();
+  }
+
+  /** Committed source canvas for a Clone Stamp stroke. */
+  getLayerCanvas(layerId: string): CanvasImageSource | null {
+    const layer = this.layers.find((item) => item.id === layerId);
+    return layer && layer.kind !== 'effect' ? layer.canvas : null;
+  }
+
+  /**
+   * Composite cloned source pixels through a brush coverage mask.
+   *
+   * The coverage source is a texture-sized alpha mask. Only the dirty
+   * rectangle is copied; source and destination share the same texel grid, so
+   * the clone offset remains stable while the stroke accumulates.
+   */
+  applyCloneOverlay(
+    minX: number,
+    minY: number,
+    maxX: number,
+    maxY: number,
+    coverage: CanvasImageSource,
+    source: CanvasImageSource,
+    offsetX: number,
+    offsetY: number,
+    opacity: number
+  ): boolean {
+    const preview = this.previewContext;
+    if (!preview) {
+      return false;
+    }
+    const left = Math.max(0, Math.min(this.width, Math.floor(minX)));
+    const top = Math.max(0, Math.min(this.height, Math.floor(minY)));
+    const right = Math.max(0, Math.min(this.width, Math.ceil(maxX)));
+    const bottom = Math.max(0, Math.min(this.height, Math.ceil(maxY)));
+    const width = right - left;
+    const height = bottom - top;
+    if (width <= 0 || height <= 0) {
+      return false;
+    }
+    if (
+      !this.cloneScratchCanvas ||
+      this.cloneScratchCanvas.width !== width ||
+      this.cloneScratchCanvas.height !== height
+    ) {
+      const canvas = new OffscreenCanvas(width, height);
+      const context = canvas.getContext('2d');
+      if (!context) {
+        return false;
+      }
+      this.cloneScratchCanvas = canvas;
+      this.cloneScratchContext = context;
+    }
+    const scratch = this.cloneScratchContext;
+    if (!scratch) {
+      return false;
+    }
+    scratch.setTransform(1, 0, 0, 1, 0, 0);
+    scratch.globalAlpha = 1;
+    scratch.globalCompositeOperation = 'source-over';
+    scratch.clearRect(0, 0, width, height);
+    scratch.imageSmoothingEnabled = false;
+    // Source pixel S contributes at destination S + offset. Translate the
+    // full source so the dirty destination rectangle sits at the scratch
+    // origin, then keep only pixels covered by the brush mask.
+    const sourceOrigin = cloneSourceDrawOrigin(offsetX, offsetY, left, top);
+    scratch.drawImage(source, sourceOrigin.x, sourceOrigin.y);
+    scratch.globalCompositeOperation = 'destination-in';
+    scratch.drawImage(
+      coverage,
+      left,
+      top,
+      width,
+      height,
+      0,
+      0,
+      width,
+      height
+    );
+    scratch.globalCompositeOperation = 'source-over';
+    preview.save();
+    preview.globalAlpha = Math.max(0, Math.min(1, opacity));
+    preview.globalCompositeOperation = 'source-over';
+    preview.drawImage(this.cloneScratchCanvas, left, top);
+    preview.restore();
+    this.preparePaintRegion(left, top, right, bottom);
+    return true;
   }
 
   /**
@@ -740,6 +829,12 @@ export class TextureAsset {
     this.compositeLayers(true);
   }
 
+  /** Drop the clone compositing scratch canvas after a transaction. */
+  private releaseCloneScratch(): void {
+    this.cloneScratchCanvas = null;
+    this.cloneScratchContext = null;
+  }
+
   /**
    * Restore unselected preview pixels from the committed raster layer.
    *
@@ -816,6 +911,7 @@ export class TextureAsset {
     this.previewContext = null;
     this.paintBounds = null;
     this.paintSelection = null;
+    this.releaseCloneScratch();
     this.compositeLayers();
     return {
       layerId: layer.id,
@@ -835,6 +931,7 @@ export class TextureAsset {
     this.previewContext = null;
     this.paintBounds = null;
     this.paintSelection = null;
+    this.releaseCloneScratch();
     this.compositeLayers();
   }
 

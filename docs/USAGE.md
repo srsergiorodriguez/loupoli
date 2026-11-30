@@ -59,6 +59,8 @@ The Pencil toggle sits before Snap in the status bar and is stored in `localStor
 | Paint selection combination | Replace/Multi in the Selection Bar; Shift/Cmd adds or toggles. All selects the active object's UV-covered texels, None clears the paint selection. |
 | Paint selection actions | The Paint Selection Inspector provides Invert selection and Frame selection. The Paint footer only reports the active mode, face count, and percentage of UV area. |
 | Projected brush feedback | Hovering the 3D model while Brush is active shows a dashed projected footprint in the Paint pane; it turns to the warning color outside the active selection. |
+| Clone stamp | Select Clone stamp in the Paint toolbar. Click/tap once to set a source point in the texture or on the 3D model, then paint to clone from the active layer. Alt-click in the texture resets the source; Clear source is in the Brush Inspector. |
+| Clone source | The clone source is on the active raster layer and the texture offset stays fixed for the stroke. Destination pixels are clipped by the active paint selection. |
 | Hide a pane | Use the eye-off control in a UV, Paint, Render preview, or Inspector header. The 3D stage expands into the freed space; restore the pane from the **Panes** menu in the Application Bar. |
 | Animation duration | The timeline readout shows the current and total clip time in seconds, alongside the frame and FPS. The Clip Inspector repeats the total duration. |
 | Deformation | In Object animation, set Axis, Twist, Stretch, Bend, and Taper, then choose **Key deformation**. Values preview on the mesh; a key stores all four values at the playhead, and the Deformation lane interpolates them. |

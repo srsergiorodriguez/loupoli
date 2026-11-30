@@ -89,6 +89,7 @@ const INITIAL_SNAPSHOT: EditorSnapshot = {
   paintSelectionMode: null,
   paintSelection: emptyPaintSelectionStats(),
   paintProjectionCursor: null,
+  paintCloneSource: null,
   paintSecondaryColor: '#1a1a1f',
   paintSecondaryColorAlpha: 1,
   paintHardness: 0.7,
@@ -733,8 +734,23 @@ export class EditorSession {
     this.runtime?.setUvBrushOpacity(opacity);
   }
 
-  setPaintTool(tool: 'brush' | 'eraser' | 'line' | 'rectangle' | 'ellipse' | 'gradient' | 'fill'): void {
+  setPaintTool(tool: 'brush' | 'eraser' | 'clone' | 'line' | 'rectangle' | 'ellipse' | 'gradient' | 'fill'): void {
     this.runtime?.setPaintTool(tool);
+  }
+
+  setPaintCloneSourceAtCanvas(
+    x: number,
+    y: number,
+    width: number,
+    height: number
+  ): boolean {
+    return (
+      this.runtime?.setPaintCloneSourceAtCanvas(x, y, width, height) ?? false
+    );
+  }
+
+  clearPaintCloneSource(): void {
+    this.runtime?.clearPaintCloneSource();
   }
 
   setPaintSelectionMode(
