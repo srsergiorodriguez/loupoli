@@ -27,6 +27,7 @@ import type { TextureAssetSummary } from '../texture/TextureLibrary';
 import type { PaintGradient, PaintTool } from '../paint/types';
 import type { ImageFitMode } from '../texture/imageFit';
 import type { TransformPivotMode } from './transformPivot';
+import type { LengthUnit } from '../units/units';
 
 /** The object transform tools exposed by the toolbar. */
 export const TRANSFORM_MODES = ['select', 'translate', 'rotate', 'scale'] as const;
@@ -289,6 +290,7 @@ export interface ObjFrameExportOptions {
   readonly includeTextures: boolean;
   readonly unifyTextures: boolean;
   readonly atlasSize: import('../io/exportOptions').TextureAtlasSize;
+  readonly objUnit: LengthUnit;
 }
 
 /** One selected animation key, identified by track and frame. */
@@ -414,6 +416,9 @@ export interface EditorSnapshot {
   readonly textureActiveId: string | null;
   readonly textureSize: number;
   readonly textureHeight: number;
+  readonly lengthUnit: LengthUnit;
+  readonly activeDimensions: [number, number, number] | null;
+  readonly pendingObjImport: { readonly name: string } | null;
   readonly activeTransform: NodeTransform | null;
   readonly globalTransform: NodeTransform | null;
   readonly transformOrientation: TransformOrientation;

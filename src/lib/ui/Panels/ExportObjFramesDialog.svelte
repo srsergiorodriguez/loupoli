@@ -8,6 +8,7 @@
   import type { TextureAtlasSize } from '../../io/exportOptions';
   import type { AnimationClipSummary } from '../../editor/types';
   import { MAX_OBJ_FRAME_EXPORT } from '../../editor/animationFrameExport';
+  import { LENGTH_UNITS, type LengthUnit } from '../../units/units';
 
   /** Options for the animated OBJ frame-sequence dialog. */
   interface Props {
@@ -22,6 +23,7 @@
     includeTexture: boolean;
     unifyTextures: boolean;
     atlasSize: TextureAtlasSize;
+    objUnit: LengthUnit;
     hasTexture: boolean;
     hasActive: boolean;
     hasSelected: boolean;
@@ -35,6 +37,7 @@
     onIncludeTextureChange: (include: boolean) => void;
     onUnifyTexturesChange: (unify: boolean) => void;
     onAtlasSizeChange: (size: TextureAtlasSize) => void;
+    onObjUnitChange: (unit: LengthUnit) => void;
     onCancel: () => void;
     onExport: () => void;
   }
@@ -51,6 +54,7 @@
     includeTexture,
     unifyTextures,
     atlasSize,
+    objUnit,
     hasTexture,
     hasActive,
     hasSelected,
@@ -64,6 +68,7 @@
     onIncludeTextureChange,
     onUnifyTexturesChange,
     onAtlasSizeChange,
+    onObjUnitChange,
     onCancel,
     onExport
   }: Props = $props();
@@ -99,6 +104,14 @@
     ]}
     onChange={(value) => onScopeChange(value as ObjExportScope)}
   />
+
+  <SelectField
+    label="Units"
+    value={objUnit}
+    options={LENGTH_UNITS.map((unit) => ({ value: unit, label: unit }))}
+    onChange={(value) => onObjUnitChange(value as LengthUnit)}
+  />
+  <p class="hint">OBJ units default to meters; choose centimetres for a centimetre-based target.</p>
 
   <SelectField
     label="Clip"

@@ -9,6 +9,7 @@
 - Import converts Y-up to app Z-up.
 - Export converts app Z-up to Y-up.
 - Imported objects are world-baked; glTF node transforms are flattened.
+- loupoli stores geometry in meters. OBJ is unitless, so import asks for source units and export offers a target unit. GLB is always meters, per glTF.
 
 ## OBJ
 
@@ -32,7 +33,8 @@ Implemented:
 
 Limitations:
 
-- A browser import currently selects the OBJ file only; external MTL is not read automatically.
+- A browser import selects the OBJ file only; external MTL is not read automatically.
+- OBJ carries no unit metadata. The import dialog defaults to the project display unit and must be set to the source file's unit (meters, centimeters, or millimeters). A wrong choice scales the imported mesh.
 - External texture maps are not read on import; OBJ export writes the assigned composite texture only.
 - Normal maps are not exported.
 - Shape weights are baked when they are active in the evaluated result; OBJ does not retain morph targets.
@@ -58,6 +60,7 @@ Implemented with Three's GLTF loader/exporter:
 - Procedural modulators baked into sampled transform/camera/light tracks
 - Optional cameras, punctual lights, and animation inclusion
 - Y-up conversion at both boundaries
+- Meter output and import, matching the glTF specification
 - Node TRS output and material names for broad DCC compatibility
 - Scene cameras export as glTF perspective cameras
 - Directional and point lights export with `KHR_lights_punctual`
@@ -72,7 +75,7 @@ Limitations:
 - Camera FOV and light intensity are fixed in the GLB because glTF node animation cannot animate camera/light properties; the project file retains their full animation.
 - Procedural texture animation is project-only; glTF has no standard texture-binding animation channel.
 - Audio, annotations, reference planes, and render-only Outline effects are not part of model interchange.
-- glTF stores camera orientation but not the original target distance, so imported camera targets are placed five units ahead along the view direction.
+- glTF stores camera orientation but not the original target distance, so imported camera targets are placed five meters ahead along the view direction.
 - Non-manifold GLB triangle soup is rejected with a clear error.
 - Export uses the evaluated modifier mesh and simple per-face colors.
 - GLB embeds the assigned composite texture; it does not yet export normal maps or a full material graph.

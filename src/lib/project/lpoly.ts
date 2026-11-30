@@ -70,6 +70,7 @@ import {
   MAX_TEXTURE_DIMENSION,
   MAX_TEXTURE_PIXELS
 } from '../texture/size';
+import { isLengthUnit, type LengthUnit } from '../units/units';
 
 const MAGIC = new Uint8Array([0x4c, 0x50, 0x4f, 0x4c, 0x59, 0x00, 0x00, 0x00]); // LPOLY\0\0\0
 const FORMAT_VERSION = 11;
@@ -102,6 +103,8 @@ export interface ProjectSettings {
   readonly ps1Snap: boolean;
   readonly ps1Affine: boolean;
   readonly renderEffects?: readonly RenderEffect[];
+  /** Metric display unit; internal scene units are always meters. */
+  readonly lengthUnit?: LengthUnit;
 }
 
 /** Decoded scene, viewport settings, and optional v2 texture data. */
@@ -2100,6 +2103,12 @@ export function decodeLpoly(bytes: Uint8Array): DecodedProject {
   if (settings.renderEffects !== undefined && renderEffects === null) {
     throw new Error('The .lpoli render effects are invalid.');
   }
+  if (
+    settings.lengthUnit !== undefined &&
+    !isLengthUnit(settings.lengthUnit)
+  ) {
+    throw new Error('The .lpoli unit settings are invalid.');
+  }
 
   const document = new SceneDocument();
   let cursor = payloadStart;
@@ -2390,7 +2399,8 @@ export function decodeLpoly(bytes: Uint8Array): DecodedProject {
       shading: settings.shading,
       ps1Snap: settings.ps1Snap,
       ps1Affine: settings.ps1Affine,
-      ...(renderEffects ? { renderEffects } : {})
+      ...(renderEffects ? { renderEffects } : {}),
+      ...(settings.lengthUnit ? { lengthUnit: settings.lengthUnit } : {})
     },
     ...(textures ? { textures } : {})
   };

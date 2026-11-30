@@ -169,11 +169,13 @@ src/
 | World up | `(0, 0, 1)`. |
 | Initialization | `THREE.Object3D.DEFAULT_UP.set(0, 0, 1)` runs in `bootstrap.ts` before any object, camera, light, or control is constructed. |
 | Grid | Custom XY grid at `z = 0`. Do not use `GridHelper` unmodified (its default plane is XZ). |
-| Units | Generic scene units. 1 unit is displayed as `1`; no unit conversion in v1. |
+| Units | Canonical physical unit: **1 scene unit = 1 meter**. Geometry is stored in meters. The project display unit (`m`, `cm`, or `mm`) is persisted and converts numeric length fields and dimensions; import/export units are explicit. Geometry values never change when the display unit changes. |
 | Rotation storage | Quaternions for object transforms. Inspector shows Euler XYZ in degrees; internal math uses radians. |
 | Precision | Numeric transforms use JS doubles in editor math. GPU positions are `float32`; snapping is applied in double precision before packing. |
-| Snapping | Grid increments in world units. Default set: 0.1, 0.25, 0.5, 1.0. Snapping can be disabled. |
+| Snapping | Grid increments in meters internally and displayed in the selected unit. Default set: 0.01, 0.05, 0.1, 0.25, 0.5, 1.0. Snapping can be disabled. |
 | Camera | Perspective, 45° initial FOV, near `0.01`, far `1000`, orbit target on the XY grid. |
+
+OBJ coordinates are unitless, so the import dialog asks for the source unit (default meters) and converts it to meters. OBJ export defaults to meters and writes the selected target unit (meters, centimeters, or millimeters). GLB always uses meters, matching the glTF specification and Blender/Unity defaults. The default two-unit cube is therefore a 2 m cube; a 10 cm object is 0.1 units. Dimensions and the 1 m grid are the current physical references; there is no ruler/measure tool or print-DPI calibration yet.
 
 Every coordinate conversion uses the renderer's current CSS-pixel viewport rect. Device pixel ratio is never used for pointer math; picking thresholds are in CSS pixels.
 

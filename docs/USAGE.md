@@ -25,6 +25,7 @@ The native and web builds use the same editor and `.lpoli` format. Move work bet
 - The Inspector is on the right on desktop and is a non-modal bottom sheet on iPad.
 - The status bar owns snapping and displays the current tool hints.
 - Save with **Cmd/Ctrl+S**; the browser build downloads a copy.
+- Open Scene → Display units to choose meters, centimeters, or millimeters. One scene unit is one meter internally; a 10 cm object is 0.1 units.
 
 ## Input model
 
@@ -50,7 +51,9 @@ The Pencil toggle sits before Snap in the status bar and is stored in `localStor
 | Object row click | Make that object active. Shift/Cmd/Ctrl-click toggles multi-selection; the sticky **Multi-select objects** toggle does the same for pen/touch. |
 | Group row click | Select the group for numeric or gizmo transforms. Group children stay editable from the indented outliner rows. |
 | X/Y/Z while a vertex is selected | Toggle a world-axis lock for the next vertex drag. 44 px X/Y/Z chips provide the same control for pen/touch. |
-| Grid snap toggle/step | Snap object/vertex movement, gizmo rotation, and action amounts from the status-bar control; Shift+Tab toggles snapping, world steps 0.01–1.0, with independent UV and rotation steps. |
+| Grid snap toggle/step | Snap object/vertex movement, gizmo rotation, and action amounts from the status-bar control; Shift+Tab toggles snapping, world steps 0.01–1.0 m shown in the selected unit, with independent UV and rotation steps. |
+| Display units | In Scene, choose `m`, `cm`, or `mm`. One scene unit is one meter internally; the setting changes length fields, Dimensions, snap labels, and action readouts without changing geometry. A 10 cm object is 0.1 scene units. |
+| Dimensions | Open Transform to see the active object's local XYZ dimensions in the selected unit. Dimensions include the object's scale and evaluated modifiers and are read-only. The 1 m grid and Dimensions are the size reference; there is no ruler/measure tool yet. |
 | Move/Rotate/Scale handle | With an element selection, the gizmo sits at the selection median and drags the selected elements; otherwise it transforms the active object/group on that axis. Pen, mouse, and touch are supported. |
 | Two-sided (Mesh Inspector) | Render backfaces for billboard/foliage cards. Works with Cutout or Blend texture alpha. |
 | Texture + Wire | Texture surface plus a front-only topological wire overlay. Back edges are depth-occluded. |
@@ -75,14 +78,15 @@ The Pencil toggle sits before Snap in the status bar and is stored in `localStor
 | UV transform gizmo | Edge, face, island, and multi-corner vertex selections show a 2D gizmo at their median: drag U/V for move or scale, or the ring to rotate. Single vertices are dragged directly. |
 | UV selection drag | Drag starts from an already selected element without changing the selection. Multi toggles an element on a click without movement, never during a drag. |
 | Merge textures | With two or more textured objects selected, pack their UV layouts into one shared atlas. Texture layers are flattened; the operation is undoable. |
-| Export model | Import / Export opens the shared OBJ/GLB dialog. Choose active/selected/scene scope, texture or export-time atlas, OBJ axis/scale, or GLB clip/range/FPS, camera/light, and procedural-modulator options. |
+| Export model | Import / Export opens the shared OBJ/GLB dialog. Choose active/selected/scene scope, texture or export-time atlas, OBJ axis/units/scale, or GLB clip/range/FPS, camera/light, and procedural-modulator options. GLB is always meters; OBJ defaults to meters and can explicitly export meters, centimeters, or millimeters. |
+| Import OBJ | Import / Export → Import OBJ asks for the source unit (`m`, `cm`, `mm`; default meters) before converting coordinates to the meter-based scene. GLB import assumes meters, as required by glTF. |
 | ActionDock | Tap/click Extrude, Inset, Bevel, Loop Cut, or Loop Slide to arm it. Drag up/right to set the amount; release applies. Drag down/left or type a negative amount to extrude inward. Extrude treats connected selected faces as one region (Blender's Extrude Region); edge extrusion works only on boundary edges. Type an exact amount then Enter; Esc cancels. Bevel amount is a world-space width. Subdivide splits the selected faces into triangles, or the whole mesh into quads when nothing is selected. |
 | E / I | Arm Extrude / Inset for the current face selection. Extrude also accepts boundary-edge selections. |
 | Bevel | Select one interior edge, then choose Bevel in the Action Dock. Drag or type the width. One edge per operation; endpoint corners are absorbed by the surrounding faces. Endpoints must be interior valence-three vertices; the topology rebuild resets UV seams. |
 | L / Shift+L | Arm Loop Cut for the selected edge or loop / Loop Slide for the selected edge loop. Loop Cut follows the selected edge; Loop Slide moves either way from its starting position. |
 | Subdivide | In the ActionDock, split selected faces into triangles, or split every face once into quads when no face is selected. UVs, materials, and seams are preserved; one undo restores the mesh. |
 | Deform / Noise Displace / Weld | Add from the Modifiers section. Deform twists, bends, or tapers; Noise Displace moves vertices along normals with seeded noise; Weld merges nearby vertices. Each supports per-modifier Apply. |
-| Type a number during an action | Exact amount: units for Extrude, percent for Inset and Loop position. Enter applies. |
+| Type a number during an action | Exact amount: selected length unit for Extrude and Bevel, percent for Inset and Loop position. Enter applies. |
 | Vertex / Edge / Face buttons | Switch selection mode with the geometric mode icons; 1 / 2 / 3 are the keyboard shortcuts. |
 | Shift+Tab | Toggle grid snapping. |
 | Two-finger tap over a pane | Undo while a pane, such as UV or Paint, has focus. |
@@ -114,7 +118,7 @@ The Pencil toggle sits before Snap in the status bar and is stored in `localStor
 | R | Start a modal rotate. Without an axis constraint, rotation follows the pointer angle around the object pivot; moving counterclockwise on screen rotates counterclockwise. |
 | S | Start a modal scale. Without an axis constraint, scaling is uniform and follows the pointer distance from the object pivot. |
 | X / Y / Z during G/R/S | Constrain to an axis. Pressing the same axis again clears the constraint. |
-| Type a number during G/R/S | Exact amount: units for move, degrees for rotate, factor for scale. Move requires an axis constraint. |
+| Type a number during G/R/S | Exact amount: selected length unit for move, degrees for rotate, factor for scale. Move requires an axis constraint. |
 | Enter / left click | Commit the modal transform. |
 | Escape / right click | Cancel the modal transform and restore the previous pose. |
 | F | Frame the active object. |

@@ -2,6 +2,7 @@
   import type { EditorSession } from '../../editor/EditorSession.svelte';
   import SnapPopover from './SnapPopover.svelte';
   import { shortcut } from '../../input/shortcuts';
+  import { LENGTH_UNIT_LABELS, fromMeters } from '../../units/units';
 
   /** Session projection used by the status strip. */
   interface Props {
@@ -57,7 +58,7 @@
     >
       <span class="snap-dot" aria-hidden="true"></span>
       {session.snapshot.snapEnabled
-        ? `Snap ${session.snapshot.snapStep}`
+        ? `Snap ${fromMeters(session.snapshot.snapStep, session.snapshot.lengthUnit)} ${LENGTH_UNIT_LABELS[session.snapshot.lengthUnit]}`
         : 'Snap off'}
     </button>
   </div>

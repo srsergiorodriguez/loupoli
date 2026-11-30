@@ -1,3 +1,5 @@
+import type { LengthUnit } from '../units/units';
+
 /** Model-file formats offered by the shared export dialog. */
 export type ModelExportFormat = 'obj' | 'glb';
 
@@ -21,6 +23,8 @@ export interface ModelExportOptions {
   readonly unifyTextures: boolean;
   readonly atlasSize: TextureAtlasSize;
   readonly upAxis: 'y' | 'z';
+  /** OBJ output unit; internal geometry is always meters. */
+  readonly objUnit: LengthUnit;
   readonly scale: number;
   readonly includeAnimation: boolean;
   readonly clipMode: ExportClipMode;

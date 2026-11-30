@@ -117,6 +117,8 @@ Texture asset actions use visible commands: New and Duplicate sit together; Dele
 
 Snapping is global session state. Its compact status-bar control opens a single popover for world, UV, rotation, and scale-factor steps; the Transform section must not duplicate those controls. PS1 look is a preset inside the Render effects section under Render, not a standalone Inspector section.
 
+Project **Display units** live once in Scene (`m`, `cm`, `mm`). Internal geometry is always meters; all user-facing length fields, dimensions, snap labels, and action amounts convert at the presentation boundary. Import/export units are explicit and default to meters. Transform shows **Dimensions** as a read-only row; do not fake an editable size control. There is no unit toggle in the status bar, and no per-pane unit switch. OBJ import asks for source units; GLB is always meters.
+
 ## 9. Shared UI contracts
 
 These are mandatory reuse rules. A new surface that duplicates one of these patterns is incomplete.

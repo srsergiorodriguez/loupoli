@@ -1,12 +1,19 @@
 <script lang="ts">
   import type { MeshActionSnapshot } from '../../editor/types';
+  import {
+    LENGTH_UNIT_LABELS,
+    fromMeters,
+    lengthUnitPrecision,
+    type LengthUnit
+  } from '../../units/units';
 
   /** Transient readout for an armed or dragging ActionDock operation. */
   interface Props {
     state: MeshActionSnapshot | null;
+    lengthUnit: LengthUnit;
   }
 
-  let { state }: Props = $props();
+  let { state, lengthUnit }: Props = $props();
 
   const label = $derived(
     state?.kind === 'extrude'
@@ -39,7 +46,7 @@
       return '';
     }
     if (state.kind === 'extrude' || state.kind === 'bevel') {
-      return state.value.toFixed(3);
+      return `${fromMeters(state.value, lengthUnit).toFixed(lengthUnitPrecision(lengthUnit))} ${LENGTH_UNIT_LABELS[lengthUnit]}`;
     }
     return `${Math.round(state.value * 100)}%`;
   });

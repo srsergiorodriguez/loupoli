@@ -9,6 +9,10 @@
     UV_SNAP_STEPS
   } from '../../editor/types';
   import type { EditorSession } from '../../editor/EditorSession.svelte';
+  import {
+    LENGTH_UNIT_LABELS,
+    fromMeters
+  } from '../../units/units';
 
   /** Properties for the global snapping controls. */
   interface Props {
@@ -61,11 +65,11 @@
     onChange={(value) => session.setSnapEnabled(value)}
   />
   <SelectField
-    label="World"
+    label={`World (${LENGTH_UNIT_LABELS[session.snapshot.lengthUnit]})`}
     value={String(session.snapshot.snapStep)}
     options={GRID_SNAP_STEPS.map((step) => ({
       value: String(step),
-      label: String(step)
+      label: `${fromMeters(step, session.snapshot.lengthUnit)} ${LENGTH_UNIT_LABELS[session.snapshot.lengthUnit]}`
     }))}
     onChange={(value) => session.setSnapStep(Number(value))}
   />

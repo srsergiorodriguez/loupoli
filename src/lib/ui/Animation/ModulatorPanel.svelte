@@ -11,7 +11,9 @@
   import CreateRow from '../Primitives/CreateRow.svelte';
   import IconButton from '../Primitives/IconButton.svelte';
   import NumberField from '../Primitives/NumberField.svelte';
-  import Vector3Field from '../Primitives/Vector3Field.svelte';
+  import LengthField from '../Primitives/LengthField.svelte';
+  import Vector3LengthField from '../Primitives/Vector3LengthField.svelte';
+  import ModulatorValueField from './ModulatorValueField.svelte';
 
   /** Which target domain this panel edits. */
   type ModulatorScope = 'all' | 'camera' | 'non-camera';
@@ -29,6 +31,8 @@
     scope = 'all',
     targetId = ''
   }: Props = $props();
+
+  const lengthUnit = $derived(session.snapshot.lengthUnit);
 
   const allKindOptions = [
     { value: 'lfo', label: 'LFO' },
@@ -152,6 +156,11 @@
     return property === 'position' || property === 'rotation' || property === 'scale';
   }
 
+  /** Whether modulator amplitude/offset values are scene lengths. */
+  function isLengthProperty(modulator: AnimationModulatorSnapshot): boolean {
+    return modulator.property === 'position';
+  }
+
   function amplitudeLabel(modulator: AnimationModulatorSnapshot): string {
     if (modulator.property === 'rotation' || modulator.property === 'fov') {
       return 'Amplitude (°)';
@@ -159,17 +168,14 @@
     if (modulator.property === 'scale') {
       return 'Amplitude (×)';
     }
-    return modulator.targetKind === 'light' && modulator.property === 'intensity'
-      ? 'Amplitude'
-      : 'Amplitude (units)';
+    return isLengthProperty(modulator) ? 'Amplitude' : 'Amplitude';
   }
 
   function offsetLabel(modulator: AnimationModulatorSnapshot): string {
-    return modulator.property === 'rotation' || modulator.property === 'fov'
-      ? 'Offset (°)'
-      : modulator.targetKind === 'light' && modulator.property === 'intensity'
-        ? 'Offset'
-        : 'Offset (units)';
+    if (modulator.property === 'rotation' || modulator.property === 'fov') {
+      return 'Offset (°)';
+    }
+    return 'Offset';
   }
 
   function addModulator(): void {
@@ -394,23 +400,21 @@
               {/if}
               <label class="mod-number">
                 <span>{amplitudeLabel(modulator)}</span>
-                <NumberField
+                <ModulatorValueField
                   label="LFO amplitude"
                   value={modulator.amplitude}
-                  step={0.05}
-                  precision={3}
-                  framed
+                  isLength={isLengthProperty(modulator)}
+                  {lengthUnit}
                   onCommit={(value) => update(modulator, { amplitude: value })}
                 />
               </label>
               <label class="mod-number">
                 <span>{offsetLabel(modulator)}</span>
-                <NumberField
+                <ModulatorValueField
                   label="LFO offset"
                   value={modulator.offset}
-                  step={0.05}
-                  precision={3}
-                  framed
+                  isLength={isLengthProperty(modulator)}
+                  {lengthUnit}
                   onCommit={(value) => update(modulator, { offset: value })}
                 />
               </label>
@@ -453,23 +457,21 @@
               </label>
               <label class="mod-number">
                 <span>{amplitudeLabel(modulator)}</span>
-                <NumberField
+                <ModulatorValueField
                   label="Noise amplitude"
                   value={modulator.amplitude}
-                  step={0.05}
-                  precision={3}
-                  framed
+                  isLength={isLengthProperty(modulator)}
+                  {lengthUnit}
                   onCommit={(value) => update(modulator, { amplitude: value })}
                 />
               </label>
               <label class="mod-number">
                 <span>{offsetLabel(modulator)}</span>
-                <NumberField
+                <ModulatorValueField
                   label="Noise offset"
                   value={modulator.offset}
-                  step={0.05}
-                  precision={3}
-                  framed
+                  isLength={isLengthProperty(modulator)}
+                  {lengthUnit}
                   onCommit={(value) => update(modulator, { offset: value })}
                 />
               </label>
@@ -529,54 +531,53 @@
               </label>
               <label class="mod-number">
                 <span>{amplitudeLabel(modulator)}</span>
-                <NumberField
+                <ModulatorValueField
                   label="Envelope amplitude"
                   value={modulator.amplitude}
-                  step={0.05}
-                  precision={3}
-                  framed
+                  isLength={isLengthProperty(modulator)}
+                  {lengthUnit}
                   onCommit={(value) => update(modulator, { amplitude: value })}
                 />
               </label>
               <label class="mod-number">
                 <span>{offsetLabel(modulator)}</span>
-                <NumberField
+                <ModulatorValueField
                   label="Envelope offset"
                   value={modulator.offset}
-                  step={0.05}
-                  precision={3}
-                  framed
+                  isLength={isLengthProperty(modulator)}
+                  {lengthUnit}
                   onCommit={(value) => update(modulator, { offset: value })}
                 />
               </label>
             </div>
           {:else if modulator.kind === 'orbit'}
-            <Vector3Field
+            <Vector3LengthField
               label="Pivot"
               values={modulator.pivot}
-              step={0.1}
+              {lengthUnit}
+              stepMeters={0.01}
               onCommit={(value) => update(modulator, { pivot: value })}
             />
             <div class="mod-number-grid">
               <label class="mod-number">
-                <span>Radius (units)</span>
-                <NumberField
+                <span>Radius</span>
+                <LengthField
                   label="Orbit radius"
                   value={modulator.radius}
-                  step={0.1}
-                  precision={2}
+                  {lengthUnit}
+                  stepMeters={0.01}
                   min={0}
                   framed
                   onCommit={(value) => update(modulator, { radius: value })}
                 />
               </label>
               <label class="mod-number">
-                <span>Height (units)</span>
-                <NumberField
+                <span>Height</span>
+                <LengthField
                   label="Orbit height"
                   value={modulator.height}
-                  step={0.1}
-                  precision={2}
+                  {lengthUnit}
+                  stepMeters={0.01}
                   framed
                   onCommit={(value) => update(modulator, { height: value })}
                 />

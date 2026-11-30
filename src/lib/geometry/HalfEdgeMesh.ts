@@ -104,6 +104,9 @@ export class HalfEdgeMesh {
   readonly boundaryEdgeCount: number;
 
   private revision = 0;
+  private boundsRevision = -1;
+  private boundsMin: Vec3 = [0, 0, 0];
+  private boundsMax: Vec3 = [0, 0, 0];
 
   private constructor(columns: HalfEdgeColumns) {
     this.positions = columns.positions;
@@ -869,8 +872,14 @@ export class HalfEdgeMesh {
     return [nx / length, ny / length, nz / length];
   }
 
-  /** Axis-aligned bounds used for camera framing. */
+  /** Axis-aligned bounds used for camera framing and dimension readouts. */
   getBounds(): { min: Vec3; max: Vec3 } {
+    if (this.boundsRevision === this.revision) {
+      return {
+        min: [...this.boundsMin] as Vec3,
+        max: [...this.boundsMax] as Vec3
+      };
+    }
     const min: Vec3 = [Infinity, Infinity, Infinity];
     const max: Vec3 = [-Infinity, -Infinity, -Infinity];
 
@@ -883,7 +892,10 @@ export class HalfEdgeMesh {
       }
     }
 
-    return { min, max };
+    this.boundsRevision = this.revision;
+    this.boundsMin = min;
+    this.boundsMax = max;
+    return { min: [...min] as Vec3, max: [...max] as Vec3 };
   }
 
   /**

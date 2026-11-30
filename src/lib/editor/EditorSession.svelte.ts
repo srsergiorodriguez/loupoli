@@ -4,6 +4,7 @@ import type { PaintSample } from '../paint/types';
 import type { NodeTransform, SelectionMode } from '../scene/MeshNode';
 import type { EditorRuntime } from './EditorRuntime';
 import { workspaceCan, type WorkspaceCapability } from './workspaces';
+import type { LengthUnit } from '../units/units';
 import type {
   ModelExportOptions,
   ModelExportScope
@@ -120,6 +121,9 @@ const INITIAL_SNAPSHOT: EditorSnapshot = {
   textureActiveId: null,
   textureSize: 0,
   textureHeight: 0,
+  lengthUnit: 'm',
+  activeDimensions: null,
+  pendingObjImport: null,
   activeTransform: null,
   globalTransform: null,
   transformOrientation: 'global',
@@ -736,6 +740,18 @@ export class EditorSession {
 
   setPaintTool(tool: 'brush' | 'eraser' | 'clone' | 'line' | 'rectangle' | 'ellipse' | 'gradient' | 'fill'): void {
     this.runtime?.setPaintTool(tool);
+  }
+
+  setLengthUnit(unit: LengthUnit): void {
+    this.runtime?.setLengthUnit(unit);
+  }
+
+  confirmObjImport(unit: LengthUnit): Promise<void> {
+    return this.runtime?.confirmObjImport(unit) ?? Promise.resolve();
+  }
+
+  cancelObjImport(): void {
+    this.runtime?.cancelObjImport();
   }
 
   setPaintCloneSourceAtCanvas(

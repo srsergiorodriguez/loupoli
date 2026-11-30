@@ -7,6 +7,10 @@
   import Switch from '../Primitives/Switch.svelte';
   import type { AnimationClipSummary } from '../../editor/types';
   import {
+    LENGTH_UNITS,
+    type LengthUnit
+  } from '../../units/units';
+  import {
     type ModelExportFormat,
     type ModelExportOptions,
     type ModelExportScope,
@@ -46,6 +50,7 @@
   let unifyTextures = $state(false);
   let atlasSize = $state<TextureAtlasSize>('auto');
   let upAxis = $state<'y' | 'z'>('y');
+  let objUnit = $state<LengthUnit>('m');
   let scale = $state(1);
   let includeAnimation = $state(true);
   let clipMode = $state<'active' | 'all'>('all');
@@ -128,6 +133,7 @@
       unifyTextures,
       atlasSize,
       upAxis,
+      objUnit,
       scale,
       includeAnimation,
       clipMode,
@@ -168,7 +174,7 @@
   />
 
   {#if format === 'obj'}
-    <div class="export-grid">
+    <div class="export-grid export-grid--obj">
       <SelectField
         label="Up axis"
         value={upAxis}
@@ -177,6 +183,12 @@
           { value: 'z', label: 'Z up' }
         ]}
         onChange={(value) => (upAxis = value === 'z' ? 'z' : 'y')}
+      />
+      <SelectField
+        label="Units"
+        value={objUnit}
+        options={LENGTH_UNITS.map((unit) => ({ value: unit, label: unit }))}
+        onChange={(value) => (objUnit = value as LengthUnit)}
       />
       <label class="export-field">
         <span>Scale</span>
@@ -191,6 +203,14 @@
         />
       </label>
     </div>
+    <p class="hint">
+      Scene units are metres. Choose centimetres for a centimetre-based target
+      such as Unreal; the extra Scale multiplies the result.
+    </p>
+  {/if}
+
+  {#if format === 'glb'}
+    <p class="hint">GLB linear distances are exported in metres, per the glTF standard.</p>
   {/if}
 
   {#if hasTexture}
@@ -383,6 +403,10 @@
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: var(--space-2);
+  }
+
+  .export-grid--obj {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
   .export-section {

@@ -74,6 +74,16 @@ describe('.lpoli', () => {
   });
 
 
+  it('round-trips an optional project display unit', () => {
+    const document = makeDocument();
+    const decoded = decodeLpoly(
+      encodeLpoly(document, { ...SETTINGS, lengthUnit: 'cm' })
+    );
+    expect(decoded.settings.lengthUnit).toBe('cm');
+    const legacy = decodeLpoly(encodeLpoly(document, SETTINGS));
+    expect(legacy.settings.lengthUnit).toBeUndefined();
+  });
+
   it('round-trips a render-effects stack', () => {
     const document = makeDocument();
     const settings: ProjectSettings = {

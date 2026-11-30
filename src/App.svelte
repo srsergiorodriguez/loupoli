@@ -390,14 +390,20 @@
         </svg>
       {/if}
 
-      <TransformHud modal={session.snapshot.modalTransform} />
+      <TransformHud
+        modal={session.snapshot.modalTransform}
+        lengthUnit={session.snapshot.lengthUnit}
+      />
       {#if !session.snapshot.uvOpen &&
         session.snapshot.workspace === 'model' &&
         activeReference === null &&
         !annotationsActive}
         <ActionDock {session} />
       {/if}
-      <ActionHud state={session.snapshot.actionState} />
+      <ActionHud
+        state={session.snapshot.actionState}
+        lengthUnit={session.snapshot.lengthUnit}
+      />
       {#if !session.snapshot.paneMaximized &&
         (session.snapshot.workspace === 'animation' ||
           ((session.snapshot.workspace === 'render' ||

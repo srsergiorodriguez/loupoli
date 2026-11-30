@@ -154,6 +154,15 @@ import {
   type PaintSample,
   type PaintTool
 } from '../paint/types';
+import {
+  DEFAULT_LENGTH_UNIT,
+  LENGTH_UNIT_METERS,
+  isLengthUnit,
+  normalizeLengthUnit,
+  lengthExportScale,
+  toMeters,
+  type LengthUnit
+} from '../units/units';
 import { imageFitRect, type ImageFitMode, type ImageFitOptions } from '../texture/imageFit';
 import {
   appendNativeMp4,
@@ -789,6 +798,8 @@ export class EditorRuntime {
   private uvBrushSize = 36;
   private uvBrushOpacity = 1;
   private paintTool: PaintTool = 'brush';
+  private lengthUnit: LengthUnit = DEFAULT_LENGTH_UNIT;
+  private pendingObjImportFile: { name: string; text: string } | null = null;
   private paintSelectionMode: PaintSelectionMode | null = null;
   private paintSelection: PaintSelection | null = null;
   private paintSelectionNodeId: string | null = null;
@@ -1236,6 +1247,11 @@ export class EditorRuntime {
             triangles: evaluated.mesh.topologyTriangleCount
           }
         : EMPTY_COUNTS,
+      lengthUnit: this.lengthUnit,
+      activeDimensions: this.activeDimensionsSnapshot(activeTransformValue?.scale),
+      pendingObjImport: this.pendingObjImportFile
+        ? { name: this.pendingObjImportFile.name }
+        : null,
       activeTransform: activeTransformValue,
       globalTransform,
       transformOrientation: this.transformOrientation,
@@ -2951,6 +2967,8 @@ export class EditorRuntime {
     this.document.ambientOcclusion = { ...fresh.ambientOcclusion };
     this.document.fog = { ...fresh.fog };
     this.projectName = 'Untitled';
+    this.lengthUnit = DEFAULT_LENGTH_UNIT;
+    this.pendingObjImportFile = null;
     this.activeGroupId = null;
     this.activeLightId = this.document.lights[0]?.id ?? null;
     this.activeCameraId = this.document.cameras[0]?.id ?? null;
@@ -4007,6 +4025,16 @@ export class EditorRuntime {
 
   setUvBrushOpacity(opacity: number): void {
     this.uvBrushOpacity = Math.min(1, Math.max(0.01, opacity));
+    this.publish();
+  }
+
+  /** Change the project's display unit without changing geometry. */
+  setLengthUnit(unit: LengthUnit): void {
+    if (!isLengthUnit(unit) || unit === this.lengthUnit) {
+      return;
+    }
+    this.lengthUnit = unit;
+    this.autosave.markSettingsDirty();
     this.publish();
   }
 
@@ -11029,7 +11057,7 @@ export class EditorRuntime {
     }
   }
 
-  /** Import a Wavefront OBJ as one undoable scene transaction. */
+  /** Choose an OBJ file, then let the UI confirm its source units. */
   async importObj(): Promise<void> {
     if (this.fileBusy) {
       return;
@@ -11043,15 +11071,38 @@ export class EditorRuntime {
         return;
       }
       const text = new TextDecoder().decode(file.bytes);
-      const nodes = importObjNodes(text, '', { upAxis: 'y', scale: 1 });
+      this.pendingObjImportFile = { name: file.name, text };
+      this.notify('info', 'OBJ ready', 'Choose the file’s source units to import.');
+    } catch (error) {
+      const message = this.errorMessage(error);
+      this.projectError = message;
+      this.notify('error', 'OBJ open failed', message);
+    } finally {
+      this.fileBusy = false;
+      this.publish();
+    }
+  }
+
+  /** Import the staged OBJ using its declared source unit. */
+  async confirmObjImport(unit: LengthUnit): Promise<void> {
+    const pending = this.pendingObjImportFile;
+    if (!pending || this.fileBusy || !isLengthUnit(unit)) {
+      return;
+    }
+    this.fileBusy = true;
+    this.projectError = null;
+    this.publish();
+    try {
+      const nodes = importObjNodes(pending.text, '', {
+        upAxis: 'y',
+        scale: LENGTH_UNIT_METERS[unit]
+      });
       const start = this.document.nodes.length;
       const commands = nodes.map(
         (node, index) =>
           new CreateMeshNodeCommand(this.document, node, start + index)
       );
-      this.history.execute(
-        new CompositeCommand('Import OBJ', commands)
-      );
+      this.history.execute(new CompositeCommand('Import OBJ', commands));
       this.activeGroupId = null;
       this.activeNodeId = nodes[0]?.id ?? this.activeNodeId;
       this.selectedNodeIds.clear();
@@ -11060,12 +11111,12 @@ export class EditorRuntime {
       }
       this.selection.setContext(this.activeNodeId, 'vertex');
       this.renderer.frameActiveNode();
+      this.pendingObjImportFile = null;
       this.notify(
         'success',
         'OBJ imported',
-        `${nodes.length} object${nodes.length === 1 ? '' : 's'}`
+        `${nodes.length} object${nodes.length === 1 ? '' : 's'} · ${unit} source`
       );
-      this.publish();
     } catch (error) {
       const message = this.errorMessage(error);
       this.projectError = message;
@@ -11074,6 +11125,15 @@ export class EditorRuntime {
       this.fileBusy = false;
       this.publish();
     }
+  }
+
+  /** Dismiss the staged OBJ without changing the scene. */
+  cancelObjImport(): void {
+    if (!this.pendingObjImportFile || this.fileBusy) {
+      return;
+    }
+    this.pendingObjImportFile = null;
+    this.publish();
   }
 
   /** Import a binary glTF as one undoable scene transaction. */
@@ -11337,7 +11397,8 @@ export class EditorRuntime {
         : new Map<string, ObjTextureFile>();
       const result = exportObj(requested, this.document.groups, {
         upAxis: options?.upAxis ?? 'y',
-        scale: options?.scale ?? 1,
+        scale:
+          (options?.scale ?? 1) * lengthExportScale(options?.objUnit ?? 'm'),
         mtlName: `${base}.mtl`,
         includeTextures,
         textures,
@@ -11453,6 +11514,7 @@ export class EditorRuntime {
         const result = exportObj(requested, this.document.groups, {
           upAxis: 'y',
           mtlName,
+          scale: lengthExportScale(options.objUnit ?? 'm'),
           includeTextures,
           textures,
           pose: this.animationPose,
@@ -16065,17 +16127,21 @@ export class EditorRuntime {
     if (!drag) {
       return;
     }
-    const parsed = Number(drag.numeric);
+    const parsedDisplay = Number(drag.numeric);
     let value = drag.startValue;
-    if (drag.numeric.length > 0 && Number.isFinite(parsed)) {
-      if (drag.kind === 'extrude') {
-        value = Math.min(8, Math.max(-8, parsed));
-        if (Math.abs(value) < 0.001) {
-          value = parsed < 0 ? -0.001 : 0.001;
+    if (drag.numeric.length > 0 && Number.isFinite(parsedDisplay)) {
+      if (drag.kind === 'extrude' || drag.kind === 'bevel') {
+        const parsed = toMeters(parsedDisplay, this.lengthUnit);
+        if (drag.kind === 'extrude') {
+          value = Math.min(8, Math.max(-8, parsed));
+          if (Math.abs(value) < 0.001) {
+            value = parsed < 0 ? -0.001 : 0.001;
+          }
+        } else {
+          value = Math.min(4, Math.max(0.001, parsed));
         }
-      } else if (drag.kind === 'bevel') {
-        value = Math.min(4, Math.max(0.001, parsed));
       } else {
+        const parsed = parsedDisplay;
         value = Math.min(0.95, Math.max(0.01, parsed / 100));
         if (drag.kind === 'inset') {
           value = Math.min(0.9, value);
@@ -16149,10 +16215,14 @@ export class EditorRuntime {
       return;
     }
     const next = this.cloneTransform(modal.before);
-    const numeric =
+    const numericDisplay =
       modal.numeric.length > 0 && Number.isFinite(Number(modal.numeric))
         ? Number(modal.numeric)
         : null;
+    const numeric =
+      numericDisplay !== null && modal.kind === 'translate'
+        ? toMeters(numericDisplay, this.lengthUnit)
+        : numericDisplay;
     const parentInverse = modal.parentQuaternion.clone().invert();
     const axisVector = modal.axis ? GIZMO_AXIS_VECTORS[modal.axis] : null;
     const axisWorld = axisVector
@@ -17779,6 +17849,28 @@ export class EditorRuntime {
     this.syncAnnotationOverlay();
   }
 
+  /** Current object size in local axes, in internal meters. */
+  private activeDimensionsSnapshot(
+    poseScale?: readonly [number, number, number]
+  ): [number, number, number] | null {
+    const node = this.activeGroupId === null ? this.getActiveNode() : null;
+    if (!node || node.reference) {
+      return null;
+    }
+    const evaluated = node.getEvaluatedMesh();
+    if (evaluated.error) {
+      return null;
+    }
+    const bounds = evaluated.mesh.getBounds();
+    const scale = poseScale ?? node.transform.scale;
+    const dimensions: [number, number, number] = [
+      Math.abs(bounds.max[0] - bounds.min[0]) * Math.abs(scale[0]),
+      Math.abs(bounds.max[1] - bounds.min[1]) * Math.abs(scale[1]),
+      Math.abs(bounds.max[2] - bounds.min[2]) * Math.abs(scale[2])
+    ];
+    return dimensions.every(Number.isFinite) ? dimensions : null;
+  }
+
   private cloneTransform(transform: NodeTransform): NodeTransform {
     return {
       position: [...transform.position],
@@ -17792,7 +17884,8 @@ export class EditorRuntime {
       shading: this.shading,
       ps1Snap: this.ps1Snap,
       ps1Affine: this.ps1Affine,
-      renderEffects: this.renderEffects.map((effect) => ({ ...effect }))
+      renderEffects: this.renderEffects.map((effect) => ({ ...effect })),
+      lengthUnit: this.lengthUnit
     };
   }
 
@@ -17881,6 +17974,8 @@ export class EditorRuntime {
     this.document.ambientOcclusion = { ...decoded.document.ambientOcclusion };
     this.document.fog = { ...decoded.document.fog };
     this.projectName = name;
+    this.lengthUnit = normalizeLengthUnit(decoded.settings.lengthUnit);
+    this.pendingObjImportFile = null;
     this.activeGroupId = null;
     this.activeLightId = this.document.lights[0]?.id ?? null;
     this.activeCameraId = this.document.cameras[0]?.id ?? null;

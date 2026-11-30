@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { exportObj, importObjNodes, parseMtl, parseObj } from './obj';
+import { LENGTH_UNIT_METERS } from '../units/units';
 import { createModifier } from '../geometry/modifiers';
 
 const CUBE_OBJ = `
@@ -91,6 +92,18 @@ describe('OBJ interchange', () => {
     expect(exported.mtl).toContain('Ks 0 0 0');
     expect(exported.mtl).toContain('Ns 0');
     expect(exported.textures).toEqual([texture]);
+  });
+
+  it('converts centimeter OBJ coordinates into meter scene units', () => {
+    const obj = ['v 100 0 0', 'v 100 10 0', 'v 0 10 0', 'f 1 2 3'].join('\n');
+    const nodes = importObjNodes(obj, '', {
+      upAxis: 'z',
+      scale: LENGTH_UNIT_METERS.cm
+    });
+    const position = nodes[0].mesh.getVertexPosition(0);
+    expect(position[0]).toBeCloseTo(1);
+    expect(position[1]).toBeCloseTo(0);
+    expect(position[2]).toBeCloseTo(0);
   });
 
   it('applies an export atlas UV transform and one map_Kd texture', () => {

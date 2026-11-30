@@ -1,12 +1,19 @@
 <script lang="ts">
   import type { ModalTransformSnapshot } from '../../editor/types';
+  import {
+    LENGTH_UNIT_LABELS,
+    fromMeters,
+    lengthUnitPrecision,
+    type LengthUnit
+  } from '../../units/units';
 
   /** Props for the transient desktop transform readout. */
   interface Props {
     modal: ModalTransformSnapshot | null;
+    lengthUnit: LengthUnit;
   }
 
-  let { modal }: Props = $props();
+  let { modal, lengthUnit }: Props = $props();
 
   const operationLabel = $derived(
     modal?.kind === 'translate'
@@ -29,7 +36,7 @@
         ? `${modal.numeric}°`
         : modal.kind === 'scale'
           ? `${modal.numeric}×`
-          : modal.numeric;
+          : `${modal.numeric} ${LENGTH_UNIT_LABELS[lengthUnit]}`;
     }
     if (modal.kind === 'rotate') {
       return `${modal.value.toFixed(1)}°`;
@@ -37,7 +44,7 @@
     if (modal.kind === 'scale') {
       return `${modal.value.toFixed(3)}×`;
     }
-    return modal.value.toFixed(3);
+    return `${fromMeters(modal.value, lengthUnit).toFixed(lengthUnitPrecision(lengthUnit))} ${LENGTH_UNIT_LABELS[lengthUnit]}`;
   });
 
   const hint = $derived(

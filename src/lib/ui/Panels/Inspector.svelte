@@ -6,6 +6,9 @@
   import Switch from '../Primitives/Switch.svelte';
   import { BRUSH_PRESETS } from '../../paint/presets';
   import Vector3Field from '../Primitives/Vector3Field.svelte';
+  import Vector3LengthField from '../Primitives/Vector3LengthField.svelte';
+  import Vector3Readout from '../Primitives/Vector3Readout.svelte';
+  import LengthField from '../Primitives/LengthField.svelte';
   import SegmentedControl from '../Primitives/SegmentedControl.svelte';
   import NumberField from '../Primitives/NumberField.svelte';
   import SliderField from '../Primitives/SliderField.svelte';
@@ -28,6 +31,7 @@
   import RenderEffectsPanel from '../Render/RenderEffectsPanel.svelte';
   import NewTextureDialog from './NewTextureDialog.svelte';
   import ImageImportDialog from './ImageImportDialog.svelte';
+  import ObjImportDialog from './ObjImportDialog.svelte';
   import type { ObjExportScope } from '../../io/obj';
   import InlineNameField from '../Primitives/InlineNameField.svelte';
   import OutlinerRow from '../Primitives/OutlinerRow.svelte';
@@ -40,6 +44,7 @@
   import type { EditorSession } from '../../editor/EditorSession.svelte';
   import type { TextureEffect } from '../../texture/effects';
   import { formatAnimationDuration } from '../../animation/formatDuration';
+  import { LENGTH_UNITS, type LengthUnit } from '../../units/units';
   import {
     type AnimationTrackSummary,
     type AxisLock,
@@ -91,6 +96,12 @@
   );
   const selectedPosition = $derived(session.snapshot.selectedPosition);
   const activeTransform = $derived(session.snapshot.activeTransform);
+  const lengthUnit = $derived(session.snapshot.lengthUnit);
+  const activeDimensions = $derived(session.snapshot.activeDimensions);
+  const lengthUnitOptions = LENGTH_UNITS.map((unit) => ({
+    id: unit,
+    label: unit
+  }));
   const globalTransform = $derived(session.snapshot.globalTransform);
   const transformValueSpace = $derived(
     session.snapshot.transformValueSpace
@@ -490,6 +501,7 @@
   let objFramesIncludeTexture = $state(true);
   let objFramesUnifyTextures = $state(false);
   let objFramesAtlasSize = $state<import('../../io/exportOptions').TextureAtlasSize>('auto');
+  let objFramesObjUnit = $state<LengthUnit>('m');
   const objFramesHasTexture = $derived(
     objFramesScope === 'active'
       ? activeNode?.textureId != null
@@ -526,6 +538,7 @@
     objFramesIncludeTexture = true;
     objFramesUnifyTextures = false;
     objFramesAtlasSize = 'auto';
+    objFramesObjUnit = 'm';
     objFramesOpen = true;
   }
 
@@ -548,7 +561,8 @@
       keyedOnly: objFramesMode === 'keyed',
       includeTextures: objFramesIncludeTexture,
       unifyTextures: objFramesUnifyTextures,
-      atlasSize: objFramesAtlasSize
+      atlasSize: objFramesAtlasSize,
+      objUnit: objFramesObjUnit
     });
     objFramesOpen = false;
   }
@@ -1058,6 +1072,21 @@
           <p class="hint">Editor-only; excluded from renders and exports.</p>
         </div>
       {/if}
+
+      <div class="unit-settings">
+        <div class="unit-settings-head">
+          <span>Display units</span>
+          <span>1 unit = 1 m</span>
+        </div>
+        <SegmentedControl
+          label="Project display units"
+          options={lengthUnitOptions}
+          value={lengthUnit}
+          variant="workspace"
+          onSelect={(unit) => session.setLengthUnit(unit as LengthUnit)}
+        />
+        <p class="hint">Geometry stays in metres internally; grid cells are 1 m. Units affect editing fields; imports and exports choose units explicitly.</p>
+      </div>
 
       <ActionRow>
         <ActionMenu
@@ -1825,16 +1854,18 @@
             />
             <span class="texture-kind">perspective</span>
           </div>
-          <Vector3Field
+          <Vector3LengthField
             label="Position"
             values={activeCamera.position}
-            step={0.1}
+            {lengthUnit}
+            stepMeters={0.01}
             onCommit={(value) => session.updateActiveCamera({ position: value })}
           />
-          <Vector3Field
+          <Vector3LengthField
             label="Target"
             values={activeCamera.target}
-            step={0.1}
+            {lengthUnit}
+            stepMeters={0.01}
             onCommit={(value) => session.updateActiveCamera({ target: value })}
           />
           <SliderField
@@ -2120,22 +2151,22 @@
           {#if session.snapshot.fog.mode === 'linear'}
             <div class="render-field">
               <span>Near</span>
-              <NumberField
+              <LengthField
                 label="Fog near"
                 value={session.snapshot.fog.near}
-                step={0.1}
-                precision={2}
+                {lengthUnit}
+                stepMeters={0.1}
                 min={0}
                 onCommit={(value) => session.setFog({ near: value })}
               />
             </div>
             <div class="render-field">
               <span>Far</span>
-              <NumberField
+              <LengthField
                 label="Fog far"
                 value={session.snapshot.fog.far}
-                step={0.1}
-                precision={2}
+                {lengthUnit}
+                stepMeters={0.1}
                 min={0.01}
                 onCommit={(value) => session.setFog({ far: value })}
               />
@@ -2231,10 +2262,11 @@
             step={0.01}
             onChange={(value) => session.updateActiveLight({ intensity: value })}
           />
-          <Vector3Field
+          <Vector3LengthField
             label="Position"
             values={activeLight.position}
-            step={0.1}
+            {lengthUnit}
+            stepMeters={0.01}
             onCommit={(value) => session.updateActiveLight({ position: value })}
           />
           {#if activeLight.kind === 'directional'}
@@ -2307,11 +2339,11 @@
           />
           <div class="render-field">
             <span>Distance</span>
-            <NumberField
+            <LengthField
               label="AO distance"
               value={session.snapshot.ambientOcclusion.distance}
-              step={0.1}
-              precision={2}
+              {lengthUnit}
+              stepMeters={0.1}
               min={0.01}
               max={20}
               onCommit={(value) =>
@@ -2320,11 +2352,11 @@
           </div>
           <div class="render-field">
             <span>Bias</span>
-            <NumberField
+            <LengthField
               label="AO bias"
               value={session.snapshot.ambientOcclusion.bias}
-              step={0.001}
-              precision={3}
+              {lengthUnit}
+              stepMeters={0.001}
               min={0}
               max={0.2}
               onCommit={(value) =>
@@ -2508,11 +2540,11 @@
       {#if canEdit3d && session.snapshot.selectionMode === 'vertex' && selectionCount === 1 && selectedPosition}
         <div class="selection-block">
           <span class="selection-group-label">Position (object)</span>
-          <Vector3Field
+          <Vector3LengthField
             label="Position"
             values={selectedPosition}
-            step={0.1}
-            precision={3}
+            {lengthUnit}
+            stepMeters={0.01}
             onCommit={(position) => session.setSelectedVertexPosition(position)}
           />
           <div class="axis-lock" role="group" aria-label="Vertex move axis lock">
@@ -2838,11 +2870,11 @@
         {/if}
         {#if activeTransform}
           <div class="transform-stack">
-            <Vector3Field
+            <Vector3LengthField
               label="Position"
               values={displayTransform?.position ?? activeTransform.position}
-              step={0.1}
-              precision={3}
+              {lengthUnit}
+              stepMeters={0.01}
               onCommit={commitPosition}
             />
             <Vector3Field
@@ -2861,6 +2893,13 @@
               min={0.001}
               onCommit={commitScale}
             />
+            {#if activeDimensions}
+              <Vector3Readout
+                label="Dimensions"
+                values={activeDimensions}
+                {lengthUnit}
+              />
+            {/if}
           </div>
           {#if activeNodeId !== null}
             {@render applyTransformsAction()}
@@ -2981,11 +3020,11 @@
                       </div>
                       <label class="modifier-field">
                         <span>Merge threshold</span>
-                        <NumberField
+                        <LengthField
                           value={modifier.mergeThreshold}
                           label="Mirror merge threshold"
-                          step={0.001}
-                          precision={4}
+                          {lengthUnit}
+                          stepMeters={0.001}
                           min={0.000001}
                           max={10}
                           framed
@@ -3037,11 +3076,11 @@
                       </label>
                       <label class="modifier-field">
                         <span>X spacing</span>
-                        <NumberField
+                        <LengthField
                           value={modifier.spacingX}
                           label="Grid array X spacing"
-                          step={0.1}
-                          precision={3}
+                          {lengthUnit}
+                          stepMeters={0.1}
                           framed
                           onCommit={(value) =>
                             updateModifierNumber(modifier.id, 'spacingX', value)}
@@ -3049,11 +3088,11 @@
                       </label>
                       <label class="modifier-field">
                         <span>Y spacing</span>
-                        <NumberField
+                        <LengthField
                           value={modifier.spacingY}
                           label="Grid array Y spacing"
-                          step={0.1}
-                          precision={3}
+                          {lengthUnit}
+                          stepMeters={0.1}
                           framed
                           onCommit={(value) =>
                             updateModifierNumber(modifier.id, 'spacingY', value)}
@@ -3141,11 +3180,11 @@
                     {:else if modifier.type === 'noise-displace'}
                       <label class="modifier-field">
                         <span>Strength</span>
-                        <NumberField
+                        <LengthField
                           value={modifier.strength}
                           label="Noise displacement strength"
-                          step={0.01}
-                          precision={3}
+                          {lengthUnit}
+                          stepMeters={0.01}
                           min={-100}
                           max={100}
                           framed
@@ -3162,6 +3201,7 @@
                           precision={2}
                           min={0.001}
                           max={100}
+                          unit="1/m"
                           framed
                           onCommit={(value) =>
                             updateModifierNumber(modifier.id, 'frequency', value)}
@@ -3182,11 +3222,11 @@
                     {:else if modifier.type === 'weld'}
                       <label class="modifier-field">
                         <span>Threshold</span>
-                        <NumberField
+                        <LengthField
                           value={modifier.threshold}
                           label="Weld distance threshold"
-                          step={0.001}
-                          precision={4}
+                          {lengthUnit}
+                          stepMeters={0.001}
                           min={0.00001}
                           max={10}
                           framed
@@ -3209,19 +3249,31 @@
                       </label>
                       <label class="modifier-field">
                         <span>{modifier.units === 'screen' ? 'Width' : 'Thickness'}</span>
-                        <NumberField
-                          value={modifier.thickness}
-                          label={modifier.units === 'screen'
-                            ? 'Outline width in pixels'
-                            : 'Outline thickness in world units'}
-                          step={modifier.units === 'screen' ? 0.5 : 0.005}
-                          precision={modifier.units === 'screen' ? 1 : 3}
-                          min={modifier.units === 'screen' ? 0.5 : 0.001}
-                          max={modifier.units === 'screen' ? 24 : 1}
-                          framed
-                          onCommit={(value) =>
-                            updateModifierNumber(modifier.id, 'thickness', value)}
-                        />
+                        {#if modifier.units === 'world'}
+                          <LengthField
+                            value={modifier.thickness}
+                            label="Outline thickness"
+                            {lengthUnit}
+                            stepMeters={0.005}
+                            min={0.001}
+                            max={1}
+                            framed
+                            onCommit={(value) =>
+                              updateModifierNumber(modifier.id, 'thickness', value)}
+                          />
+                        {:else}
+                          <NumberField
+                            value={modifier.thickness}
+                            label="Outline width in pixels"
+                            step={0.5}
+                            precision={1}
+                            min={0.5}
+                            max={24}
+                            framed
+                            onCommit={(value) =>
+                              updateModifierNumber(modifier.id, 'thickness', value)}
+                          />
+                        {/if}
                       </label>
                       <div class="modifier-switch">
                         <ColorField
@@ -3234,11 +3286,11 @@
                     {:else if modifier.type === 'solidify'}
                       <label class="modifier-field">
                         <span>Thickness</span>
-                        <NumberField
+                        <LengthField
                           value={modifier.thickness}
                           label="Solidify thickness"
-                          step={0.01}
-                          precision={3}
+                          {lengthUnit}
+                          stepMeters={0.01}
                           min={0.0001}
                           max={10}
                           framed
@@ -3760,6 +3812,14 @@
       {/key}
   </div>
 
+  {#if session.snapshot.pendingObjImport}
+    <ObjImportDialog
+      fileName={session.snapshot.pendingObjImport.name}
+      busy={session.snapshot.fileBusy}
+      onCancel={() => session.cancelObjImport()}
+      onImport={(unit) => void session.confirmObjImport(unit)}
+    />
+  {/if}
   {#if newTextureOpen}
     <NewTextureDialog
       onCancel={() => (newTextureOpen = false)}
@@ -3818,6 +3878,7 @@
       includeTexture={objFramesIncludeTexture}
       unifyTextures={objFramesUnifyTextures}
       atlasSize={objFramesAtlasSize}
+      objUnit={objFramesObjUnit}
       hasTexture={objFramesHasTexture}
       hasActive={activeNode !== null}
       hasSelected={selectedNodeIds.length > 0}
@@ -3831,6 +3892,7 @@
       onIncludeTextureChange={(value) => (objFramesIncludeTexture = value)}
       onUnifyTexturesChange={(value) => (objFramesUnifyTextures = value)}
       onAtlasSizeChange={(value) => (objFramesAtlasSize = value)}
+      onObjUnitChange={(unit) => (objFramesObjUnit = unit)}
       onCancel={() => (objFramesOpen = false)}
       onExport={() => void submitObjFramesExport()}
     />
@@ -3914,6 +3976,32 @@
     color: var(--text-tertiary);
     font-family: var(--font-mono);
     font-size: var(--text-2xs);
+  }
+
+  .unit-settings {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    padding-top: var(--space-2);
+    border-top: var(--hairline) solid var(--border-subtle);
+  }
+
+  .unit-settings-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    color: var(--text-tertiary);
+    font-family: var(--font-ui);
+    font-size: var(--text-2xs);
+    letter-spacing: var(--tracking-label);
+    text-transform: uppercase;
+  }
+
+  .unit-settings-head span:last-child {
+    color: var(--text-secondary);
+    font-family: var(--font-mono);
+    letter-spacing: 0;
   }
 
   .transform-stack {

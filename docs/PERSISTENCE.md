@@ -1,6 +1,6 @@
 # loupoli — Persistence and iOS Memory Safety
 
-**Status:** Phase 4 persistence plus Phase 5A lighting. New projects use the `.lpoli` extension; existing `.lpoly` files remain readable and migrate to `.lpoli` on the next save. The binary magic and internal format identifier remain `lpoly` for compatibility. Autosave, `.lpoli` v11, browser fallbacks, and Tauri byte I/O are implemented; groups, transforms, modifier stacks, seam flags, texture assets, node texture bindings, lights, ambient settings, and render cameras round-trip. The manifest may contain up to 32 cameras; older files without cameras receive a default camera. v11 stores the texture asset library, project audio assets and clip audio placements, lighting metadata, named animation clips, Mesh Motion pose tracks, keyed deformation tracks, texture-swap tracks, camera/light tracks, reference planes, annotations, and AO settings. Reference images use a dedicated reference texture role and stay out of model-texture pickers and exports. v10, v7, v6, v5, and v4 files remain readable; legacy v1/v2 compatibility is deferred. Minimal shape keys, visibility/order metadata, and shape-weight animation tracks round-trip as binary payload. See [PHASE5_LIGHTING.md](./PHASE5_LIGHTING.md).
+**Status:** Phase 4 persistence plus Phase 5A lighting. New projects use the `.lpoli` extension; existing `.lpoly` files remain readable and migrate to `.lpoli` on the next save. The binary magic and internal format identifier remain `lpoly` for compatibility. Autosave, `.lpoli` v11, browser fallbacks, and Tauri byte I/O are implemented; groups, transforms, modifier stacks, seam flags, texture assets, node texture bindings, lights, ambient settings, and render cameras round-trip. The manifest may contain up to 32 cameras; older files without cameras receive a default camera. v11 stores the texture asset library, project audio assets and clip audio placements, lighting metadata, the optional metric display unit, named animation clips, Mesh Motion pose tracks, keyed deformation tracks, texture-swap tracks, camera/light tracks, reference planes, annotations, and AO settings. Reference images use a dedicated reference texture role and stay out of model-texture pickers and exports. v10, v7, v6, v5, and v4 files remain readable; legacy v1/v2 compatibility is deferred. Minimal shape keys, visibility/order metadata, and shape-weight animation tracks round-trip as binary payload. See [PHASE5_LIGHTING.md](./PHASE5_LIGHTING.md).
 **Related:** [Docs index](./README.md) · [Plan](./PLAN.md) · [Architecture](./ARCHITECTURE.md) · [Design System](./DESIGN_SYSTEM.md) · [README](../README.md)
 
 ## Extension compatibility
@@ -104,7 +104,7 @@ Record key: **`current`**
 {
   version: 1,
   checkpoint: Uint8Array,      // complete .lpoli v11 bytes (texture asset and bake PNG chunks included)
-  settings: ProjectSettings,   // shading + PS1 flags + render effects
+  settings: ProjectSettings,   // shading + PS1 flags + render effects + display unit
   deltas: JournalPatch[],      // transitions since checkpoint
   updatedAt: number
 }
@@ -174,12 +174,13 @@ Rust also validates magic, version, header lengths, file length, and CRC before 
 ```json
 {
   "format": "lpoly",
-  "version": 4,
+  "version": 11,
   "settings": {
     "shading": "unlit",
     "ps1Snap": false,
     "ps1Affine": false,
-    "renderEffects": []
+    "renderEffects": [],
+    "lengthUnit": "m"
   },
   "textures": {
     "assets": [
@@ -290,7 +291,7 @@ After all mesh columns, v11 writes each texture asset layer's binary PNG in mani
 Each audio manifest record stores `id`, `name`, `mime`, `duration`, `bytesLength`, and 512 normalized waveform peaks. Each clip in the animation manifest may carry one `audio` placement (`assetId`, `startFrame`, `trimStart`, `trimEnd`, `gain`, `muted`); referenced assets must exist. The engine decodes only the active playback asset into an AudioBuffer; compressed source bytes remain authoritative.
 
 - v3 files read with default lighting; v4–v11 files restore lights and ambient. v5–v11 also restore animation clips.
-- v11 files restore texture assets, project audio assets, node bindings, lights, ambient settings, AO settings, animation clips (with clip audio placements), Mesh Motion, keyed deformation, texture swaps, camera/light tracks, reference planes, and annotations on open; v4–v11 remain readable; a project without textures resets to one default asset.
+- v11 files restore texture assets, project audio assets, node bindings, lights, ambient settings, AO settings, the optional display unit, animation clips (with clip audio placements), Mesh Motion, keyed deformation, texture swaps, camera/light tracks, reference planes, and annotations on open; v4–v11 remain readable; a project without textures resets to one default asset. Files written before the unit setting open as meters without rescaling their stored geometry.
 - Texture/bake/audio edits mark autosave dirty and force a fresh v11 checkpoint; recovery restores texture PNGs and audio source bytes.
 - Layer PNGs are never base64 or JSON strings.
 
