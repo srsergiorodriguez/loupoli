@@ -174,6 +174,9 @@
   {:else if name === 'grid'}
     <rect x="3.5" y="3.5" width="17" height="17" rx="1" />
     <path d="M3.5 9.2h17M3.5 14.8h17M9.2 3.5v17M14.8 3.5v17" />
+  {:else if name === 'triangulate'}
+    <path d="M4 6.5 12 3.5l8 4.5v8L12 20l-8-3.5v-10Z" />
+    <path d="M4 6.5 12 11l8-3M12 11v9M12 11 5.5 16" />
   {:else if name === 'pixel-grid'}
     <rect x="4" y="4" width="4" height="4" rx=".5" />
     <rect x="10" y="4" width="4" height="4" rx=".5" />

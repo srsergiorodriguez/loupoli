@@ -366,7 +366,7 @@
       }
       if (mode === 'edge') {
         return session.snapshot.workspace === 'model'
-          ? 'Fill or Grid Fill close the boundary; Loop Cut is here. Bevel is in the Action Dock.'
+          ? 'Fill modes close the boundary; Loop Cut is here. Bevel is in the Action Dock.'
           : 'Fill, Loop Cut, and Bevel are available in the Model workspace.';
       }
       if (mode === 'face') {
@@ -378,7 +378,7 @@
       return 'Shared with the 3D viewport.';
     }
     if (mode === 'edge') {
-      return 'Fill closes any boundary; Grid Fill uses quads on a four-sided rim; Bridge joins two loops.';
+      return 'Fill closes any rim; Grid Fill uses quads; Tri Fill triangulates; Bridge joins two loops.';
     }
     if (mode === 'vertex') {
       return 'Merge or transform the selected vertices.';
@@ -2626,6 +2626,13 @@
                   onActivate={() => session.gridFillSelectedBoundaryLoop()}
                 />
               {/if}
+              {#if canEditTopology && session.snapshot.selectedBoundaryEdges > 0}
+                <ActionButton
+                  label="Tri Fill"
+                  icon="triangulate"
+                  onActivate={() => session.triangulateSelectedBoundaryLoops()}
+                />
+              {/if}
               {#if session.snapshot.selectedBoundaryEdges > 1}
                 <ActionButton
                   label="Bridge"
@@ -2635,8 +2642,8 @@
               {/if}
             </ActionRow>
             <p class="hint">
-              Fill closes the boundary loop touched by the selection. Grid Fill
-              builds quads inside a four-sided rim; Bridge joins two loops.
+              Fill closes any rim; Grid Fill makes quads on a four-sided rim;
+              Tri Fill triangulates; Bridge joins two loops.
             </p>
           </div>
         {/if}

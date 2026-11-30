@@ -938,6 +938,170 @@ export function gridFillBoundaryLoop(
   return { mesh: result, faces: newFaces };
 }
 
+/** Result of triangulating selected open boundary loops. */
+export interface TriangulatedFillResult {
+  readonly mesh: HalfEdgeMesh;
+  /** Indices of the new triangle faces in deterministic loop order. */
+  readonly faces: readonly number[];
+}
+
+/** Signed area of a 2D polygon. */
+function polygonArea2D(points: readonly Vec2[]): number {
+  let area = 0;
+  for (let i = 0; i < points.length; i += 1) {
+    const a = points[i];
+    const b = points[(i + 1) % points.length];
+    area += a[0] * b[1] - b[0] * a[1];
+  }
+  return area / 2;
+}
+
+/** Barycentric point-in-triangle test with a small boundary tolerance. */
+function pointInTriangle2D(
+  point: Vec2,
+  a: Vec2,
+  b: Vec2,
+  c: Vec2
+): boolean {
+  const cross = (p: Vec2, q: Vec2, r: Vec2): number =>
+    (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
+  const total = cross(a, b, c);
+  if (Math.abs(total) <= 1e-12) {
+    return false;
+  }
+  const d1 = cross(a, b, point);
+  const d2 = cross(b, c, point);
+  const d3 = cross(c, a, point);
+  const hasNegative = d1 < -1e-10 || d2 < -1e-10 || d3 < -1e-10;
+  const hasPositive = d1 > 1e-10 || d2 > 1e-10 || d3 > 1e-10;
+  return !(hasNegative && hasPositive);
+}
+
+/**
+ * Ear-clip a simple 2D polygon into triangle index triples.
+ *
+ * The input winding may be either direction; the returned triangles preserve
+ * the input boundary winding. Degenerate, self-intersecting, or unsupported
+ * polygons are rejected rather than producing overlapping triangles.
+ */
+function triangulatePolygon2D(
+  points: readonly Vec2[]
+): [number, number, number][] {
+  const count = points.length;
+  if (count < 3) {
+    throw new Error('Triangulated Fill needs at least three boundary edges.');
+  }
+  const area = polygonArea2D(points);
+  if (Math.abs(area) <= 1e-12) {
+    throw new Error('Cannot triangulate a zero-area boundary loop.');
+  }
+  const clockwise = area < 0;
+  const order = Array.from({ length: count }, (_, index) => index);
+  if (clockwise) {
+    order.reverse();
+  }
+  const remaining = [...order];
+  const triangles: [number, number, number][] = [];
+  const cross = (prev: number, current: number, next: number): number => {
+    const a = points[prev];
+    const b = points[current];
+    const c = points[next];
+    return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+  };
+  while (remaining.length > 3) {
+    let clipped = false;
+    for (let i = 0; i < remaining.length; i += 1) {
+      const previous = remaining[(i - 1 + remaining.length) % remaining.length];
+      const current = remaining[i];
+      const next = remaining[(i + 1) % remaining.length];
+      if (cross(previous, current, next) <= 1e-10) {
+        continue;
+      }
+      let contains = false;
+      for (const candidate of remaining) {
+        if (candidate === previous || candidate === current || candidate === next) {
+          continue;
+        }
+        if (
+          pointInTriangle2D(
+            points[candidate],
+            points[previous],
+            points[current],
+            points[next]
+          )
+        ) {
+          contains = true;
+          break;
+        }
+      }
+      if (contains) {
+        continue;
+      }
+      triangles.push([previous, current, next]);
+      remaining.splice(i, 1);
+      clipped = true;
+      break;
+    }
+    if (!clipped) {
+      throw new Error('Cannot triangulate a self-intersecting boundary loop.');
+    }
+  }
+  if (remaining.length === 3) {
+    if (cross(remaining[0], remaining[1], remaining[2]) <= 1e-10) {
+      throw new Error('Cannot triangulate a degenerate boundary loop.');
+    }
+    triangles.push([remaining[0], remaining[1], remaining[2]]);
+  }
+  if (clockwise) {
+    for (const triangle of triangles) {
+      [triangle[1], triangle[2]] = [triangle[2], triangle[1]];
+    }
+  }
+  return triangles;
+}
+
+/**
+ * Triangulate the open boundary loops touched by selected edges.
+ *
+ * This is the triangle-fill counterpart to Blender's Alt+F Fill for complete
+ * simple perimeters. Each touched loop is filled independently with existing
+ * boundary vertices, material, seams, and planar per-corner UVs. Nested holes
+ * would require a constrained triangulation of the ring between loops and are
+ * intentionally not guessed here; use n-gon Fill or Bridge for that workflow.
+ */
+export function triangulatedFillBoundaryLoops(
+  mesh: HalfEdgeMesh,
+  indices: readonly number[]
+): TriangulatedFillResult {
+  const selected = new Set(indices);
+  if (selected.size === 0) {
+    throw new Error('Select at least one boundary edge to triangulate.');
+  }
+  const loops = touchedBoundaryLoops(mesh, selected, 'Triangulated Fill');
+  const faces: MeshFaceSpec[] = meshFaceSpecs(mesh);
+  const newFaces: number[] = [];
+  for (const loop of loops) {
+    const points = loop.vertices.map((vertex) => vertexPosition(mesh, vertex));
+    const normal = boundaryNormal(points);
+    const uvs = planarUvsForPoints(points, normal);
+    const triangles = triangulatePolygon2D(uvs);
+    const material = boundaryFaceMaterial(mesh, loop);
+    for (const triangle of triangles) {
+      faces.push({
+        corners: triangle.map((index) => ({
+          position: points[index],
+          uv: uvs[index]
+        })),
+        material
+      });
+      newFaces.push(faces.length - 1);
+    }
+  }
+  const result = HalfEdgeMesh.fromPolygons(faces);
+  transferSegmentSeams(mesh, result);
+  return { mesh: result, faces: newFaces };
+}
+
 /** Result of a face-region extrusion, including its new cap faces. */
 export interface FaceExtrudeResult {
   readonly mesh: HalfEdgeMesh;

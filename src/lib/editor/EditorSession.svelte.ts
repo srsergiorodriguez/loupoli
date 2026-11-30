@@ -1761,6 +1761,10 @@ export class EditorSession {
     this.runtime?.gridFillSelectedBoundaryLoop();
   }
 
+  triangulateSelectedBoundaryLoops(): void {
+    this.runtime?.triangulateSelectedBoundaryLoops();
+  }
+
   extrudeSelectedFaces(): void {
     this.runtime?.extrudeSelectedFaces();
   }

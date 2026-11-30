@@ -27,6 +27,7 @@ import {
   bridgeSelectedEdges,
   fillSelectedBoundaryLoops as fillBoundaryLoops,
   gridFillBoundaryLoop as gridFillBoundary,
+  triangulatedFillBoundaryLoops as triangulatedFillBoundary,
   deleteSelectedElements,
   deletionLabel,
   extrudeFaceRegion,
@@ -14130,6 +14131,48 @@ export class EditorRuntime {
       this.selection.clear();
       this.history.execute(
         new ReplaceMeshCommand(node, node.mesh, filled.mesh, label)
+      );
+      this.selection.setContext(node.id, 'face');
+      this.selection.setValues(filled.faces);
+      this.selectUvCornersForFaces(node, filled.faces);
+      this.syncScene();
+      this.publish();
+    } catch (error) {
+      this.projectError = this.errorMessage(error);
+      this.publish();
+    }
+  }
+
+  /** Triangulate every boundary loop touched by selected rim edges. */
+  triangulateSelectedBoundaryLoops(): void {
+    const node = this.getActiveNode();
+    if (
+      !workspaceCan(this.workspace, 'editTopology') ||
+      !node ||
+      node.reference ||
+      this.getActiveGroup() !== null
+    ) {
+      return;
+    }
+    if (this.selection.mode !== 'edge' || this.selection.count === 0) {
+      this.projectError = 'Tri Fill requires a boundary edge selection.';
+      this.publish();
+      return;
+    }
+    const indices = this.selection.values();
+    this.projectError = null;
+    try {
+      const filled = triangulatedFillBoundary(node.mesh, indices);
+      this.selection.clear();
+      this.history.execute(
+        new ReplaceMeshCommand(
+          node,
+          node.mesh,
+          filled.mesh,
+          filled.faces.length === 1
+            ? 'Triangulate fill'
+            : `Triangulate ${filled.faces.length} faces`
+        )
       );
       this.selection.setContext(node.id, 'face');
       this.selection.setValues(filled.faces);

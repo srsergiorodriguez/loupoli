@@ -9,10 +9,59 @@ import {
   extrudeSelectedFaces,
   fillSelectedBoundaryLoops,
   gridFillBoundaryLoop,
+  triangulatedFillBoundaryLoops,
   insetSelectedFace,
   loopCutFromEdge,
   mergeSelectedVertices
 } from './topology';
+
+/** Build a flat square ring whose inner eight-edge rim is a two-by-two grid. */
+function makeRoundedHoleRing(): { ring: HalfEdgeMesh; holeEdge: number } {
+  const outer = [
+    [-2, -2], [0, -2], [2, -2], [2, 0],
+    [2, 2], [0, 2], [-2, 2], [-2, 0]
+  ] as const;
+  const inner = [
+    [-1, -1], [0, -1], [1, -1], [1, 0],
+    [1, 1], [0, 1], [-1, 1], [-1, 0]
+  ] as const;
+  const faces: MeshFaceSpec[] = [];
+  for (let i = 0; i < 8; i += 1) {
+    const next = (i + 1) % 8;
+    faces.push({
+      corners: [
+        { position: [outer[i][0], outer[i][1], 0], uv: [0, 0] },
+        { position: [outer[next][0], outer[next][1], 0], uv: [1, 0] },
+        { position: [inner[next][0], inner[next][1], 0], uv: [1, 1] },
+        { position: [inner[i][0], inner[i][1], 0], uv: [0, 1] }
+      ],
+      material: 3
+    });
+  }
+  const ring = HalfEdgeMesh.fromPolygons(faces);
+  for (let edge = 0; edge < ring.edgeCount; edge += 1) {
+    const halfEdge = ring.edgeHalfEdge[edge];
+    if (
+      ring.heFace[halfEdge] !== -1 &&
+      ring.heFace[ring.heTwin[halfEdge]] !== -1
+    ) {
+      continue;
+    }
+    const boundary =
+      ring.heFace[halfEdge] === -1 ? halfEdge : ring.heTwin[halfEdge];
+    const a = ring.heOrigin[boundary];
+    const b = ring.heOrigin[ring.heNext[boundary]];
+    if (
+      Math.abs(ring.positions[a * 3]) <= 1.01 &&
+      Math.abs(ring.positions[a * 3 + 1]) <= 1.01 &&
+      Math.abs(ring.positions[b * 3]) <= 1.01 &&
+      Math.abs(ring.positions[b * 3 + 1]) <= 1.01
+    ) {
+      return { ring, holeEdge: edge };
+    }
+  }
+  throw new Error('Test ring has no inner boundary edge.');
+}
 
 describe('destructive element deletion', () => {
   it('removes selected faces and leaves valid boundary loops', () => {
@@ -126,51 +175,7 @@ describe('destructive element deletion', () => {
   });
 
   it('adds interior vertices for a subdivided rectangular rim', () => {
-    const outer = [
-      [-2, -2], [0, -2], [2, -2], [2, 0],
-      [2, 2], [0, 2], [-2, 2], [-2, 0]
-    ] as const;
-    const inner = [
-      [-1, -1], [0, -1], [1, -1], [1, 0],
-      [1, 1], [0, 1], [-1, 1], [-1, 0]
-    ] as const;
-    const faces: MeshFaceSpec[] = [];
-    for (let i = 0; i < 8; i += 1) {
-      const next = (i + 1) % 8;
-      faces.push({
-        corners: [
-          { position: [outer[i][0], outer[i][1], 0], uv: [0, 0] },
-          { position: [outer[next][0], outer[next][1], 0], uv: [1, 0] },
-          { position: [inner[next][0], inner[next][1], 0], uv: [1, 1] },
-          { position: [inner[i][0], inner[i][1], 0], uv: [0, 1] }
-        ],
-        material: 3
-      });
-    }
-    const ring = HalfEdgeMesh.fromPolygons(faces);
-    let holeEdge = -1;
-    for (let edge = 0; edge < ring.edgeCount; edge += 1) {
-      const halfEdge = ring.edgeHalfEdge[edge];
-      if (
-        ring.heFace[halfEdge] !== -1 &&
-        ring.heFace[ring.heTwin[halfEdge]] !== -1
-      ) {
-        continue;
-      }
-      const boundary = ring.heFace[halfEdge] === -1 ? halfEdge : ring.heTwin[halfEdge];
-      const a = ring.heOrigin[boundary];
-      const b = ring.heOrigin[ring.heNext[boundary]];
-      if (
-        Math.abs(ring.positions[a * 3]) <= 1.01 &&
-        Math.abs(ring.positions[a * 3 + 1]) <= 1.01 &&
-        Math.abs(ring.positions[b * 3]) <= 1.01 &&
-        Math.abs(ring.positions[b * 3 + 1]) <= 1.01
-      ) {
-        holeEdge = edge;
-        break;
-      }
-    }
-    expect(holeEdge).toBeGreaterThanOrEqual(0);
+    const { ring, holeEdge } = makeRoundedHoleRing();
     const filled = gridFillBoundaryLoop(ring, [holeEdge]);
     expect(filled.faces).toHaveLength(4);
     expect(filled.mesh.faceCount).toBe(12);
@@ -182,6 +187,64 @@ describe('destructive element deletion', () => {
       const normal = filled.mesh.computeFaceNormal(face);
       expect(normal[2]).toBeGreaterThan(0);
     }
+  });
+
+  it('triangulates an irregular boundary without adding vertices', () => {
+    const { ring, holeEdge } = makeRoundedHoleRing();
+    const filled = triangulatedFillBoundaryLoops(ring, [holeEdge]);
+    expect(filled.faces).toHaveLength(6);
+    expect(filled.mesh.faceCount).toBe(14);
+    expect(filled.mesh.vertexCount).toBe(16);
+    expect(filled.mesh.boundaryEdgeCount).toBe(8);
+    expect(() => filled.mesh.validate()).not.toThrow();
+    for (const face of filled.faces) {
+      expect(filled.mesh.faceMaterial[face]).toBe(3);
+      expect(filled.mesh.computeFaceNormal(face)[2]).toBeGreaterThan(0);
+    }
+  });
+
+  it('ear-clips a concave boundary', () => {
+    const points = [
+      [0, 0], [2, 0], [2, 1], [1, 1], [1, 2], [0, 2]
+    ] as const;
+    const mesh = HalfEdgeMesh.fromPolygons([
+      {
+        corners: points.map(([x, y]) => ({
+          position: [x, y, 0] as const,
+          uv: [x / 2, y / 2] as const
+        }))
+      }
+    ]);
+    const filled = triangulatedFillBoundaryLoops(mesh, [0]);
+    expect(filled.faces).toHaveLength(4);
+    expect(filled.mesh.faceCount).toBe(5);
+    expect(filled.mesh.boundaryEdgeCount).toBe(0);
+    expect(() => filled.mesh.validate()).not.toThrow();
+    for (const face of filled.faces) {
+      expect(Math.abs(filled.mesh.computeFaceNormal(face)[2])).toBeGreaterThan(0);
+    }
+  });
+
+  it('triangulates a single closed perimeter with one triangle per ear', () => {
+    const cube = createCubeMesh(2);
+    const open = deleteSelectedElements(cube, 'face', [0]);
+    let boundary = -1;
+    for (let edge = 0; edge < open.edgeCount; edge += 1) {
+      const halfEdge = open.edgeHalfEdge[edge];
+      if (
+        open.heFace[halfEdge] === -1 ||
+        open.heFace[open.heTwin[halfEdge]] === -1
+      ) {
+        boundary = edge;
+        break;
+      }
+    }
+    const filled = triangulatedFillBoundaryLoops(open, [boundary]);
+    expect(filled.faces).toHaveLength(2);
+    expect(filled.mesh.faceCount).toBe(7);
+    expect(filled.mesh.vertexCount).toBe(8);
+    expect(filled.mesh.boundaryEdgeCount).toBe(0);
+    expect(() => filled.mesh.validate()).not.toThrow();
   });
 
   it('rejects grid filling a boundary without four corners', () => {

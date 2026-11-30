@@ -119,7 +119,7 @@ Snapping is global session state. Its compact status-bar control opens a single 
 
 Project **Display units** live once in Scene (`m`, `cm`, `mm`). Internal geometry is always meters; all user-facing length fields, dimensions, snap labels, and action amounts convert at the presentation boundary. Import/export units are explicit and default to meters. Transform shows **Dimensions** as a read-only row; do not fake an editable size control. There is no unit toggle in the status bar, and no per-pane unit switch. OBJ import asks for source units; GLB is always meters.
 
-Edge topology actions live in Selection → Edges. **Fill** closes the whole boundary loop touched by the selection with one n-gon; **Grid Fill** builds a quad grid inside a four-sided rim with equal opposite sides; **Bridge** joins two selected boundary loops/chains with quads. Do not add these actions to the Paint toolbar, ActionDock, or viewport HUD; Shift+F is the keyboard path for n-gon Fill.
+Edge topology actions live in Selection → Edges. **Fill** closes the whole boundary loop touched by the selection with one n-gon; **Grid Fill** builds a quad grid inside a four-sided rim with equal opposite sides; **Tri Fill** ear-clips a simple boundary into triangles; **Bridge** joins two selected boundary loops/chains with quads. Do not add these actions to the Paint toolbar, ActionDock, or viewport HUD; Shift+F is the keyboard path for n-gon Fill.
 
 ## 9. Shared UI contracts
 

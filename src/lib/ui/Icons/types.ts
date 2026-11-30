@@ -40,6 +40,7 @@ export type IconName =
   | 'sphere'
   | 'cylinder'
   | 'grid'
+  | 'triangulate'
   | 'pixel-grid'
   | 'pack'
   | 'mesh'
