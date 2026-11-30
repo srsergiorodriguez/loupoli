@@ -21,6 +21,23 @@ export interface FinalShadowLight {
   readonly castShadow: boolean;
 }
 
+/** One composited texture alpha plane used for cutout visibility tests. */
+export interface FinalAlphaMask {
+  readonly width: number;
+  readonly height: number;
+  readonly data: Uint8Array;
+}
+
+/** Geometry and cutout metadata for one final-render shadow pass. */
+export interface FinalCasterGeometry {
+  readonly triangles: Float32Array;
+  /** Six UV floats per triangle, in the same source order as triangles. */
+  readonly uvs: Float32Array;
+  /** One mask index per triangle; -1 means opaque shadow casting. */
+  readonly maskIds: Int32Array;
+  readonly masks: readonly (FinalAlphaMask | null)[];
+}
+
 /**
  * Camera-visible surface cache plus per-light direct-shadow masks.
  *
@@ -30,20 +47,70 @@ export interface FinalShadowLight {
  */
 export class FinalShadowTracer {
   private bvh: FlatBvh = buildFlatBvh([]);
+  private uvs = new Float32Array(0);
+  private maskIds = new Int32Array(0);
+  private masks: readonly (FinalAlphaMask | null)[] = [];
+  private hasAlphaMasks = false;
   private hitPoints = new Float32Array(0);
   private hitNormals = new Float32Array(0);
   private hitValid = new Uint8Array(0);
   private width = 0;
   private height = 0;
   private readonly direction = new Vector3();
+  private readonly traceOrigin = new Vector3();
+  private readonly tracePoint = new Vector3();
   private readonly inverseProjection = new Matrix4();
   private readonly world = new Matrix4();
 
   /** Replace the world-space caster/receiver triangle soup. */
   setTriangles(triangles: Float32Array): void {
-    const copy = new Float32Array(triangles.length);
-    copy.set(triangles);
+    this.setGeometry({
+      triangles,
+      uvs: new Float32Array(0),
+      maskIds: new Int32Array(0),
+      masks: []
+    });
+  }
+
+  /**
+   * Replace caster geometry together with per-triangle cutout metadata.
+   *
+   * The BVH reorders triangles into leaf order. UVs and mask IDs are reordered
+   * through its source map so a hit can test the exact texel of the triangle it
+   * struck. Masks are only consulted for triangles carrying a non-negative ID.
+   */
+  setGeometry(geometry: FinalCasterGeometry): void {
+    const copy = new Float32Array(geometry.triangles.length);
+    copy.set(geometry.triangles);
     this.bvh = buildFlatBvh([copy]);
+    const triangleCount = copy.length / 9;
+    this.uvs = new Float32Array(triangleCount * 6);
+    this.maskIds = new Int32Array(triangleCount);
+    this.maskIds.fill(-1);
+    const order = this.bvh.triangleSources;
+    if (geometry.uvs.length >= triangleCount * 6) {
+      for (let index = 0; index < triangleCount; index += 1) {
+        const source = order[index] ?? index;
+        this.uvs.set(
+          geometry.uvs.subarray(source * 6, source * 6 + 6),
+          index * 6
+        );
+      }
+    }
+    const maskCount = Math.min(
+      triangleCount,
+      Math.floor(geometry.maskIds.length)
+    );
+    if (geometry.maskIds.length > 0) {
+      for (let index = 0; index < triangleCount; index += 1) {
+        const source = order[index] ?? index;
+        this.maskIds[index] =
+          source < maskCount ? geometry.maskIds[source] : -1;
+      }
+    }
+    this.masks = geometry.masks;
+    this.hasAlphaMasks = this.masks.some((mask) => mask !== null) &&
+      this.maskIds.some((id) => id >= 0);
     this.width = 0;
     this.height = 0;
   }
@@ -77,8 +144,7 @@ export class FinalShadowTracer {
           .applyMatrix4(this.world)
           .sub(cameraPosition)
           .normalize();
-        const hit = bvhRayHit(
-          this.bvh,
+        const hit = this.nearestOpaqueHit(
           cameraPosition,
           this.direction,
           Infinity
@@ -119,6 +185,141 @@ export class FinalShadowTracer {
     this.hitPoints = points;
     this.hitNormals = normals;
     this.hitValid = valid;
+  }
+
+  /** Whether a triangle hit is opaque after sampling its cutout texture. */
+  private triangleOpaque(triangleOffset: number, point: Vector3): boolean {
+    if (!this.hasAlphaMasks) {
+      return true;
+    }
+    const triangle = triangleOffset / 9;
+    const maskId = this.maskIds[triangle] ?? -1;
+    if (maskId < 0) {
+      return true;
+    }
+    const mask = this.masks[maskId];
+    if (!mask) {
+      return true;
+    }
+    const uvOffset = triangle * 6;
+    if (uvOffset + 5 >= this.uvs.length) {
+      return true;
+    }
+    const triangles = this.bvh.triangles;
+    const ax = triangles[triangleOffset];
+    const ay = triangles[triangleOffset + 1];
+    const az = triangles[triangleOffset + 2];
+    const bx = triangles[triangleOffset + 3];
+    const by = triangles[triangleOffset + 4];
+    const bz = triangles[triangleOffset + 5];
+    const cx = triangles[triangleOffset + 6];
+    const cy = triangles[triangleOffset + 7];
+    const cz = triangles[triangleOffset + 8];
+    const v0x = bx - ax;
+    const v0y = by - ay;
+    const v0z = bz - az;
+    const v1x = cx - ax;
+    const v1y = cy - ay;
+    const v1z = cz - az;
+    const v2x = point.x - ax;
+    const v2y = point.y - ay;
+    const v2z = point.z - az;
+    const dot00 = v0x * v0x + v0y * v0y + v0z * v0z;
+    const dot01 = v0x * v1x + v0y * v1y + v0z * v1z;
+    const dot02 = v0x * v2x + v0y * v2y + v0z * v2z;
+    const dot11 = v1x * v1x + v1y * v1y + v1z * v1z;
+    const dot12 = v1x * v2x + v1y * v2y + v1z * v2z;
+    const denominator = dot00 * dot11 - dot01 * dot01;
+    if (Math.abs(denominator) < 1e-12) {
+      return true;
+    }
+    const inverse = 1 / denominator;
+    const baryB = (dot11 * dot02 - dot01 * dot12) * inverse;
+    const baryC = (dot00 * dot12 - dot01 * dot02) * inverse;
+    const baryA = 1 - baryB - baryC;
+    const u =
+      this.uvs[uvOffset] * baryA +
+      this.uvs[uvOffset + 2] * baryB +
+      this.uvs[uvOffset + 4] * baryC;
+    const v =
+      this.uvs[uvOffset + 1] * baryA +
+      this.uvs[uvOffset + 3] * baryB +
+      this.uvs[uvOffset + 5] * baryC;
+    const x = Math.min(
+      mask.width - 1,
+      Math.max(0, Math.floor(u * mask.width))
+    );
+    const y = Math.min(
+      mask.height - 1,
+      Math.max(0, Math.floor((1 - v) * mask.height))
+    );
+    return (mask.data[y * mask.width + x] ?? 255) >= 128;
+  }
+
+  /** Nearest camera hit after skipping transparent cutout texels. */
+  private nearestOpaqueHit(
+    origin: Vector3,
+    direction: Vector3,
+    maxDistance: number
+  ): { distance: number; triangleOffset: number } | null {
+    if (!this.hasAlphaMasks) {
+      return bvhRayHit(this.bvh, origin, direction, maxDistance);
+    }
+    const current = this.traceOrigin;
+    const point = this.tracePoint;
+    current.copy(origin);
+    let remaining = maxDistance;
+    let travelled = 0;
+    for (let attempt = 0; attempt < 64; attempt += 1) {
+      const hit = bvhRayHit(this.bvh, current, direction, remaining);
+      if (!hit) {
+        return null;
+      }
+      travelled += hit.distance;
+      point.copy(current).addScaledVector(direction, hit.distance);
+      if (this.triangleOpaque(hit.triangleOffset, point)) {
+        return { distance: travelled, triangleOffset: hit.triangleOffset };
+      }
+      const advance = hit.distance + 1e-4;
+      current.addScaledVector(direction, advance);
+      remaining -= advance;
+      if (remaining <= 0) {
+        return null;
+      }
+    }
+    return null;
+  }
+
+  /** Any-hit light query that lets rays pass through transparent cutout texels. */
+  private occluded(
+    origin: Vector3,
+    direction: Vector3,
+    maxDistance: number
+  ): boolean {
+    if (!this.hasAlphaMasks) {
+      return bvhRayOccluded(this.bvh, origin, direction, maxDistance);
+    }
+    const current = this.traceOrigin;
+    const point = this.tracePoint;
+    current.copy(origin);
+    let remaining = maxDistance;
+    for (let attempt = 0; attempt < 64; attempt += 1) {
+      const hit = bvhRayHit(this.bvh, current, direction, remaining);
+      if (!hit) {
+        return false;
+      }
+      point.copy(current).addScaledVector(direction, hit.distance);
+      if (this.triangleOpaque(hit.triangleOffset, point)) {
+        return true;
+      }
+      const advance = hit.distance + 1e-4;
+      current.addScaledVector(direction, advance);
+      remaining -= advance;
+      if (remaining <= 0) {
+        return false;
+      }
+    }
+    return false;
   }
 
   /**
@@ -186,14 +387,7 @@ export class FinalShadowTracer {
             .addScaledVector(bitangent, Math.sin(angle) * radius)
             .normalize();
         }
-        if (
-          !bvhRayOccluded(
-            this.bvh,
-            origin,
-            sampleDirection,
-            maxDistance
-          )
-        ) {
+        if (!this.occluded(origin, sampleDirection, maxDistance)) {
           visible += 1;
         }
       }

@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { PerspectiveCamera, Vector3 } from 'three';
-import { FinalShadowTracer, type FinalShadowLight } from './FinalShadowTracer';
+import {
+  FinalShadowTracer,
+  type FinalCasterGeometry,
+  type FinalShadowLight
+} from './FinalShadowTracer';
 
 function floorAndOccluder(): Float32Array {
   return new Float32Array([
@@ -11,6 +15,35 @@ function floorAndOccluder(): Float32Array {
     -2, -2, 2, 2, -2, 2, 2, 2, 2,
     -2, -2, 2, 2, 2, 2, -2, 2, 2
   ]);
+}
+
+function casterGeometry(): FinalCasterGeometry {
+  const positions = [
+    // Receiver at z = 0.
+    -2, -2, 0, 2, -2, 0, 2, 2, 0,
+    -2, -2, 0, 2, 2, 0, -2, 2, 0,
+    // Cutout leaf at z = 1, spanning the receiver.
+    -3, -3, 1, 3, -3, 1, 3, 3, 1,
+    -3, -3, 1, 3, 3, 1, -3, 3, 1
+  ];
+  const uvs = [
+    0, 0, 1, 0, 1, 1,
+    0, 0, 1, 1, 0, 1,
+    0, 0, 1, 0, 1, 1,
+    0, 0, 1, 1, 0, 1
+  ];
+  return {
+    triangles: new Float32Array(positions),
+    uvs: new Float32Array(uvs),
+    maskIds: new Int32Array([-1, -1, 0, 0]),
+    masks: [
+      {
+        width: 2,
+        height: 1,
+        data: new Uint8Array([0, 255])
+      }
+    ]
+  };
 }
 
 describe('final shadow tracer', () => {
@@ -54,5 +87,30 @@ describe('final shadow tracer', () => {
     };
     const mask = tracer.maskFor(light, 1);
     expect(mask.every((value) => value === 255)).toBe(true);
+  });
+});
+
+describe('final shadow tracer cutout alpha', () => {
+  it('lets light through transparent cutout texels and blocks opaque ones', () => {
+    const tracer = new FinalShadowTracer();
+    tracer.setGeometry(casterGeometry());
+    const camera = new PerspectiveCamera(50, 2, 0.1, 20);
+    camera.position.set(0, 0, -5);
+    camera.lookAt(0, 0, 0);
+    camera.updateMatrixWorld();
+    tracer.computeHits(camera, 2, 1);
+    const light: FinalShadowLight = {
+      id: 'sun',
+      kind: 'directional',
+      direction: new Vector3(0, 0, -1),
+      position: new Vector3(0, 0, 5),
+      softness: 0,
+      castShadow: true
+    };
+    const mask = tracer.maskFor(light, 1);
+    // The camera's horizontal orientation depends on its look-at basis; the
+    // cutout itself must produce one lit and one shadowed pixel.
+    expect(mask[0] + mask[1]).toBe(255);
+    expect(mask[0]).not.toBe(mask[1]);
   });
 });

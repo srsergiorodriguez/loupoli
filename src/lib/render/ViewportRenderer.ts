@@ -37,6 +37,8 @@ import type { LightSummary } from '../scene/SceneLight';
 import type { RenderStillOptions } from './renderSettings';
 import {
   FinalShadowTracer,
+  type FinalAlphaMask,
+  type FinalCasterGeometry,
   type FinalShadowLight
 } from './FinalShadowTracer';
 import type {
@@ -103,6 +105,7 @@ interface ViewportRendererOptions {
   readonly resolveNodeTexture?: (node: MeshNode) => Texture | null;
   readonly resolveNodeTextureId?: (node: MeshNode) => string | null;
   readonly resolveNodeAlphaMode?: (node: MeshNode) => 'opaque' | 'cutout' | 'blend';
+  readonly resolveNodeAlphaMask?: (node: MeshNode) => FinalAlphaMask | null;
 }
 
 /**
@@ -137,6 +140,7 @@ export class ViewportRenderer {
   private readonly resolveNodeTexture: (node: MeshNode) => Texture | null;
   private readonly resolveNodeTextureId: (node: MeshNode) => string | null;
   private readonly resolveNodeAlphaMode: (node: MeshNode) => 'opaque' | 'cutout' | 'blend';
+  private readonly resolveNodeAlphaMask: (node: MeshNode) => FinalAlphaMask | null;
   private readonly groupViews = new Map<string, ThreeGroup>();
   private readonly objectGizmo: ObjectGizmo;
   private readonly lightGizmos = new LightGizmos();
@@ -249,6 +253,7 @@ export class ViewportRenderer {
     this.resolveNodeTextureId =
       options.resolveNodeTextureId ?? ((node) => node.textureId);
     this.resolveNodeAlphaMode = options.resolveNodeAlphaMode ?? (() => 'opaque');
+    this.resolveNodeAlphaMask = options.resolveNodeAlphaMask ?? (() => null);
     this.renderer = new WebGLRenderer(rendererParameters);
     this.renderer.outputColorSpace = SRGBColorSpace;
     this.renderer.setClearColor(theme.canvas.color, 1);
@@ -851,7 +856,7 @@ export class ViewportRenderer {
       Math.round((maskWidth * height) / width)
     );
     const tracer = new FinalShadowTracer();
-    tracer.setTriangles(this.collectFinalTriangles());
+    tracer.setGeometry(this.collectFinalCasterGeometry());
     tracer.computeHits(camera, maskWidth, maskHeight);
     const lights = [...this.documentLights.values()].filter(
       (entry) => entry.light.visible && entry.light.intensity > 0
@@ -983,39 +988,72 @@ export class ViewportRenderer {
     return new ImageData(flipped, width, height);
   }
 
-  /** World-space triangles for the final-render camera and shadow tracer. */
-  private collectFinalTriangles(): Float32Array {
-    const data: number[] = [];
+  /**
+   * World-space triangles plus UV/alpha metadata for final-render rays.
+   *
+   * Cutout nodes carry a composited alpha plane. The tracer tests the struck
+   * texel so transparent leaf pixels do not become solid rectangular shadow
+   * casters. Unmasked triangles keep the fast opaque BVH path.
+   */
+  private collectFinalCasterGeometry(): FinalCasterGeometry {
+    const positions: number[] = [];
+    const uvs: number[] = [];
+    const maskIds: number[] = [];
+    const masks: (FinalAlphaMask | null)[] = [];
+    const point = new Vector3();
     for (const view of this.nodeViews.values()) {
       if (view.isReference || !this.isViewVisible(view)) {
         continue;
+      }
+      const alphaMask =
+        this.resolveNodeAlphaMode(view.node) === 'cutout'
+          ? this.resolveNodeAlphaMask(view.node)
+          : null;
+      let maskId = -1;
+      if (alphaMask) {
+        maskId = masks.length;
+        masks.push(alphaMask);
       }
       const mesh = view.evaluatedMesh;
       const matrix = view.worldMatrix;
       for (let face = 0; face < mesh.faceCount; face += 1) {
         const first = mesh.faceHalfEdge[face];
-        const loop: number[] = [];
+        const loop: { vertex: number; u: number; v: number }[] = [];
         let halfEdge = first;
         do {
-          loop.push(mesh.heOrigin[halfEdge]);
+          loop.push({
+            vertex: mesh.heOrigin[halfEdge],
+            u: mesh.heUv[halfEdge * 2],
+            v: mesh.heUv[halfEdge * 2 + 1]
+          });
           halfEdge = mesh.heNext[halfEdge];
         } while (halfEdge !== first && loop.length < 64);
         if (loop.length < 3) {
           continue;
         }
         for (let corner = 1; corner < loop.length - 1; corner += 1) {
-          for (const vertex of [loop[0], loop[corner], loop[corner + 1]]) {
-            const point = new Vector3(
-              mesh.positions[vertex * 3],
-              mesh.positions[vertex * 3 + 1],
-              mesh.positions[vertex * 3 + 2]
-            ).applyMatrix4(matrix);
-            data.push(point.x, point.y, point.z);
+          for (const index of [0, corner, corner + 1]) {
+            const source = loop[index];
+            point
+              .set(
+                mesh.positions[source.vertex * 3],
+                mesh.positions[source.vertex * 3 + 1],
+                mesh.positions[source.vertex * 3 + 2]
+              )
+              .applyMatrix4(matrix);
+            positions.push(point.x, point.y, point.z);
+            uvs.push(source.u, source.v);
           }
+          maskIds.push(maskId);
         }
       }
     }
-    return new Float32Array(data);
+    return {
+      triangles: new Float32Array(positions),
+      uvs: new Float32Array(uvs),
+      maskIds: new Int32Array(maskIds),
+      masks
+    };
   }
 
   /** Frame a camera position and its target for inspection. */

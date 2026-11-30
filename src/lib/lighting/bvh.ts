@@ -10,6 +10,8 @@ export interface FlatBvh {
   readonly rightOrCount: Int32Array;
   /** Nine floats per triangle in leaf order. */
   readonly triangles: Float32Array;
+  /** Source index for each triangle in leaf order, when supplied by the builder. */
+  readonly triangleSources: Int32Array;
   /** Per-instance traversal stack, reused between rays. */
   readonly stack: Int32Array;
 }
@@ -79,6 +81,7 @@ export function buildFlatBvh(
       leftOrStart: new Int32Array(0),
       rightOrCount: new Int32Array(0),
       triangles: new Float32Array(0),
+      triangleSources: new Int32Array(0),
       stack: new Int32Array(64)
     };
   }
@@ -202,18 +205,21 @@ export function buildFlatBvh(
 
   buildNode(0, totalTriangles);
   const orderedTriangles = new Float32Array(totalTriangles * 9);
+  const triangleSources = new Int32Array(totalTriangles);
   for (let i = 0; i < totalTriangles; i += 1) {
     const source = indices[i] * 9;
     orderedTriangles.set(
       rawTriangles.subarray(source, source + 9),
       i * 9
     );
+    triangleSources[i] = indices[i];
   }
   return {
     bounds: bounds.slice(0, nodeCount * 6),
     leftOrStart: leftOrStart.slice(0, nodeCount),
     rightOrCount: rightOrCount.slice(0, nodeCount),
     triangles: orderedTriangles,
+    triangleSources,
     stack: new Int32Array(64)
   };
 }

@@ -942,6 +942,13 @@ export class EditorRuntime {
         return id === null
           ? 'opaque'
           : (this.textureLibrary.get(id)?.textureAlphaMode ?? 'opaque');
+      },
+      resolveNodeAlphaMask: (node) => {
+        const id = this.effectiveNodeTextureId(node);
+        const asset = id === null ? null : this.textureLibrary.get(id);
+        return asset?.textureAlphaMode === 'cutout'
+          ? asset.getAlphaMask()
+          : null;
       }
     });
 

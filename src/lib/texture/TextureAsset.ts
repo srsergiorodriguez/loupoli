@@ -35,6 +35,13 @@ export type TextureAssetRole = 'model' | 'reference';
 /** How the asset's composite alpha is interpreted in 3D. */
 export type TextureAlphaMode = 'opaque' | 'cutout' | 'blend';
 
+/** Full-resolution composited alpha plane used by offline visibility rays. */
+export interface TextureAlphaMask {
+  readonly width: number;
+  readonly height: number;
+  readonly data: Uint8Array;
+}
+
 /** Future lighting/bake role for one texture layer. */
 export type TextureLayerRole = 'color' | 'detail' | 'lighting';
 
@@ -240,6 +247,7 @@ export class TextureAsset {
   private readonly checkerA: string;
   private readonly checkerB: string;
   private revision = 0;
+  private alphaMaskCache: TextureAlphaMask | null = null;
 
   constructor(options: TextureAssetOptions) {
     const width = options.width;
@@ -371,6 +379,34 @@ export class TextureAsset {
       b: data[2] ?? 0,
       a: (data[3] ?? 0) / 255
     };
+  }
+
+  /**
+   * Read the composited alpha plane for cutout-aware offline shadow rays.
+   *
+   * The mask is cached until the next composite rebuild. It is intentionally
+   * read in bulk; sampling one getImageData call per ray would stall painting.
+   */
+  getAlphaMask(): TextureAlphaMask {
+    if (this.alphaMaskCache) {
+      return this.alphaMaskCache;
+    }
+    const pixels = this.compositeContext.getImageData(
+      0,
+      0,
+      this.width,
+      this.height
+    ).data;
+    const data = new Uint8Array(this.width * this.height);
+    for (let index = 0; index < data.length; index += 1) {
+      data[index] = pixels[index * 4 + 3] ?? 0;
+    }
+    this.alphaMaskCache = {
+      width: this.width,
+      height: this.height,
+      data
+    };
+    return this.alphaMaskCache;
   }
 
   /** Summaries for the reactive Inspector projection. */
@@ -1210,6 +1246,7 @@ export class TextureAsset {
   /** Release the composite texture and layer canvases. */
   dispose(): void {
     this.texture.dispose();
+    this.alphaMaskCache = null;
     this.layers.length = 0;
     this.archivedLayers.clear();
     this.composite.width = 1;
@@ -1365,6 +1402,7 @@ export class TextureAsset {
     usePreview = false,
     dirty?: { minX: number; minY: number; maxX: number; maxY: number }
   ): void {
+    this.alphaMaskCache = null;
     const left = dirty ? dirty.minX : 0;
     const top = dirty ? dirty.minY : 0;
     const right = dirty ? dirty.maxX : this.width;
