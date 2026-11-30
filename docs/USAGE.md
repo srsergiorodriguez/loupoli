@@ -6,7 +6,7 @@ Open the deployed app at:
 
 https://srsergiorodriguez.github.io/loupoli/app/
 
-On iPad, open the same URL in Safari and choose **Share → Add to Home Screen** to install the PWA. The web app is fully functional for modeling, UVs, painting, lighting, animation, and rendering. It saves projects as downloaded `.lpoli` copies rather than writing in place.
+On iPad, open the same URL in Safari and choose **Share → Add to Home Screen** to install the PWA. The web app is fully functional for modeling, UVs, painting, lighting, animation, and rendering. It saves projects as downloaded `.lpoli` copies rather than writing in place; after the system share/save screen, a completed write reports success independently of background autosave.
 
 The PWA can run offline after the first load; the cached shell includes the logo, icons, manifest, and documentation images. Browser storage can be evicted, so export important work.
 
@@ -55,6 +55,8 @@ The Pencil toggle sits before Snap in the status bar and is stored in `localStor
 | Two-sided (Mesh Inspector) | Render backfaces for billboard/foliage cards. Works with Cutout or Blend texture alpha. |
 | Texture + Wire | Texture surface plus a front-only topological wire overlay. Back edges are depth-occluded. |
 | Select object in Paint | Activates that object's assigned texture for painting; selecting another object switches to its texture automatically. |
+| Hide a pane | Use the eye-off control in a UV, Paint, Render preview, or Inspector header. The 3D stage expands into the freed space; restore the pane from the **Panes** menu in the Application Bar. |
+| Toast notifications | Import/export/save/render results close automatically after a few seconds; error toasts remain for 7 s and can also be dismissed manually. |
 | UV Unwrap | In the UV toolbar, unwraps the selected faces only when a face selection exists; otherwise unwraps all charts. Unselected UVs stay untouched. |
 | Project from view | In the UV toolbar, maps the selected faces from the current 3D view into 0–1. Useful for placing a window, door, sign, or button on a reference texture. |
 | UV transform gizmo | Edge, face, island, and multi-corner vertex selections show a 2D gizmo at their median: drag U/V for move or scale, or the ring to rotate. Single vertices are dragged directly. |

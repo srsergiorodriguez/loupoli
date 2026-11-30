@@ -720,17 +720,10 @@
     label="UV"
     active={activeEditor === 'uv'}
     meta={`${pinnedCount === 2 ? '2 unwrap pins · ' : ''}${faceSelectionCount > 0 ? `${faceSelectionCount} face${faceSelectionCount === 1 ? '' : 's'} · ` : ''}${selectedCount} corner${selectedCount === 1 ? '' : 's'} · ${Math.round(uvZoom * 100)}%${uvDragScale !== null ? ` · ×${uvDragScale.toFixed(2)}` : ''}`}
-  >
-    {#snippet actions()}
-      <IconButton
-        label={paneMaximized ? 'Restore UV pane' : 'Maximize UV pane'}
-        icon={paneMaximized ? 'minimize' : 'maximize'}
-        active={paneMaximized}
-        tooltip={paneMaximized ? 'Restore split' : 'Maximize pane'}
-        onActivate={() => session.togglePaneMaximized()}
-      />
-    {/snippet}
-  </PaneHeader>
+    maximized={paneMaximized}
+    onToggleMaximize={() => session.togglePaneMaximized()}
+    onHide={() => session.hideWorkspacePane()}
+  />
 {/snippet}
 
 {#snippet uvToolbar()}

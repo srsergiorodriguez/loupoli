@@ -839,6 +839,12 @@
       <h2 class="section-label">Inspector</h2>
       <p class="panel-title">{session.snapshot.objectName}</p>
     </div>
+    <IconButton
+      label="Hide inspector"
+      icon="eye-off"
+      tooltip="Hide inspector"
+      onActivate={() => session.hideInspector()}
+    />
   </header>
 
   <div class="panel-body">

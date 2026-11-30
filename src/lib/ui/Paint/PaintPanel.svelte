@@ -5,7 +5,6 @@
   import PaneHeader from '../Panels/PaneHeader.svelte';
   import PaintToolbar from './PaintToolbar.svelte';
   import ActionButton from '../Primitives/ActionButton.svelte';
-  import IconButton from '../Primitives/IconButton.svelte';
   import ActionMenu from '../Primitives/ActionMenu.svelte';
   import NumberField from '../Primitives/NumberField.svelte';
   import { paintPressure, type PaintSample } from '../../paint/types';
@@ -1077,17 +1076,10 @@
     active={activeEditor === 'paint'}
     detail={activeAsset ? `${activeAsset.name} · ${activeLayer?.name ?? 'No layer'}` : activeLayer?.name ?? 'No layer'}
     meta={`${activeAsset?.width ?? 0} × ${activeAsset?.height ?? 0} · ${activeLayer?.kind ?? '—'}`}
-  >
-    {#snippet actions()}
-      <IconButton
-        label={paneMaximized ? 'Restore Paint pane' : 'Maximize Paint pane'}
-        icon={paneMaximized ? 'minimize' : 'maximize'}
-        active={paneMaximized}
-        tooltip={paneMaximized ? 'Restore split' : 'Maximize pane'}
-        onActivate={() => session.togglePaneMaximized()}
-      />
-    {/snippet}
-  </PaneHeader>
+    maximized={paneMaximized}
+    onToggleMaximize={() => session.togglePaneMaximized()}
+    onHide={() => session.hideWorkspacePane()}
+  />
 {/snippet}
 
 {#snippet paintToolbar()}

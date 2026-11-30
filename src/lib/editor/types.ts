@@ -339,6 +339,7 @@ export interface EditorSnapshot {
   readonly selectedPosition: [number, number, number] | null;
   readonly uvOpen: boolean;
   readonly paneMaximized: boolean;
+  readonly workspacePaneHidden: boolean;
   readonly uvSplit: number;
   readonly uvLayout: UvLayout;
   readonly uvZoom: number;

@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import IconButton from '../Primitives/IconButton.svelte';
 
   /** Shared pane title row: active label, detail, meta, and optional actions. */
   interface Props {
@@ -8,6 +9,9 @@
     detail?: string;
     meta?: string;
     actions?: Snippet;
+    maximized?: boolean;
+    onToggleMaximize?: () => void;
+    onHide?: () => void;
   }
 
   let {
@@ -15,7 +19,10 @@
     active,
     detail = '',
     meta = '',
-    actions = undefined
+    actions = undefined,
+    maximized = false,
+    onToggleMaximize = undefined,
+    onHide = undefined
   }: Props = $props();
 </script>
 
@@ -29,8 +36,29 @@
       <span class="pane-meta">{meta}</span>
     {/if}
   </div>
-  {#if actions}
-    <div class="pane-actions">{@render actions()}</div>
+  {#if actions || onHide || onToggleMaximize}
+    <div class="pane-actions">
+      {#if actions}
+        {@render actions()}
+      {/if}
+      {#if onHide}
+        <IconButton
+          label={`Hide ${label} pane`}
+          icon="eye-off"
+          tooltip="Hide pane"
+          onActivate={onHide}
+        />
+      {/if}
+      {#if onToggleMaximize}
+        <IconButton
+          label={maximized ? `Restore ${label} pane` : `Maximize ${label} pane`}
+          icon={maximized ? 'minimize' : 'maximize'}
+          active={maximized}
+          tooltip={maximized ? 'Restore split' : 'Maximize pane'}
+          onActivate={onToggleMaximize}
+        />
+      {/if}
+    </div>
   {/if}
 </header>
 

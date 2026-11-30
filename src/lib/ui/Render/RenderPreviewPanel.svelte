@@ -152,6 +152,9 @@
     active={false}
     {detail}
     {meta}
+    maximized={paneMaximized}
+    onToggleMaximize={() => session.togglePaneMaximized()}
+    onHide={() => session.hideWorkspacePane()}
   >
     {#snippet actions()}
       <IconButton
@@ -169,14 +172,6 @@
               : 'Play animation'}
         tooltipPlacement="bottom"
         onActivate={togglePlayback}
-      />
-      <IconButton
-        label={paneMaximized ? 'Restore render preview' : 'Maximize render preview'}
-        icon={paneMaximized ? 'minimize' : 'maximize'}
-        active={paneMaximized}
-        tooltip={paneMaximized ? 'Restore split' : 'Maximize pane'}
-        tooltipPlacement="bottom"
-        onActivate={() => session.togglePaneMaximized()}
       />
     {/snippet}
   </PaneHeader>

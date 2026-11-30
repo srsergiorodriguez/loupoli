@@ -18,6 +18,7 @@
   /** Compact shared overflow/action menu. */
   interface Props {
     label?: string;
+    ariaLabel?: string;
     icon?: IconName;
     options: readonly ActionMenuOption[];
     menuTitle?: string;
@@ -27,6 +28,7 @@
 
   let {
     label = '',
+    ariaLabel = '',
     icon = 'more',
     options,
     menuTitle = '',
@@ -86,8 +88,8 @@
     class:icon-only={!label}
     aria-haspopup="menu"
     aria-expanded={open}
-    aria-label={label || 'More actions'}
-    title={label || 'More actions'}
+    aria-label={ariaLabel || label || 'More actions'}
+    title={ariaLabel || label || 'More actions'}
     {disabled}
     bind:this={trigger}
     onclick={toggle}

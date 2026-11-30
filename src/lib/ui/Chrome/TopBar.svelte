@@ -3,6 +3,7 @@
   import AboutModal from '../Help/AboutModal.svelte';
   import DocumentationModal from '../Help/DocumentationModal.svelte';
   import IconButton from '../Primitives/IconButton.svelte';
+  import ActionMenu from '../Primitives/ActionMenu.svelte';
   import SegmentedControl from '../Primitives/SegmentedControl.svelte';
   import { shortcut } from '../../input/shortcuts';
   import type { EditorSession } from '../../editor/EditorSession.svelte';
@@ -46,6 +47,19 @@
     }
   });
   const workspace = $derived(session.snapshot.workspace);
+  const paneAvailable = $derived(
+    session.snapshot.uvOpen || workspace === 'render'
+  );
+  const paneLabel = $derived(
+    session.snapshot.uvOpen
+      ? session.snapshot.uvPaintMode
+        ? 'Paint pane'
+        : 'UV pane'
+      : 'Render preview'
+  );
+  const paneVisible = $derived(
+    paneAvailable && !session.snapshot.workspacePaneHidden
+  );
 
   const workspaceOptions = [
     { id: 'model', label: 'Model' },
@@ -189,22 +203,26 @@
       tooltip="Documentation"
     />
     <span class="divider divider--actions" aria-hidden="true"></span>
-    <span class="inspector-toggle">
-      <IconButton
-        label={session.snapshot.paneMaximized
-          ? 'Open sidebar'
-          : session.sidebarVisible
-            ? 'Collapse sidebar'
-            : 'Open sidebar'}
-        icon="sliders"
-        onActivate={() => session.toggleInspector()}
-        tooltip={session.snapshot.paneMaximized
-          ? 'Restore split and open sidebar'
-          : session.sidebarVisible
-            ? 'Collapse sidebar'
-            : 'Open sidebar'}
-      />
-    </span>
+    <ActionMenu
+      ariaLabel="Panes"
+      icon="columns"
+      menuTitle="Panes"
+      align="end"
+      options={[
+        {
+          label: `${paneVisible ? 'Hide' : 'Show'} ${paneLabel}`,
+          icon: paneVisible ? 'eye-off' : 'eye',
+          disabled: !paneAvailable,
+          onSelect: () => session.toggleWorkspacePane()
+        },
+        {
+          label: `${session.sidebarVisible ? 'Hide' : 'Show'} Inspector`,
+          icon: 'sliders',
+          separatorBefore: true,
+          onSelect: () => session.toggleInspector()
+        }
+      ]}
+    />
   </div>
 </header>
 
@@ -313,10 +331,6 @@
     margin: 0 var(--space-1);
   }
 
-  .inspector-toggle {
-    display: inline-flex;
-  }
-
   @media (max-width: 899px) {
     .topbar {
       gap: var(--space-2);
@@ -336,9 +350,6 @@
       margin-left: auto;
     }
 
-    .inspector-toggle {
-      display: inline-flex;
-    }
   }
 
   @media (max-width: 620px) {

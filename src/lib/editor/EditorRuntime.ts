@@ -716,6 +716,7 @@ export class EditorRuntime {
   private workspace: Workspace = 'model';
   private uvOpen = false;
   private paneMaximized = false;
+  private workspacePaneHidden = false;
   private uvSplit = 0.38;
   private uvLayout: 'bottom' | 'side' = 'bottom';
   private uvZoom = 1;
@@ -898,6 +899,7 @@ export class EditorRuntime {
   private toasts: ToastMessage[] = [];
   private toastSequence = 0;
   private readonly toastTimers = new Map<string, number>();
+  private readonly toastDeadlines = new Map<string, number>();
 
   /** Active texture asset used by texture and paint tools. */
   private get textureStack(): TextureAsset {
@@ -1105,6 +1107,7 @@ export class EditorRuntime {
       selectedPosition,
       uvOpen: this.uvOpen,
       paneMaximized: this.paneMaximized,
+      workspacePaneHidden: this.workspacePaneHidden,
       uvSplit: this.uvSplit,
       uvLayout: this.uvLayout,
       uvZoom: this.uvZoom,
@@ -2878,6 +2881,7 @@ export class EditorRuntime {
     this.selection.setContext(this.activeNodeId, 'vertex');
     this.uvOpen = false;
     this.paneMaximized = false;
+    this.workspacePaneHidden = false;
     this.uvPaintMode = false;
     this.activeEditor = '3d';
     this.workspace = 'model';
@@ -2920,7 +2924,11 @@ export class EditorRuntime {
 
   /** Expand the active editor/render pane over the viewport and Inspector. */
   setPaneMaximized(enabled: boolean): void {
-    if (enabled && !this.uvOpen && this.workspace !== 'render') {
+    if (
+      enabled &&
+      (this.workspacePaneHidden ||
+        (!this.uvOpen && this.workspace !== 'render'))
+    ) {
       return;
     }
     if (this.paneMaximized === enabled) {
@@ -2938,6 +2946,24 @@ export class EditorRuntime {
     this.setPaneMaximized(!this.paneMaximized);
   }
 
+  /**
+   * Collapse or restore the active workspace pane without changing workspace.
+   *
+   * The pane stays logically available, so the Panes menu and the pane chrome
+   * can restore it without reopening an editor or rebuilding the workspace.
+   */
+  setWorkspacePaneHidden(hidden: boolean): void {
+    if (this.workspacePaneHidden === hidden) {
+      return;
+    }
+    this.workspacePaneHidden = hidden;
+    if (hidden) {
+      this.paneMaximized = false;
+    }
+    this.publish();
+    requestAnimationFrame(() => this.renderer.refreshViewport());
+  }
+
   /** Open or close the UV editing split. */
   toggleUvView(): void {
     if (this.uvOpen) {
@@ -2949,6 +2975,7 @@ export class EditorRuntime {
 
   /** Re-measure and repaint after the native window returns to the foreground. */
   resumeFromBackground(): void {
+    this.pruneExpiredToasts();
     this.renderer.recoverContext();
     this.renderer.refreshTexture();
     this.uvRevision += 1;
@@ -2961,6 +2988,9 @@ export class EditorRuntime {
   setWorkspace(
     workspace: 'model' | 'light' | 'uv' | 'paint' | 'animation' | 'render'
   ): void {
+    if (workspace !== this.workspace) {
+      this.workspacePaneHidden = false;
+    }
     const currentPane = this.uvOpen
       ? 'editor'
       : this.workspace === 'render'
@@ -3115,6 +3145,7 @@ export class EditorRuntime {
     }
     this.uvOpen = true;
     this.paneMaximized = false;
+    this.workspacePaneHidden = false;
     this.workspace = 'uv';
     this.applyWorkspaceShading('uv');
     this.activeEditor = 'uv';
@@ -3141,6 +3172,7 @@ export class EditorRuntime {
     this.cancelTexturePaint();
     this.uvOpen = false;
     this.paneMaximized = false;
+    this.workspacePaneHidden = false;
     this.workspace = 'model';
     this.applyWorkspaceShading('model');
     this.activeEditor = '3d';
@@ -13102,14 +13134,16 @@ export class EditorRuntime {
       if (saved) {
         this.recovered = false;
         this.projectName = this.projectName || 'Untitled';
-        await this.autosave.clear();
-        const checkpoint = await this.makeCheckpoint();
-        await this.autosave.start(checkpoint.bytes, checkpoint.settings);
+        // The file write is the save result. Restarting the local autosave
+        // journal is a separate best-effort step: native document pickers and
+        // iOS share sheets can suspend IndexedDB work while the user returns
+        // to the app, and that must not turn a successful write into an error.
         this.notify(
           'success',
           hasNativeProjectFiles() ? 'Project saved' : 'Project downloaded',
           `${this.projectName}.${PROJECT_EXTENSION}`
         );
+        void this.restartAutosaveAfterSave(checkpoint);
       }
     } catch (error) {
       const message = this.errorMessage(error);
@@ -13117,6 +13151,24 @@ export class EditorRuntime {
       this.notify('error', 'Save failed', message);
     } finally {
       this.fileBusy = false;
+      this.publish();
+    }
+  }
+
+  /**
+   * Restart the autosave journal after a successful manual save without
+   * changing the file-save result. Failures remain visible in autosave status.
+   */
+  private async restartAutosaveAfterSave(checkpoint: {
+    bytes: Uint8Array;
+    settings: ProjectSettings;
+  }): Promise<void> {
+    try {
+      await this.autosave.clear();
+      await this.autosave.start(checkpoint.bytes, checkpoint.settings);
+    } catch (error) {
+      this.autosaveError = this.errorMessage(error);
+      this.autosaveStatus = 'error';
       this.publish();
     }
   }
@@ -13196,6 +13248,29 @@ export class EditorRuntime {
     this.toasts = [...this.toasts, { id, kind, message, detail }].slice(-4);
     const timer = window.setTimeout(() => this.dismissToast(id), timeoutMs);
     this.toastTimers.set(id, timer);
+    this.toastDeadlines.set(id, Date.now() + timeoutMs);
+    this.publish();
+  }
+
+  /** Remove transient notifications whose deadline passed while suspended. */
+  private pruneExpiredToasts(): void {
+    const now = Date.now();
+    const expired = [...this.toastDeadlines.entries()]
+      .filter(([, deadline]) => deadline <= now)
+      .map(([id]) => id);
+    if (expired.length === 0) {
+      return;
+    }
+    for (const id of expired) {
+      const timer = this.toastTimers.get(id);
+      if (timer !== undefined) {
+        window.clearTimeout(timer);
+        this.toastTimers.delete(id);
+      }
+      this.toastDeadlines.delete(id);
+    }
+    const expiredIds = new Set(expired);
+    this.toasts = this.toasts.filter((toast) => !expiredIds.has(toast.id));
     this.publish();
   }
 
@@ -13206,6 +13281,7 @@ export class EditorRuntime {
       window.clearTimeout(timer);
       this.toastTimers.delete(id);
     }
+    this.toastDeadlines.delete(id);
     if (!this.toasts.some((toast) => toast.id === id)) {
       return;
     }
@@ -13233,6 +13309,7 @@ export class EditorRuntime {
       window.clearTimeout(timer);
     }
     this.toastTimers.clear();
+    this.toastDeadlines.clear();
     this.input.dispose();
     this.history.dispose();
     this.autosave.dispose();

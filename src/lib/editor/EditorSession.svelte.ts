@@ -58,6 +58,7 @@ const INITIAL_SNAPSHOT: EditorSnapshot = {
   selectedPosition: null,
   uvOpen: false,
   paneMaximized: false,
+  workspacePaneHidden: false,
   uvSplit: 0.38,
   uvLayout: 'bottom',
   uvZoom: 1,
@@ -391,6 +392,27 @@ export class EditorSession {
 
   togglePaneMaximized(): void {
     this.runtime?.togglePaneMaximized();
+  }
+
+  setWorkspacePaneHidden(hidden: boolean): void {
+    this.runtime?.setWorkspacePaneHidden(hidden);
+  }
+
+  hideWorkspacePane(): void {
+    this.runtime?.setWorkspacePaneHidden(true);
+  }
+
+  toggleWorkspacePane(): void {
+    this.runtime?.setWorkspacePaneHidden(!this.snapshot.workspacePaneHidden);
+  }
+
+  hideInspector(): void {
+    if (this.compactLayout) {
+      this.inspectorOpen = false;
+      return;
+    }
+    this.sidebarOpen = false;
+    this.persistSidebar();
   }
 
   setPaneMaximized(enabled: boolean): void {

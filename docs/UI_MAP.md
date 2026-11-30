@@ -15,12 +15,12 @@ This is the authoritative map of the application shell. New controls must be ass
 
 | Region | Responsibility | Owns |
 | --- | --- | --- |
-| **Application Bar** | Identity, project file state, global document actions | Brand, project name, save state, open, save, undo, redo, about, documentation, sidebar toggle |
+| **Application Bar** | Identity, project file state, global document actions | Brand, project name, save state, open, save, undo, redo, about, documentation, Panes menu |
 | **Workspace Tabs** | Switch the working context | Model, UV, Paint, Light, Animate, Render. Reserved: Export interchange workspace |
 | **Tool Rail** | Active-pointer tools shared across editors | Select, Lasso, Move, Rotate, Scale |
 | **Selection Bar** | Element mode and selection combination | Vertex/Edge/Face mode icons (1/2/3 keyboard), Island (UV only), Loop (3D Edge only), All, Multi |
 | **Viewport Stage** | 3D editing surface plus its overlays | Viewport context strip, compact Selection Bar, icon-only Shading Bar, bottom-right View Gizmo, lasso, transform/action HUD, Action Dock; Light workspace adds selectable/draggable light markers and arrow-tip direction handles |
-| **PaneHost** | Workspace-owned auxiliary pane | 44 px edge divider, resizable width, and maximize/restore; used by UV, Paint, and Render preview |
+| **PaneHost** | Workspace-owned auxiliary pane | 44 px edge divider, resizable width, hide/restore, and maximize/restore; used by UV, Paint, and Render preview |
 | **PaneFrame** | Shared pane interior | PaneHeader, optional PaneToolbar, flexible body, optional footer; used by UV, Paint, and Render preview |
 | **UV Editor** | UV chart-editing surface inside PaneHost | UV Toolbar, UV Canvas, UV Footer |
 | **Paint Editor** | Texture-space painting surface inside PaneHost | Paint header, texture canvas with optional read-only UV overlay, brush footer |
@@ -29,14 +29,14 @@ This is the authoritative map of the application shell. New controls must be ass
 | **Action Dock** | One-shot topology actions | Extrude (face region or boundary edges), Inset, Bevel (one edge), Loop Cut, Loop Slide (selected loop), Subdivide (selection or whole mesh) |
 | **Status Bar** | Persistent status | Context hint, mesh counts, and snap state; no renderer internals |
 | **Job Strip** | Active long operation | Top-center progress, completed/total, percent, and Cancel for frame, video, atlas, and lighting-bake jobs |
-| **Notifications** | Operation feedback | Bottom-center toast stack: transient import/export/render results plus dismissible persistent project errors. Recovery uses the separate actionable top banner. |
+| **Notifications** | Operation feedback | Bottom-center toast stack: transient results auto-dismiss after 4.2 s (errors 7 s), plus dismissible persistent project errors. Recovery uses the separate actionable top banner. |
 
 ## Subregions
 
 - **Viewport context strip** — object/group name, element mode, active-editor marker. Its left inset follows Tool Rail visibility; Paint, Light, and Render start at the pane inset when the rail is hidden.
 - **Shading Bar** — icon-only Wireframe, Solid, Texture, Texture + Wire, Lit, below the Selection Bar. Workspace defaults: Model Texture + Wire; UV/Paint Texture; Light/Animate/Render Lit. Manual choices persist per workspace for the session.
 - **Seam overlay** — 3D seams appear only in the UV workspace; the UV canvas always shows seams.
-- **PaneHeader** — one 44 px title row with active dot, detail, meta, and optional actions.
+- **PaneHeader** — one 44 px title row with active dot, detail, meta, optional pane actions, and shared hide/maximize controls.
 - **PaneToolbar** — optional second row for pane-specific commands, such as UV operations.
 - **View Actions** — Frame and Home in a vertical cluster left of the View Gizmo.
 - **View Gizmo** — signed axis endpoints and center frame.
@@ -68,7 +68,7 @@ The Viewport Stage owns overlays so they adapt to the visible 3D rectangle, not 
 5. The Tool Rail owns pointer tools, not selection combination.
 6. The Action Dock owns one-shot topology commands.
 7. The Application Bar owns document-level actions only, including New Project.
-8. A workspace owns its PaneHost placement; UV, Paint, and Render preview share the side-by-side pane host, resizable divider, and maximize/restore control. A maximized pane replaces the 3D viewport and Inspector but keeps the Application Bar and Status Bar.
+8. A workspace owns its PaneHost placement; UV, Paint, and Render preview share the side-by-side pane host, resizable divider, hide/restore control, and maximize/restore control. A hidden pane leaves the 3D stage full-width and is restored from the Panes menu; a maximized pane replaces the 3D viewport and Inspector but keeps the Application Bar and Status Bar. The same hide contract applies to the Inspector.
 
 ## Active editor
 

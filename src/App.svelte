@@ -229,8 +229,8 @@
   <main
     class="viewport"
     class:uv-open={session.snapshot.uvOpen}
-    class:pane-open={session.snapshot.uvOpen ||
-      session.snapshot.workspace === 'render'}
+    class:pane-open={!session.snapshot.workspacePaneHidden &&
+      (session.snapshot.uvOpen || session.snapshot.workspace === 'render')}
     class:pane-maximized={session.snapshot.paneMaximized}
     style={`--pane-width:${
       (session.snapshot.uvOpen
@@ -410,6 +410,7 @@
 
     {#key paneEpoch}
       {#if !startupError &&
+        !session.snapshot.workspacePaneHidden &&
         (session.snapshot.uvOpen || session.snapshot.workspace === 'render')}
         <PaneHost
         label={session.snapshot.uvOpen
