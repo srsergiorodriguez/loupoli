@@ -34,7 +34,8 @@
   let zoomStart = $state<number | null>(null);
   let zoomEnd = $state<number | null>(null);
   let showEmptyTracks = $state(false);
-  let timelineHeight = $state(230);
+  let timelineHeight = $state(280);
+  let explicitHeight = $state(false);
   let resizePointerId = $state<number | null>(null);
   let resizeStartY = 0;
   let resizeStartHeight = 0;
@@ -205,10 +206,19 @@
       return;
     }
     event.preventDefault();
+    const current = timelineHost?.getBoundingClientRect().height;
+    if (!explicitHeight && current !== undefined) {
+      timelineHeight = Math.round(current);
+      explicitHeight = true;
+    }
     resizePointerId = event.pointerId;
     resizeStartY = event.clientY;
     resizeStartHeight = timelineHeight;
-    (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+    try {
+      (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+    } catch {
+      // Pointer capture is best-effort; the handle still owns the gesture.
+    }
   }
 
   function moveResize(event: PointerEvent): void {
@@ -603,6 +613,7 @@
 <section
   class="animation-timeline loupoli-panel"
   class:is-collapsed={timelineCollapsed}
+  class:explicit-height={explicitHeight}
   aria-label="Animation timeline"
   bind:this={timelineHost}
   style={`--timeline-height:${timelineHeight}px`}
@@ -955,11 +966,21 @@
     height: auto;
   }
 
+  .animation-timeline.explicit-height:not(.is-collapsed) {
+    height: var(--timeline-height, 280px);
+  }
+
+  .animation-timeline.explicit-height:not(.is-collapsed) .timeline-tracks {
+    flex: 1 1 auto;
+    max-height: none;
+  }
+
   .timeline-resize {
     position: relative;
-    flex: 0 0 14px;
-    height: 14px;
-    margin: -8px 0 2px;
+    z-index: 3;
+    flex: 0 0 18px;
+    height: 18px;
+    margin: -10px 0 2px;
     cursor: ns-resize;
     touch-action: none;
   }
@@ -967,7 +988,7 @@
   .timeline-resize::after {
     content: '';
     position: absolute;
-    top: 5px;
+    top: 7px;
     left: 50%;
     width: 42px;
     height: 3px;
