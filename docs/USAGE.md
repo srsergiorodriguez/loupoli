@@ -8,7 +8,7 @@ https://srsergiorodriguez.github.io/loupoli/app/
 
 On iPad, open the same URL in Safari and choose **Share → Add to Home Screen** to install the PWA. The web app is fully functional for modeling, UVs, painting, lighting, animation, and rendering. It saves projects as downloaded `.lpoli` copies rather than writing in place.
 
-The PWA can run offline after the first load. Browser storage can be evicted, so export important work.
+The PWA can run offline after the first load; the cached shell includes the logo, icons, manifest, and documentation images. Browser storage can be evicted, so export important work.
 
 ## Native app
 

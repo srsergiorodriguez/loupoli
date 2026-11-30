@@ -1,7 +1,33 @@
+import { readdirSync } from 'node:fs';
+import { join, relative, sep } from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 
 const host = process.env.TAURI_DEV_HOST;
+
+/** Extensions whose public files belong in the offline shell. */
+const PUBLIC_PRECACHE_EXTENSIONS =
+  /\.(?:avif|css|gif|ico|jpe?g|js|json|m4a|mp3|ogg|otf|png|svg|ttf|wav|webmanifest|webp|woff2?)$/i;
+
+/** Recursively collect public files as base-relative URL paths. */
+function publicAssetUrls(publicDir: string): string[] {
+  const result: string[] = [];
+  const visit = (directory: string): void => {
+    for (const entry of readdirSync(directory, { withFileTypes: true })) {
+      if (entry.name.startsWith('.')) {
+        continue;
+      }
+      const path = join(directory, entry.name);
+      if (entry.isDirectory()) {
+        visit(path);
+      } else if (entry.isFile() && PUBLIC_PRECACHE_EXTENSIONS.test(entry.name)) {
+        result.push(relative(publicDir, path).split(sep).join('/'));
+      }
+    }
+  };
+  visit(publicDir);
+  return result;
+}
 
 /**
  * Emit a small service worker after the app bundle is complete.
@@ -13,11 +39,13 @@ const host = process.env.TAURI_DEV_HOST;
  */
 function pwaServiceWorker(): Plugin {
   let base = '/';
+  let publicDir = '';
   return {
     name: 'loupoli-pwa',
     apply: 'build',
     configResolved(config) {
       base = config.base.endsWith('/') ? config.base : `${config.base}/`;
+      publicDir = typeof config.publicDir === 'string' ? config.publicDir : '';
     },
     generateBundle(_options, bundle) {
       const precache = new Set<string>();
@@ -30,6 +58,11 @@ function pwaServiceWorker(): Plugin {
         }
       }
       precache.add(`${base}index.html`);
+      if (publicDir) {
+        for (const fileName of publicAssetUrls(publicDir)) {
+          precache.add(`${base}${fileName}`);
+        }
+      }
       for (const fileName of [
         'manifest.webmanifest',
         'icons/icon-192.png',
