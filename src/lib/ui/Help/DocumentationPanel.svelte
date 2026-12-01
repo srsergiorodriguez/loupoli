@@ -50,6 +50,7 @@
     {activeId}
     ariaLabel="Documentation topics"
     idPrefix="info-docs"
+    variant="secondary"
     onSelect={(id) => (activeId = id)}
   />
 
@@ -138,6 +139,7 @@
     flex: 1;
     flex-direction: column;
     gap: var(--space-3);
+    width: 100%;
     min-height: 0;
   }
 
@@ -167,7 +169,7 @@
     margin: 0 0 var(--space-1);
     color: var(--text-tertiary);
     font-family: var(--font-mono);
-    font-size: var(--text-xs);
+    font-size: var(--text-md);
   }
 
   h3 {
@@ -183,7 +185,7 @@
     max-width: 64ch;
     margin: 0;
     color: var(--text-secondary);
-    font-size: var(--text-xl);
+    font-size: var(--text-lg);
     line-height: var(--leading-body);
   }
 
@@ -217,7 +219,7 @@
     padding: var(--space-2) var(--space-3);
     border-top: var(--hairline) solid var(--border-subtle);
     color: var(--text-tertiary);
-    font-size: var(--text-sm);
+    font-size: var(--text-md);
     line-height: var(--leading-ui);
   }
 
@@ -248,7 +250,7 @@
     margin: 0 0 var(--space-2);
     color: var(--text-tertiary);
     font-family: var(--font-ui);
-    font-size: var(--text-2xs);
+    font-size: var(--text-md);
     letter-spacing: var(--tracking-label);
     text-transform: uppercase;
   }
@@ -274,7 +276,7 @@
     min-width: 0;
     color: var(--text-secondary);
     font-family: var(--font-ui);
-    font-size: var(--text-sm);
+    font-size: var(--text-lg);
   }
 
   .shortcut-row dd {
@@ -291,7 +293,7 @@
     background: var(--bg-raised);
     color: var(--text-primary);
     font-family: var(--font-mono);
-    font-size: var(--text-2xs);
+    font-size: var(--text-sm);
     text-align: center;
   }
 
@@ -316,22 +318,22 @@
     margin: 0 0 var(--space-1);
     color: var(--text-primary);
     font-family: var(--font-ui);
-    font-size: var(--text-xl);
-    font-weight: var(--weight-medium);
+    font-size: var(--text-lg);
+    font-weight: var(--weight-semibold);
   }
 
   h5 {
     margin: var(--space-3) 0 var(--space-1);
     color: var(--text-tertiary);
     font-family: var(--font-mono);
-    font-size: var(--text-xs);
+    font-size: var(--text-md);
     font-weight: var(--weight-regular);
   }
 
   p {
     margin: var(--space-1) 0 0;
     color: var(--text-secondary);
-    font-size: var(--text-xl);
+    font-size: var(--text-lg);
     line-height: var(--leading-body);
   }
 

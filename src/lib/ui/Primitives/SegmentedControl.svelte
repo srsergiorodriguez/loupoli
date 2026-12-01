@@ -118,6 +118,13 @@
     min-height: var(--hit-min);
   }
 
+  @media (pointer: coarse) {
+    .segmented--workspace button {
+      height: var(--hit-min);
+      min-height: var(--hit-min);
+    }
+  }
+
   @media (max-width: 620px) {
     .segmented--workspace button {
       min-width: 44px;

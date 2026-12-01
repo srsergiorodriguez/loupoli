@@ -124,6 +124,7 @@
     </div>
     <div class="paint-control">
       <div class="paint-number">
+        <span class="control-label">Gutter width</span>
         <NumberField
           value={session.snapshot.paintBleedPixels}
           label="Paint edge bleed"
@@ -169,8 +170,9 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-4);
-    max-width: 980px;
-    margin: 0 auto;
+    width: 100%;
+    max-width: none;
+    margin: 0;
     padding-bottom: var(--space-4);
   }
 
@@ -187,7 +189,7 @@
     margin: 0 0 var(--space-1);
     color: var(--text-tertiary);
     font-family: var(--font-mono);
-    font-size: var(--text-xs);
+    font-size: var(--text-md);
   }
 
   h3 {
@@ -203,7 +205,7 @@
     max-width: 56ch;
     margin: 0;
     color: var(--text-secondary);
-    font-size: var(--text-md);
+    font-size: var(--text-lg);
     line-height: var(--leading-body);
     text-align: right;
   }
@@ -223,15 +225,15 @@
     margin: 0;
     color: var(--text-primary);
     font-family: var(--font-ui);
-    font-size: var(--text-md);
-    font-weight: var(--weight-medium);
+    font-size: var(--text-lg);
+    font-weight: var(--weight-semibold);
   }
 
   p {
     max-width: 58ch;
     margin: var(--space-1) 0 0;
     color: var(--text-tertiary);
-    font-size: var(--text-sm);
+    font-size: var(--text-lg);
     line-height: var(--leading-body);
   }
 
@@ -245,14 +247,22 @@
   }
 
   .paint-number {
+    display: flex;
+    flex-direction: column;
+    gap: var(--field-label-gap);
     width: 140px;
     max-width: 100%;
+  }
+
+  .control-label {
+    color: var(--text-tertiary);
+    font-size: var(--text-md);
   }
 
   .fine-print {
     color: var(--text-tertiary);
     font-family: var(--font-mono);
-    font-size: var(--text-2xs);
+    font-size: var(--text-md);
     line-height: var(--leading-ui);
   }
 
@@ -263,7 +273,7 @@
     border-radius: var(--radius-pill);
     color: var(--text-tertiary);
     font-family: var(--font-mono);
-    font-size: var(--text-2xs);
+    font-size: var(--text-md);
   }
 
   .state[data-state='saved'] {
@@ -298,14 +308,14 @@
 
   .facts dt {
     color: var(--text-tertiary);
-    font-size: var(--text-2xs);
+    font-size: var(--text-md);
   }
 
   .facts dd {
     margin: 0;
     color: var(--text-primary);
     font-family: var(--font-mono);
-    font-size: var(--text-xs);
+    font-size: var(--text-md);
   }
 
   @media (max-width: 760px) {

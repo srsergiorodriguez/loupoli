@@ -15,10 +15,18 @@
     activeId: string;
     ariaLabel: string;
     idPrefix: string;
+    variant?: 'primary' | 'secondary';
     onSelect: (id: string) => void;
   }
 
-  let { tabs, activeId, ariaLabel, idPrefix, onSelect }: Props = $props();
+  let {
+    tabs,
+    activeId,
+    ariaLabel,
+    idPrefix,
+    variant = 'primary',
+    onSelect
+  }: Props = $props();
   let bar: HTMLDivElement;
 
   const tabId = (id: string): string => `${idPrefix}-tab-${id}`;
@@ -52,6 +60,7 @@
 
 <div
   class="tab-bar"
+  class:secondary={variant === 'secondary'}
   role="tablist"
   aria-label={ariaLabel}
   tabindex="-1"
@@ -116,5 +125,25 @@
   button:focus-visible {
     outline: var(--focus-ring-width) solid var(--border-focus);
     outline-offset: -2px;
+  }
+
+  .tab-bar.secondary {
+    gap: 2px;
+    padding: var(--space-1) 0 0;
+    border-bottom: var(--hairline) solid var(--border-subtle);
+  }
+
+  .tab-bar.secondary button {
+    min-height: var(--control-h);
+    padding: 0 var(--space-2);
+    border: var(--hairline) solid transparent;
+    border-radius: var(--radius-xs);
+    font-size: var(--text-md);
+  }
+
+  .tab-bar.secondary button.active {
+    border-color: var(--border-subtle);
+    background: var(--bg-selected);
+    color: var(--accent-primary);
   }
 </style>

@@ -141,7 +141,7 @@
     display: block;
     color: var(--text-tertiary);
     font-family: var(--font-ui);
-    font-size: var(--text-2xs);
+    font-size: var(--text-xs);
     font-weight: var(--weight-semibold);
     letter-spacing: 0.12em;
   }
@@ -150,7 +150,7 @@
     margin: 2px 0 0;
     color: var(--text-primary);
     font-family: var(--font-ui);
-    font-size: var(--text-sm);
+    font-size: var(--text-lg);
     font-weight: var(--weight-medium);
   }
 

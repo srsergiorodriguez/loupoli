@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import ModalDialog from '../Primitives/ModalDialog.svelte';
   import TabBar, { type TabItem } from '../Primitives/TabBar.svelte';
   import GeneralSettingsPanel from './GeneralSettingsPanel.svelte';
@@ -21,6 +22,14 @@
     { id: 'about', label: 'About', icon: 'info' }
   ];
   let activeId = $state('general');
+
+  onMount(() => {
+    // Move initial focus off the close control so the active tab is the
+    // keyboard starting point. Native <dialog> focus trapping still applies.
+    requestAnimationFrame(() => {
+      document.getElementById(`info-tab-${activeId}`)?.focus();
+    });
+  });
 </script>
 
 <ModalDialog
@@ -86,7 +95,11 @@
     flex: 1;
     flex-direction: column;
     gap: var(--space-3);
+    width: 100%;
+    max-width: 1040px;
+    margin: 0 auto;
     min-height: 0;
+    align-self: center;
   }
 
   .info-body {
