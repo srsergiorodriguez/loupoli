@@ -2,6 +2,8 @@
 
 **Status:** Implemented. Direct-ambient/directional/point lighting, per-light hard/soft shadows in Lit and the texture bake, Light workspace, Lit preview, and texture-layer bake are implemented. AO is implemented as an optional per-corner Lit preview and a per-texel bake-time pass over the same lighting layer.
 
+**Historical note:** this phase was written against `.lpoli` v4. The lighting model remains current, but format-version details are superseded by [Persistence](./PERSISTENCE.md), which owns v11.
+
 **Goal:** Light a low-poly scene with a deliberately small model, preview it in `Lit`, then bake direct light into a dedicated texture lighting layer for final textured display.
 
 ## Contents
@@ -117,7 +119,7 @@ Safety rules:
 - If the texture has a free layer, reuse a `lighting` role layer; otherwise create `Baked lighting`.
 - The bake switches the viewport to `Texture`/Unlit for inspection.
 - Bake undo removes a newly created layer or restores prior layer pixels.
-- Baking marks the texture dirty and forces a v4 checkpoint with PNG chunks.
+- Baking marks the texture dirty and forces a v11 checkpoint with PNG chunks.
 
 Shadows are visibility tests against all visible scene meshes, including the active mesh. Softness is controlled by the light; AO is evaluated only when enabled and multiplies the baked lighting result. Lit mode reuses document lights and disposes shadow maps when lights are removed. Baked lighting undo stores a compact monochrome/RGB snapshot, with RGBA retained when alpha is meaningful. The Lit preview evaluates AO per source face corner from the same scene occluders; the bake evaluates it per texel. Bake scratch buffers are streamed between phases to reduce peak memory at 4096²; coverage comes from the raster loop rather than an OffscreenCanvas. Lit directional shadow cameras fit the visible scene bounds and snap their target to shadow texels so translated scenes keep covered shadows. The BVH is parity-tested against the linear ray path, and bake-atlas islands follow continuous corner UVs so marking a seam without changing UVs does not break painted continuity.
 
@@ -127,7 +129,7 @@ Shadows are visibility tests against all visible scene meshes, including the act
 
 ## 5. Persistence
 
-`.lpoli` v4 adds:
+Current `.lpoli` v11 carries the lighting metadata introduced by this phase:
 
 ```json
 {
@@ -139,7 +141,7 @@ Shadows are visibility tests against all visible scene meshes, including the act
 }
 ```
 
-v3 files remain readable; they receive the default Sun because they predate the light model. Textures and the baked lighting layer continue to use binary PNG chunks.
+Pre-lighting files remain readable and receive the default Sun because they predate the light model. Textures and the baked lighting layer continue to use binary PNG chunks.
 
 ## 6. Acceptance
 

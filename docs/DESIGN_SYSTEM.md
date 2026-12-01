@@ -1,6 +1,6 @@
 # loupoli — Design System
 
-**Status:** Phase 2 tokens, shell, scene controls, selection overlays, autosave states, Paint UI, and workspace-filtered Inspector sections implemented; later component inventory remains planned.  
+**Status:** Current design system. Tokens, shell, responsive panes, Inspector sections, selection/transform overlays, Paint/UV/Light/Animate/Render controls, dialogs, menus, and shared field primitives are implemented. This document records the visual contract; feature docs own behavior.
 **Related:** [Docs index](./README.md) · [Plan](./PLAN.md) · [Architecture](./ARCHITECTURE.md) · [Persistence](./PERSISTENCE.md) · [README](../README.md)
 
 ## Contents
@@ -15,7 +15,7 @@
 8. [Viewport visual language](#8-viewport-visual-language)
 9. [Responsive and density rules](#9-responsive-and-density-rules)
 10. [Implementation rules](#10-implementation-rules)
-11. [Phase 1–2 design deliverables](#11-phase-12-design-deliverables)
+11. [Implemented design foundation](#11-implemented-design-foundation)
 12. [Visual QA checklist](#12-visual-qa-checklist)
 
 
@@ -474,7 +474,7 @@ Implemented component files and local patterns:
 | `Interchange` module | 5 | Scene Inspector | OBJ/GLB import and export with evaluated geometry, active/selected/scene scope, optional PNG texture bundle or export-time atlas, embedded GLB textures, animation/camera/light options, simple material colors, Y-up conversion |
 | `Animation` module | 5 | Dedicated Animate workspace | Clip settings, object animation (Mesh motion, Texture, Shape keys), Modulators, timeline, and playback |
 | `Camera and Render` module | 6 | Dedicated Render workspace | Scene-camera Inspector, free camera-editing view, camera list/name/FOV, camera frustum/arrow and drag handles, View through toggle, sRGB clean output, camera-driven live preview pane using the shared PaneHost/PaneFrame and animation play/pause |
-| `Lighting` module | 5 | Dedicated Light workspace | Ambient + directional/point lights, viewport position/direction markers with arrow-tip aiming, shared outliner/naming/actions, hard/soft shadows in Lit and bake; AO deferred |
+| `Lighting` module | 5 | Dedicated Light workspace | Ambient + directional/point lights, viewport position/direction markers with arrow-tip aiming, shared outliner/naming/actions, hard/soft shadows in Lit and bake, and per-corner AO preview plus AO baking |
 | `Texture` module | 4 | Project-level texture asset library | Asset selector/create/duplicate/assign/delete, arbitrary sizes up to 4096 px plus 64–4096 presets, nearest/linear filter, 8-layer cap, shared control-height actions (44px touch), one composite texture per asset, `.lpoli` v11 PNG/audio chunks |
 | `UvPanel` | 4 | Resizable UV editing split | Bottom pane, 44px mode/lock/action targets, 16 px corner pick, seam overlay, two-way linked selection, exact numeric fields, Unwrap/Pin actions, pin markers, Paint toggle, brush color/size/opacity controls, and failure banner |
 | `TransformHud` | 2 | G/R/S readout | Bottom-center pill with target, axis, exact value, key hints |
@@ -493,7 +493,7 @@ Implemented component files and local patterns:
 | Selection history | 2 | 3D and UV element sets | Lightweight undo command; never serialized or journaled |
 | Inspector sections | 2 | One `InspectorSection`; Scene open, others closed | Native details; no sidebar X |
 | Command registry | 1 | All UI commands | Stable id, scope, label, key binding, shortcut, presentation |
-| Segmented control | 2 | Workspace Tabs; future shared groups | One `SegmentedControl` primitive with variants |
+| Segmented control | 2 | Workspace Tabs and shared grouped choices | One `SegmentedControl` primitive with variants |
 | Active editor | 2 | Last clicked pane | Title dot and accent; shared commands route to it |
 | UV keyboard transform | 2 | G/R/S, U/V, typed number, Enter/Esc | Footer shows current mode/value and commit hint |
 | Viewport Stage | 1 | 3D canvas and all HUD/lasso overlays | Anchored to available 3D rect |
@@ -509,11 +509,13 @@ Implemented component files and local patterns:
 | Render effects | 3 | Render Inspector stack | Material/post cards, Clean/PS1/Dither presets, off by default |
 | Native selects | 2–3 | Primitive palette and modifier parameters | Shared control height; 44px touch target |
 
-Planned primitives not yet extracted:
+Shared primitives extracted in `src/lib/ui/Primitives/`:
 
-- Shared `Button`, `SegmentedControl`, `Tooltip`, `Popover`/`Menu`, `NumberField`, `Kbd`, `Tabs`, `Slider`, `EmptyState`, `Badge`, `Dialog`, `DropZone`, `ListRow`, `ColorField`, `ModifierCard`, `TextureLayerRow`, `Timeline`, `SplitViewport`.
-- A shared bottom-HUD shell. Until extracted, `ActionHud` and `TransformHud` use the `--hud-bottom` / `--hud-bottom-raised` tokens and must not be active simultaneously.
-- 6.2 behavior rules describe the intended interaction contract for both current local markup and future extracted primitives.
+- Actions and structure: `ActionButton`, `ActionMenu`, `ActionRow`, `CompactAction`, `DangerAction`, `CreateRow`, `IconButton`, `ToolButton`, `SegmentedControl`, `Switch`, `ModalDialog`, `ActionMenuPanel`.
+- Inputs and fields: `NumberField`, `LengthField`, `SliderField`, `SliderNumberField`, `SelectField`, `ColorField`, `Vector3Field`, `Vector3LengthField`, `Vector3Readout`, `InlineNameField`.
+- Outliner and overlays: `OutlinerRow`, `OutlinerDragHandle`, `OutlinerVisibility`, `TooltipLayer`, `ExternalLink`.
+
+Feature-local composites still own their internal markup where reuse is not yet justified: modifier cards, texture-layer rows, timeline lanes, pane split layout, and the bottom HUD shell. When one of these becomes shared, extract it here rather than copying styling. ActionHud and TransformHud use the `--hud-bottom` / `--hud-bottom-raised` tokens and must not be active simultaneously.
 
 #### Action sizing hierarchy
 
@@ -726,19 +728,19 @@ src/lib/ui/panels/Inspector.svelte
 
 ---
 
-## 11. Phase 1–2 design deliverables
+## 11. Implemented design foundation
 
-The foundation and topology/persistence slice contain:
+The current design layer includes:
 
-- `tokens.css`, `base.css`, and theme token extraction for the renderer.
-- Full shell layout with responsive desktop/landscape/portrait variants.
-- `TopBar` with open/save/autosave, `ToolRail`, `StatusBar`, selection-mode control, and recovery/project banners.
-- `Panel`, `Button`, `IconButton`, `ToolButton`, `SegmentedControl`, `Switch`, `Tooltip`, `Popover`.
-- `OrientationGizmo`, `ShadingControl`, and a scene outliner with primitive add/delete.
-- Empty viewport/inspector states that explain the real state without disabled future buttons.
-- Focus, touch targets, safe-area handling, reduced-motion fallbacks.
+- `tokens.css`, `base.css`, and theme-token extraction for the renderer.
+- Responsive desktop/landscape/portrait shell layouts with safe-area handling.
+- Application bar, workspace tabs, tool rail, selection bar, shading bar, status bar, project banners, toasts, and recovery state.
+- Shared `PaneHost`/`PaneFrame` treatments for UV, Paint, and Render preview panes, including hide, restore, and maximize behavior.
+- Shared inspector disclosure, action rows, command-backed tooltips, numeric fields, sliders, segmented controls, dialogs, menus, and outliner rows.
+- Viewport gizmos and overlays for selection, transforms, seams, lasso, annotations, lighting markers, and camera frustum handles.
+- Feature panels for UV, Paint, Light, Animate, and Render using the same token and component language.
 
-Inspector sections for transforms, modifiers, UV layers, and timeline are introduced with their actual features in Phases 3–5. No dead UI is shipped early to “show the layout.”
+New UI work must extend this foundation rather than introduce a parallel visual or interaction pattern.
 
 ---
 

@@ -1,6 +1,6 @@
 # loupoli — Persistence and iOS Memory Safety
 
-**Status:** Phase 4 persistence plus Phase 5A lighting. New projects use the `.lpoli` extension; existing `.lpoly` files remain readable and migrate to `.lpoli` on the next save. The binary magic and internal format identifier remain `lpoly` for compatibility. Autosave, `.lpoli` v11, browser fallbacks, and Tauri byte I/O are implemented; groups, transforms, modifier stacks, seam flags, texture assets, node texture bindings, lights, ambient settings, and render cameras round-trip. The manifest may contain up to 32 cameras; older files without cameras receive a default camera. v11 stores the texture asset library, project audio assets and clip audio placements, lighting metadata, the optional metric display unit, named animation clips, Mesh Motion pose tracks, keyed deformation tracks, texture-swap tracks, camera/light tracks, reference planes, annotations, and AO settings. Reference images use a dedicated reference texture role and stay out of model-texture pickers and exports. v10, v7, v6, v5, and v4 files remain readable; legacy v1/v2 compatibility is deferred. Minimal shape keys, visibility/order metadata, and shape-weight animation tracks round-trip as binary payload. See [PHASE5_LIGHTING.md](./PHASE5_LIGHTING.md).
+**Status:** Current persistence format (`.lpoli` v11), including texture, lighting, animation, audio, shape-key, reference, and annotation data. New projects use the `.lpoli` extension; existing `.lpoly` files remain readable and migrate to `.lpoli` on the next save. The binary magic and internal format identifier remain `lpoly` for compatibility. Autosave, `.lpoli` v11, browser fallbacks, and Tauri byte I/O are implemented; groups, transforms, modifier stacks, seam flags, texture assets, node texture bindings, lights, ambient settings, and render cameras round-trip. The manifest may contain up to 32 cameras; older files without cameras receive a default camera. v11 stores the texture asset library, project audio assets and clip audio placements, lighting metadata, the optional metric display unit, named animation clips, Mesh Motion pose tracks, keyed deformation tracks, texture-swap tracks, camera/light tracks, reference planes, annotations, and AO settings. Reference images use a dedicated reference texture role and stay out of model-texture pickers and exports. v10, v7, v6, v5, and v4 files remain readable; legacy v1/v2 compatibility is deferred. Minimal shape keys, visibility/order metadata, and shape-weight animation tracks round-trip as binary payload. See [PHASE5_LIGHTING.md](./PHASE5_LIGHTING.md).
 **Related:** [Docs index](./README.md) · [Plan](./PLAN.md) · [Architecture](./ARCHITECTURE.md) · [Design System](./DESIGN_SYSTEM.md) · [README](../README.md)
 
 ## Extension compatibility
@@ -30,7 +30,7 @@ Autosave is never presented as a manual save, and a manual save is never implied
 |---|---|---|---|---|
 | Autosave checkpoint | IndexedDB | Session baseline; refreshed on compaction | Scene needed to reconstruct the current document | Best effort; OS may evict |
 | Autosave deltas | IndexedDB | Every 30 s while dirty, plus visibility/pagehide | Localized transitions since checkpoint | Best effort; at most ~30 s lost on crash |
-| Manual `.lpoli` | User-chosen path | User/Cmd+S | Complete Phase 2 project | Durable, user-owned |
+| Manual `.lpoli` | User-chosen path | User/Cmd+S | Complete project | Durable, user-owned |
 | In-memory history | Bounded RAM | Immediate | Recent edits | Not durable |
 
 UI states are distinct: `Unsaved`, `Saving…`, `Autosaved`, `Recovery available`, `Recovered`, `Autosave error`, and `Autosave off`. The top bar labels recovered work until a manual save or explicit discard. Its pause/resume control stops background autosave without affecting manual save; the preference is stored locally, not in the project file.
@@ -80,7 +80,7 @@ Texture edits and paint/bake strokes are not represented as autosave pixel delta
 
 ### 2.4 Limits
 
-| Limit | Phase 2 value |
+| Limit | Current value |
 |---|---|
 | Autosave delta count before checkpoint | 512 |
 | Autosave delta bytes before checkpoint | 4 MB |
@@ -110,7 +110,7 @@ Record key: **`current`**
 }
 ```
 
-Only one recovery lineage is current in Phase 2. There is no per-project ID or sequence table yet; naming and multi-document recovery come with project management. This is deliberately one latest autosave, not a per-edit scene clone log.
+Only one recovery lineage is current. There is no per-project ID or sequence table yet; naming and multi-document recovery come with project management. This is deliberately one latest autosave, not a per-edit scene clone log.
 
 ### 2.6 Restore flow
 

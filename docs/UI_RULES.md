@@ -89,7 +89,7 @@ All tooltips come from the command registry. Format: `Label — Shortcut` when a
 - G/R/S resolve against `activeEditor`.
 - U/V are UV axis locks; X/Y/Z are 3D axis locks.
 - Enter/Escape resolve against the active modal command.
-- Space remains reserved for future playback.
+- Space plays or pauses the active animation clip when a timeline context is available; inputs and editable fields keep normal text entry.
 
 ## 8. Icon and text matrix
 

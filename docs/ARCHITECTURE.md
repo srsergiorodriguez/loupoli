@@ -1,6 +1,6 @@
 # loupoli — Technical Architecture
 
-**Status:** Phase 2 implementation baseline plus the first Phase 3 slices: multi-element selection, numeric object transforms, and drag-to-orbit orientation gizmo. Later Phase 3 systems remain planned architecture.  
+**Status:** Current implementation architecture. The DCEL, command/history system, topology tools, UV/paint stack, lighting/bake, animation, and Render workspace are implemented in browser and native desktop builds; physical-iPad/WKWebView verification remains a separate release gate. Phase documents under `docs/` are historical delivery snapshots.
 **Related:** [Docs index](./README.md) · [Plan](./PLAN.md) · [Persistence](./PERSISTENCE.md) · [Design System](./DESIGN_SYSTEM.md) · [README](../README.md)
 
 This document fixes the boundaries between Svelte, the editor model, the half-edge kernel, the renderer, input, and the Tauri shell. It is intentionally opinionated: future changes should either fit these boundaries or be recorded as a deliberate architecture change.
@@ -61,9 +61,9 @@ The editor layer owns decisions. The document layer is plain data plus determini
 
 ### Added runtime dependencies
 
-`@tauri-apps/plugin-dialog` (JS) and `tauri-plugin-dialog` (Rust) are the only runtime additions beyond Tauri, Svelte, and Three.js. They provide native macOS/iOS open/save pickers without reimplementing platform dialogs. The plugin handles picker UI only; project bytes are read/written by the small Rust commands and validated in Rust and TypeScript. It adds no document geometry to the WebView and no persistent memory outside the native dialog lifecycle.
+`@tauri-apps/plugin-dialog` / `tauri-plugin-dialog` provide native macOS/iOS open/save pickers, and `@tauri-apps/plugin-opener` / `tauri-plugin-opener` open external links and reveal saved files. They are the only JS/Rust runtime additions beyond Tauri, Svelte, and Three.js. The dialog plugin handles picker UI only; project bytes are read/written by the small Rust commands and validated in Rust and TypeScript. Neither plugin owns document geometry or persistent document memory in the WebView.
 
-### Phase 2 implementation map
+### Implementation map
 
 | Concern | Implemented module |
 |---|---|
@@ -78,7 +78,7 @@ The editor layer owns decisions. The document layer is plain data plus determini
 | Browser/native files | `src/lib/platform/projectFiles.ts`, `src-tauri/src/lib.rs` |
 | Reactive projection | `src/lib/editor/EditorRuntime.ts`, `EditorSession.svelte.ts` |
 
-The implemented scene layer is intentionally smaller than the future layout: active-node editing, primitive add/delete, and vertex moves are live; destructive mesh topology commands and modifier evaluation arrive in Phase 3.
+The implementation map lists the stable ownership boundaries. Feature modules have since been added under `lib/geometry`, `lib/paint`, `lib/lighting`, `lib/animation`, `lib/io`, and `lib/units` without changing these boundaries.
 
 ### Rules
 
@@ -88,68 +88,36 @@ The implemented scene layer is intentionally smaller than the future layout: act
 4. **No direct Tauri calls from UI components.** All native I/O goes through `platform/`.
 5. **No source of truth in the DOM.** Canvas/SVG HUD state is derived from editor state.
 
-### Planned source layout
+### Source layout
 
 ```text
 src/
-  app/
-    main.ts
-    bootstrap.ts
-    App.svelte
-  design/
-    tokens.css
-    base.css
-    theme.ts              # reads a small set of CSS vars for WebGL/2D colors
+  main.ts                 # browser/Tauri bootstrap entry
+  App.svelte              # shell composition
+  design/                 # tokens, base styles, theme extraction
   lib/
-    ui/
-      primitives/         # Button, IconButton, SegmentedControl, NumberField, ...
-      chrome/             # TopBar, ToolRail, StatusBar, OrientationGizmo
-      panels/             # Inspector, shading, outliner, modifiers, timeline
-    editor/
-      EditorSession.svelte.ts   # UI-facing reactive projection
-      SelectionModel.ts
-      History.ts
-      tools/
-      commands/
-      EditorEventBus.ts
-    geometry/
-      HalfEdgeMesh.ts
-      topology/
-      primitives/
-      triangulate.ts
-      modifiers/
-      ShapeKeys.ts
-    render/
-      ViewportRenderer.ts
-      MeshNodeView.ts
-      CameraRig.ts
-      Grid.ts
-      materials.ts
-    input/
-      InputRouter.ts
-      GestureRecognizer.ts
-      pointerTypes.ts
-      picking/
-    project/
-      AutosaveService.ts
-      lpoly.ts
-      journal.ts
-    scene/
-      MeshNode.ts
-      SceneDocument.ts
-    platform/
-      PlatformIO.ts
-      tauri.ts
-      browser.ts
-    utils/
-  src-tauri/
-    src/lib.rs
-    src/commands.rs
-    capabilities/default.json
-    tauri.conf.json
-  docs/
+    ui/                   # chrome, panels, primitives, editor surfaces
+    editor/               # runtime, session projection, commands, history
+    geometry/             # half-edge DCEL, topology operations, primitives
+    render/               # WebGL2 viewport, materials, gizmos, lighting preview
+    scene/                # MeshNode, groups, cameras, lights, document state
+    uv/                   # UV projection, gizmos, unwrap support
+    paint/                # GPU stroke sampling, projection, texture painting
+    animation/            # clips, tracks, modulators, playback
+    audio/                # project audio and Web Audio playback
+    texture/              # texture assets, layers, compositing
+    lighting/             # light model and bake paths
+    io/                   # OBJ/GLB and image interchange
+    project/              # `.lpoli` codec, autosave journal, recovery
+    platform/             # Tauri/browser file and dialog adapters
+    input/                # pointer routing, commands, shortcuts
+    units/                # metric display conversion
+    help/                 # in-app documentation content
+  lib/**/*.test.ts        # colocated Vitest coverage
+src-tauri/                # Tauri v2 shell, native dialogs, Rust I/O, MP4 writer
+docs/                     # architecture, plans, UI contracts, historical phase notes
+site/                     # public landing page
 ```
-
 ### Dependency direction
 
 - `ui` → `editor` (intent calls) and readonly reactive projections.

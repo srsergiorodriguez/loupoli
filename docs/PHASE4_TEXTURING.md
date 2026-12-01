@@ -1,6 +1,6 @@
 # loupoli — Phase 4 Texturing Plan
 
-**Status:** Phase 4 feature-complete; **conditional exit** pending the deferred multi-angle and physical-iPad verification recorded in the [Phase 4 exit audit](./PHASE4_AUDIT.md). UV editing, seam/LSCM unwrap, texture layers, raster painting, projected brush/shape/gradient/fill painting, tilt shaping, v4 persistence, and v4 autosave checkpoints are implemented.
+**Status:** Historical delivery plan. Phase 4 is feature-complete with a **conditional exit** pending the deferred multi-angle and physical-iPad verification recorded in the [Phase 4 exit audit](./PHASE4_AUDIT.md). UV editing, seam/LSCM unwrap, texture layers, raster painting, projected brush/shape/gradient/fill painting, and tilt shaping were implemented in this phase. "v4" below is the format version at the time; current persistence is v11, owned by [Persistence](./PERSISTENCE.md).
 
 **Goal:** a pen-native low-poly texturing workflow without leaving `loupoli`: mark seams, unwrap and edit UVs, build a layered texture, and paint directly on the model.
 

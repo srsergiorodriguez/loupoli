@@ -3,6 +3,7 @@
 **Status:** Conditional pass — feature-complete in browser/desktop development; two verification gates remain explicit deferrals.
 
 **Date:** 2026-11-04  
+**Historical note:** this audit records the Phase 4 exit at format v4. Current persistence is `.lpoli` v11; v4 references below describe the audited build.
 **Scope:** [Master Plan Phase 4](./PLAN.md#phase-4--uv-editing-texture-layers-and-projection-painting) and the [Phase 4 texturing plan](./PHASE4_TEXTURING.md).
 
 ## Decision

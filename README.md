@@ -174,7 +174,7 @@ Key boundaries:
 Current checks:
 
 - `npm run check`: 0 errors, 0 warnings.
-- `npm test`: **365 tests across 73 files**.
+- `npm test`: **456 tests across 88 files**.
 - `npm run build`: passes.
 - `cargo test` in `src-tauri`: **7 passing tests**.
 - Signed iPad release installed and launched on an iPad Air with iPadOS 26.6.1.
@@ -228,6 +228,10 @@ under PolyForm. See [ASSETS.md](ASSETS.md) for attribution.
 | [Architecture](docs/ARCHITECTURE.md) | Runtime boundaries, DCEL, rendering, platform |
 | [Persistence](docs/PERSISTENCE.md) | Autosave journal and `.lpoli` format |
 | [Paint engine](docs/PAINT_ENGINE.md) | Shared GPU stroke pipeline and paint invariants |
+| [Render](docs/RENDER.md) | Scene cameras, virtual resolution, and clean still rendering |
+| [Animation](docs/ANIMATION.md) | Clips, tracks, timeline, playback, and persistence |
+| [Interchange](docs/INTERCHANGE.md) | OBJ/GLB import, export, textures, and animations |
+| [Shape keys](docs/SHAPE_KEYS.md) | Morph targets, weights, persistence, and topology guards |
 | [PWA](docs/PWA.md) | Deployment, installation, and browser limitations |
 | [iOS CI](docs/CI.md) | Manual signed iPad builds on GitHub Actions |
 | [UI map](docs/UI_MAP.md) | Shell regions and workspace ownership |

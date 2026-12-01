@@ -1,8 +1,9 @@
 # loupoli — Master Delivery Plan
 
-**Status:** Phase 2, Phase 3, and Phase 4 are implemented for browser and native desktop builds; Phase 4 has a [conditional exit audit](./PHASE4_AUDIT.md). Phase 5A lighting, per-light hard/soft shadows, and direct-light texture baking are implemented in the dedicated Light workspace; see [Phase 5 lighting](./PHASE5_LIGHTING.md). OBJ/GLB interchange, soft shadows, and minimal shape keys are implemented; GLB morph import/export and shape-weight animation tracks are implemented; GLB animation clips also round-trip transform and Mesh Motion data. Reference-image planes, world-space annotations, and baked AO are implemented. Physical-iPad/WKWebView validation remains. Animation foundation, camera/light tracks, texture-swap tracks, and render still/frames/video capability are implemented.
+**Status:** Phase 2, Phase 3, and Phase 4 are implemented for browser and native desktop builds; Phase 4 has a [conditional exit audit](./PHASE4_AUDIT.md). Phase 5A lighting, per-light hard/soft shadows, and direct-light texture baking are implemented in the dedicated Light workspace; see [Phase 5 lighting](./PHASE5_LIGHTING.md). OBJ/GLB interchange, soft shadows, and minimal shape keys are implemented; GLB morph import/export and shape-weight animation tracks are implemented; GLB animation clips also round-trip transform and Mesh Motion data. Reference-image planes, world-space annotations, and baked AO are implemented. Physical-iPad/WKWebView validation remains. Animation foundation, camera/light tracks, texture-swap tracks, and render still/frames/video capability are implemented. Recent topology work adds Grid/Tri Fill, vertex/edge/face Dissolve, generalized one-segment Bevel with seam propagation, and uniform-scale handles.
 **Brand rule:** the name is always written `loupoli`, lowercase.
 **Primary targets:** iPadOS (sideloaded build first), macOS desktop, and browser during development.
+**Historical note:** the phase sections below are delivery records. Their "planned" and "future" wording describes the phase at the time it was written; the status summary above and current feature docs are authoritative.
 **Companion docs:** [Docs index](./README.md) ·  [Architecture](./ARCHITECTURE.md) · [Phase 4 Texturing](./PHASE4_TEXTURING.md) · [Persistence](./PERSISTENCE.md) · [Design System](./DESIGN_SYSTEM.md) · [README](../README.md)
 
 ## Contents
@@ -204,11 +205,11 @@ Each phase is shippable and testable on its own. A later phase may refine a prio
 8. A 100k-triangle test scene remains interactive on the target iPad; budgets are measured, not assumed.
 9. Object and group transforms are exact, undoable, serialized, and preserve child transforms across reparent/dissolve.
 10. Modifier evaluation retains provenance to base elements for picking and overlays.
-10. Dragging the view gizmo orbits the view without conflicting with object transform gizmos or the camera's one-finger orbit.
-11. Deleting vertices, edges, or faces either produces a valid boundary/manifold result or is blocked with a clear reason; undo restores the exact prior topology.
-12. Join preserves UV/seam/material assignments and baked transforms; merge and bridge operations validate manifoldness and undo as a single command.
-13. Multi-element selection supports additive/toggle selection with Shift/Cmd/Ctrl and a sticky 44px pen Add mode; all selected elements render distinct overlays without duplicate indices; selection remains session state.
-14. PS1 controls live in a collapsed opt-in render-effects module by default and never participate in the geometry modifier evaluation chain.
+11. Dragging the view gizmo orbits the view without conflicting with object transform gizmos or the camera's one-finger orbit.
+12. Deleting vertices, edges, or faces either produces a valid boundary/manifold result or is blocked with a clear reason; undo restores the exact prior topology.
+13. Join preserves UV/seam/material assignments and baked transforms; merge and bridge operations validate manifoldness and undo as a single command.
+14. Multi-element selection supports additive/toggle selection with Shift/Cmd/Ctrl and a sticky 44px pen Add mode; all selected elements render distinct overlays without duplicate indices; selection remains session state.
+15. PS1 controls live in a collapsed opt-in render-effects module by default and never participate in the geometry modifier evaluation chain.
 
 **Registered feature requests (2026-11-01):**
 
@@ -297,7 +298,7 @@ Each phase is shippable and testable on its own. A later phase may refine a prio
 - Clean render pass with shadows and baked textures.
 - Still PNG, PNG frame sequence, and capability-gated WebM/MP4.
 
-AO is implemented as an interactive per-face Lit preview and a per-texel bake-time pass; bake scratch memory is streamed and released between phases. Video output is silent because the document has no audio tracks.
+AO is implemented as an interactive per-face Lit preview and a per-texel bake-time pass; bake scratch memory is streamed and released between phases. Video output includes the active clip's audio placement when present; PNG stills and frame sequences remain silent.
 
 ---
 

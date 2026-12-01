@@ -12,15 +12,17 @@ This directory is the documentation set for `loupoli`. It is intentionally organ
 6. [Using loupoli](./USAGE.md) — web/native usage, controls, saving, and installation.
 7. [Architecture](./ARCHITECTURE.md) — runtime boundaries, DCEL, rendering, input, and platform.
 8. [Persistence](./PERSISTENCE.md) — autosave journal and the `.lpoli` format.
-9. [Phase 4 texturing](./PHASE4_TEXTURING.md) — texture/UV implementation slices and gates.
-10. [Phase 4 exit audit](./PHASE4_AUDIT.md) — gate-by-gate result and deferrals.
-11. [Phase 5A lighting](./PHASE5_LIGHTING.md) — light model, Light workspace, bake, and v4 persistence.
-12. [Render workspace and camera](./RENDER.md) — scene cameras, virtual resolution, and clean still rendering.
-13. [Animation workspace](./ANIMATION.md) — transform tracks, timeline, playback, and persistence.
-14. [OBJ and GLB interchange](./INTERCHANGE.md) — model import/export, shared scoped export dialog, optional or unified textures, simple materials, GLB animation/modulator options, and coordinate conversion.
-15. [Shape keys](./SHAPE_KEYS.md) — morph targets, weights, persistence, and topology guards.
-16. [iOS CI](./CI.md) — manual signed iPad builds on GitHub Actions.
-17. [Root README](../README.md) — product overview, setup, and current capabilities.
+9. [Paint engine](./PAINT_ENGINE.md) — shared stroke sampling, projected painting, and paint invariants.
+10. [Phase 4 texturing](./PHASE4_TEXTURING.md) — historical texture/UV implementation plan and gates.
+11. [Phase 4 exit audit](./PHASE4_AUDIT.md) — historical gate-by-gate result and deferrals.
+12. [Phase 5A lighting](./PHASE5_LIGHTING.md) — light model, Light workspace, and bake.
+13. [Render workspace and camera](./RENDER.md) — scene cameras, virtual resolution, and clean still rendering.
+14. [Animation workspace](./ANIMATION.md) — transform tracks, timeline, playback, and persistence.
+15. [OBJ and GLB interchange](./INTERCHANGE.md) — model import/export, shared scoped export dialog, optional or unified textures, simple materials, GLB animation/modulator options, and coordinate conversion.
+16. [Shape keys](./SHAPE_KEYS.md) — morph targets, weights, persistence, and topology guards.
+17. [PWA](./PWA.md) — installable web deployment, service worker, and GitHub Pages.
+18. [iOS CI](./CI.md) — manual signed iPad builds on GitHub Actions.
+19. [Root README](../README.md) — product overview, setup, and current capabilities.
 
 ## Document ownership
 
@@ -35,14 +37,14 @@ This directory is the documentation set for `loupoli`. It is intentionally organ
 | [Using loupoli](./USAGE.md) | Web/native use, controls, saving, installation | Architecture or implementation detail |
 | [Architecture](./ARCHITECTURE.md) | Code boundaries, DCEL, commands, rendering, picking, platform | Product scope or visual styling |
 | [Persistence](./PERSISTENCE.md) | Autosave, journal patches, `.lpoli` format, filesystem boundary | UI behavior |
-| [Phase 4 texturing](./PHASE4_TEXTURING.md) | Texture/UV slices, data rules, format implications, memory/verification gates | General UI or document architecture |
-| [Phase 4 exit audit](./PHASE4_AUDIT.md) | Gate results, evidence, and accepted deferrals | New feature design |
-| [Phase 5A lighting](./PHASE5_LIGHTING.md) | Light model, Light workspace, direct-light bake, and v4 lighting metadata | Shadows/AO or shape-key design |
+| [Phase 4 texturing](./PHASE4_TEXTURING.md) | Historical texture/UV slices, data rules, and format-era implications | Current UI or document architecture |
+| [Phase 4 exit audit](./PHASE4_AUDIT.md) | Historical gate results, evidence, and accepted deferrals | New feature design |
+| [Phase 5A lighting](./PHASE5_LIGHTING.md) | Light model, Light workspace, and direct-light bake (format-era notes marked historical) | Current persistence version or shape-key design |
 | [Render workspace](./RENDER.md) | Scene camera model, Render workspace, virtual resolution, and still export | Frame/video export or camera animation |
 | [Animation workspace](./ANIMATION.md) | Transform tracks, timeline, playback, and persistence | Camera/shape-key animation design |
-| [UI rules](./UI_RULES.md) | Application bar, modals, toasts, and complete field-row rhythm | Internal help content |
 | [Interchange](./INTERCHANGE.md) | OBJ/GLB import/export, evaluated geometry, scoped exports, export-time texture atlas, simple materials, GLB animation/camera/light options, Y-up conversion | Texture import, skins |
 | [Shape keys](./SHAPE_KEYS.md) | Morph targets, weights, persistence, topology guard | Weight animation and GLB morph export |
+| [PWA](./PWA.md) | Installable web build, service worker, and GitHub Pages deployment | Native packaging |
 | [iOS CI](./CI.md) | Manual signed IPA workflow, signing secrets, artifact install | Local build instructions |
 | [Root README](../README.md) | Product overview and quick start | Canonical rules or format specifications |
 
@@ -60,6 +62,8 @@ This directory is the documentation set for `loupoli`. It is intentionally organ
 - Shape keys: [Shape keys](./SHAPE_KEYS.md).
 
 ## Maintenance rules
+
+- **Current docs vs phase records.** `PHASE4_*` and `PHASE5_LIGHTING` are historical delivery records. Do not use their format-version numbers as the current `.lpoli` version; [Persistence](./PERSISTENCE.md) owns the current format.
 
 - **One owner.** Add a rule to its owning document, then link to it from summaries. Do not paste the same rule into README, AGENTS, and the design system.
 - **TOC for long documents.** Every document longer than ~100 lines has a top-level Contents block. Update it when adding or renaming a top-level section.
