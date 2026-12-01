@@ -749,6 +749,10 @@ export class EditorSession {
     this.runtime?.setPaintTool(tool);
   }
 
+  subdivide(cuts: number, smoothness: number): void {
+    this.runtime?.subdivide(cuts, smoothness);
+  }
+
   setLengthUnit(unit: LengthUnit): void {
     this.runtime?.setLengthUnit(unit);
   }

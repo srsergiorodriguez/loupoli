@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { HalfEdgeMesh } from './HalfEdgeMesh';
 import { createCubeMesh, createGridMesh } from './primitives';
 import { subdivideMesh, subdivideMeshDetailed } from './subdivide';
 
@@ -54,17 +55,120 @@ describe('subdivideMesh', () => {
     }
   });
 
-  it('carries a selected seam edge onto both child edges', () => {
+  it('applies multiple cuts to a selected face and its neighbors', () => {
+    const cube = createCubeMesh(1);
+    const detailed = subdivideMeshDetailed(cube, {
+      faces: new Set([0]),
+      cuts: 2
+    });
+    const result = detailed.mesh;
+    expect(result.faceCount).toBe(14);
+    expect(result.vertexCount).toBe(20);
+    expect(result.boundaryEdgeCount).toBe(0);
+    expect(detailed.faces).toHaveLength(9);
+    expect(() => result.validate()).not.toThrow();
+    for (let face = 0; face < result.faceCount; face += 1) {
+      const count = result.faceVertexCount(face);
+      expect(count).toBeGreaterThanOrEqual(4);
+      if (detailed.faces.includes(face)) {
+        expect(count).toBe(4);
+      }
+    }
+  });
+
+  it('splits every quad into a complete grid across the mesh', () => {
+    const cube = createCubeMesh(1);
+    const result = subdivideMeshDetailed(cube, {
+      cuts: 2
+    }).mesh;
+    expect(result.faceCount).toBe(54);
+    expect(result.vertexCount).toBe(56);
+    expect(result.boundaryEdgeCount).toBe(0);
+    expect(() => result.validate()).not.toThrow();
+    for (let face = 0; face < result.faceCount; face += 1) {
+      expect(result.faceVertexCount(face)).toBe(4);
+    }
+  });
+
+  it('subdivides a triangle with ring quads instead of a center fan', () => {
+    const triangle = HalfEdgeMesh.fromPolygons([
+      {
+        material: 0,
+        corners: [
+          { position: [0, 0, 0], uv: [0, 0] },
+          { position: [1, 0, 0], uv: [1, 0] },
+          { position: [0, 1, 0], uv: [0, 1] }
+        ]
+      }
+    ]);
+    const result = subdivideMeshDetailed(triangle, { cuts: 2 }).mesh;
+    expect(result.faceCount).toBe(19);
+    expect(result.boundaryEdgeCount).toBe(9);
+    expect(() => result.validate()).not.toThrow();
+    for (let face = 0; face < result.faceCount; face += 1) {
+      expect(result.faceVertexCount(face)).toBeGreaterThanOrEqual(4);
+    }
+  });
+
+  it('smooths new points without moving original corners', () => {
+    const cube = createCubeMesh(1);
+    const linear = subdivideMeshDetailed(cube, {
+      faces: new Set([0]),
+      cuts: 2,
+      smoothness: 0
+    }).mesh;
+    const smooth = subdivideMeshDetailed(cube, {
+      faces: new Set([0]),
+      cuts: 2,
+      smoothness: 1
+    }).mesh;
+    smooth.validate();
+    expect(smooth.faceCount).toBe(linear.faceCount);
+    const sourcePositions = Array.from(
+      { length: cube.vertexCount },
+      (_, vertex) => cube.getVertexPosition(vertex)
+    );
+    for (const position of sourcePositions) {
+      let found = false;
+      for (let vertex = 0; vertex < smooth.vertexCount; vertex += 1) {
+        const candidate = smooth.getVertexPosition(vertex);
+        if (
+          Math.abs(candidate[0] - position[0]) < 1e-7 &&
+          Math.abs(candidate[1] - position[1]) < 1e-7 &&
+          Math.abs(candidate[2] - position[2]) < 1e-7
+        ) {
+          found = true;
+          break;
+        }
+      }
+      expect(found).toBe(true);
+    }
+    let moved = false;
+    for (let vertex = 0; vertex < smooth.vertexCount && !moved; vertex += 1) {
+      const a = smooth.getVertexPosition(vertex);
+      const b = linear.getVertexPosition(vertex);
+      moved =
+        Math.abs(a[0] - b[0]) > 1e-6 ||
+        Math.abs(a[1] - b[1]) > 1e-6 ||
+        Math.abs(a[2] - b[2]) > 1e-6;
+    }
+    expect(moved).toBe(true);
+  });
+
+  it('carries a selected seam edge onto every child segment', () => {
     const cube = createCubeMesh(1);
     cube.setEdgeSeam(0, true);
-    const result = subdivideMeshDetailed(cube, { edges: new Set([0]) }).mesh;
+    const result = subdivideMeshDetailed(cube, {
+      edges: new Set([0]),
+      cuts: 2
+    }).mesh;
     let seams = 0;
     for (let edge = 0; edge < result.edgeCount; edge += 1) {
       if (result.isEdgeSeam(edge)) {
         seams += 1;
       }
     }
-    expect(seams).toBe(2);
+    expect(seams).toBe(3);
   });
 
   it('carries seams onto split child edges', () => {

@@ -13208,7 +13208,7 @@ export class EditorRuntime {
       return;
     }
     if (kind === 'subdivide') {
-      this.subdivideActiveMesh();
+      this.subdivideActiveMesh(1, 0);
       return;
     }
     const node = this.getActiveNode();
@@ -14135,8 +14135,19 @@ export class EditorRuntime {
     this.publish();
   }
 
-  /** Split every face on the active mesh into one level of quads. */
-  private subdivideActiveMesh(): void {
+  /** Apply a parameterized Subdivide from the mesh action dialog. */
+  subdivide(cuts: number, smoothness: number): void {
+    this.subdivideActiveMesh(cuts, smoothness);
+  }
+
+  /**
+   * Split selected edges with an optional cut count and curvature blend.
+   *
+   * Face selection subdivides every included edge, edge selection subdivides
+   * only those edges, vertex selection subdivides incident edges, and no
+   * selection splits every edge. Child faces of a face selection stay selected.
+   */
+  private subdivideActiveMesh(cuts: number, smoothness: number): void {
     const node = this.getActiveNode();
     if (
       !node ||
@@ -14206,7 +14217,9 @@ export class EditorRuntime {
       }
       const detailed = subdivideMeshDetailed(node.mesh, {
         faces: selectedFaces,
-        edges: selectedEdges
+        edges: selectedEdges,
+        cuts,
+        smoothness
       });
       const after = detailed.mesh;
       const before = node.mesh;
@@ -14224,7 +14237,9 @@ export class EditorRuntime {
       this.notify(
         'success',
         'Mesh subdivided',
-        `${after.faceCount} faces created from ${before.faceCount}.`
+        `${after.faceCount} faces created from ${before.faceCount}${
+          cuts > 1 ? ` · ${cuts} cuts` : ''
+        }${smoothness > 0 ? ` · ${Math.round(smoothness * 100)}% smooth` : ''}.`
       );
     } catch (error) {
       this.projectError = this.errorMessage(error);

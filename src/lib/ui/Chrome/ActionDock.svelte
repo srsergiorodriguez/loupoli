@@ -1,5 +1,6 @@
 <script lang="ts">
   import Icon from '../Icons/Icon.svelte';
+  import SubdivideDialog from '../Panels/SubdivideDialog.svelte';
   import type { IconName } from '../Icons/types';
   import type { EditorSession } from '../../editor/EditorSession.svelte';
   import type { MeshActionKind } from '../../editor/types';
@@ -73,6 +74,25 @@
           session.snapshot.uvSelectedCorners.length > 0))
   );
 
+  let subdivideOpen = $state(false);
+  let subdivideCuts = $state(1);
+  let subdivideSmoothness = $state(0);
+
+  const subdivideSummary = $derived.by(() => {
+    const snapshot = session.snapshot;
+    const count = snapshot.selectedElements.length;
+    if (count === 0) {
+      return 'No element selection: every edge on the active mesh will be split.';
+    }
+    if (snapshot.selectionMode === 'face') {
+      return `Every edge included in ${count} selected face${count === 1 ? '' : 's'} will be split. Adjacent faces absorb the cuts as n-gons.`;
+    }
+    if (snapshot.selectionMode === 'edge') {
+      return `${count} selected edge${count === 1 ? '' : 's'} will be split; adjacent faces absorb the cuts as n-gons.`;
+    }
+    return `Edges incident to ${count} selected vertex${count === 1 ? '' : 'es'} will be split.`;
+  });
+
   function available(kind: MeshActionKind): boolean {
     const snapshot = session.snapshot;
     if (!snapshot.activeNodeId || snapshot.activeGroupId !== null) {
@@ -136,7 +156,13 @@
           disabled={!available(action.kind) || busy}
           aria-label={actionTooltip(action)}
           title={actionTooltip(action)}
-          onclick={() => session.armAction(action.kind)}
+          onclick={() => {
+            if (action.kind === 'subdivide') {
+              subdivideOpen = true;
+              return;
+            }
+            session.armAction(action.kind);
+          }}
         >
           <Icon name={action.icon} size={18} />
           <span>{action.label}</span>
@@ -154,6 +180,21 @@
     {/if}
     </aside>
   {/if}
+{/if}
+
+{#if subdivideOpen}
+  <SubdivideDialog
+    summary={subdivideSummary}
+    initialCuts={subdivideCuts}
+    initialSmoothness={subdivideSmoothness}
+    onCancel={() => (subdivideOpen = false)}
+    onApply={(cuts, smoothness) => {
+      subdivideCuts = cuts;
+      subdivideSmoothness = smoothness;
+      subdivideOpen = false;
+      session.subdivide(cuts, smoothness);
+    }}
+  />
 {/if}
 
 <style>
