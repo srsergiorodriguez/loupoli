@@ -214,6 +214,14 @@ import { ElementSelection } from './ElementSelection';
 import { History, type HistoryEvent } from './History';
 import { CreateMeshNodeCommand } from './commands/CreateMeshNodeCommand';
 import {
+  CreateLinkedNodeCommand,
+  MakeNodeUniqueCommand
+} from './commands/LinkedNodeCommands';
+import {
+  ScatterInstancesCommand,
+  type ScatterOptions
+} from './commands/ScatterInstancesCommand';
+import {
   exportObj,
   importObjNodes,
   type ObjExportScope,
@@ -12824,7 +12832,8 @@ export class EditorRuntime {
     const clone = restoreNode({
       ...snapshot,
       id: createNodeId(),
-      name: this.document.uniqueNodeName(`${node.name} Copy`)
+      name: this.document.uniqueNodeName(`${node.name} Copy`),
+      linkGroupId: null
     });
     const index = this.document.nodes.indexOf(node) + 1;
     this.activeGroupId = null;
@@ -12834,6 +12843,82 @@ export class EditorRuntime {
     this.selection.setContext(clone.id, 'vertex');
     this.history.execute(new CreateMeshNodeCommand(this.document, clone, index));
     this.publish();
+  }
+
+  /** Add a linked copy whose editable topology is shared with the active node. */
+  duplicateLinkedActiveNode(): void {
+    if (this.meshPoseEdit || this.shapeEdit) {
+      return;
+    }
+    const node = this.getActiveNode();
+    if (!node || node.reference) {
+      return;
+    }
+    try {
+      const index = this.document.nodes.indexOf(node) + 1;
+      const command = new CreateLinkedNodeCommand(this.document, node, index);
+      this.activeGroupId = null;
+      this.activeNodeId = command.node.id;
+      this.selectedNodeIds.clear();
+      this.selectedNodeIds.add(command.node.id);
+      this.selection.setContext(command.node.id, 'vertex');
+      this.history.execute(command);
+      this.publish();
+    } catch (error) {
+      this.notify('warning', 'Linked copy unavailable', this.errorMessage(error));
+    }
+  }
+
+  /** Clone the active linked copy's mesh and detach it from the group. */
+  makeActiveNodeUnique(): void {
+    const node = this.getActiveNode();
+    if (!node || !node.linked) {
+      return;
+    }
+    try {
+      this.history.execute(new MakeNodeUniqueCommand(node));
+      this.publish();
+    } catch (error) {
+      this.notify('warning', 'Make unique unavailable', this.errorMessage(error));
+    }
+  }
+
+  /** Scatter linked copies of the chosen prototypes across emitter vertices. */
+  scatterInstances(
+    emitterId: string,
+    prototypeIds: readonly string[],
+    options: ScatterOptions
+  ): void {
+    const emitter = this.document.getNode(emitterId);
+    if (!emitter || emitter.reference) {
+      this.notify('warning', 'Scatter unavailable', 'Choose a mesh emitter.');
+      return;
+    }
+    const prototypes = prototypeIds
+      .map((id) => this.document.getNode(id))
+      .filter((node): node is MeshNode => node !== undefined);
+    try {
+      const command = new ScatterInstancesCommand(
+        this.document,
+        emitter,
+        prototypes,
+        options
+      );
+      this.history.execute(command);
+      this.activeGroupId = null;
+      this.activeNodeId = emitter.id;
+      this.selectedNodeIds.clear();
+      this.selectedNodeIds.add(emitter.id);
+      this.selection.setContext(emitter.id, this.selection.mode);
+      this.notify(
+        'success',
+        'Scattered linked copies',
+        `${command.nodes.length} instances · edit a prototype to update its copies`
+      );
+      this.publish();
+    } catch (error) {
+      this.notify('warning', 'Scatter unavailable', this.errorMessage(error));
+    }
   }
 
   /** Toggle two-sided rendering for the active mesh object. */

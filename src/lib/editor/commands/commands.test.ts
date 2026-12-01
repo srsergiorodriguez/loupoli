@@ -5,6 +5,11 @@ import { SceneDocument } from '../../scene/SceneDocument';
 import { History } from '../History';
 import { deleteSelectedElements } from '../../geometry/topology';
 import { CreateMeshNodeCommand } from './CreateMeshNodeCommand';
+import {
+  CreateLinkedNodeCommand,
+  MakeNodeUniqueCommand
+} from './LinkedNodeCommands';
+import { ScatterInstancesCommand } from './ScatterInstancesCommand';
 import { SetAnimationCommand } from './AnimationCommands';
 import { SetShapeKeysCommand } from './ShapeKeyCommands';
 import { CaptureShapeKeyCommand } from './CaptureShapeKeyCommand';
@@ -716,6 +721,178 @@ describe('scene commands and journal', () => {
     );
     expect(replay.nodes[0].shapeKeys).toHaveLength(1);
     expect(replay.nodes[0].shapeKeys[0].name).toBe('Wide');
+  });
+
+  it('scatters linked variants over evaluated grid vertices', () => {
+    const document = SceneDocument.createDefault();
+    const emitter = document.createNode('grid');
+    const cube = document.createNode('cube');
+    const cylinder = document.createNode('cylinder');
+    document.insertNode(emitter);
+    document.insertNode(cube);
+    document.insertNode(cylinder);
+    const checkpoint = decodeLpoly(encodeLpoly(document, SETTINGS)).document;
+    const history = new History();
+    const baseNodeCount = document.nodes.length;
+    const command = new ScatterInstancesCommand(
+      document,
+      emitter,
+      [cube, cylinder],
+      {
+        count: emitter.mesh.vertexCount,
+        seed: 7,
+        minScale: 0.8,
+        maxScale: 1.2,
+        jitter: 0.1,
+        randomRotation: true,
+        alignNormals: true
+      }
+    );
+    history.execute(command);
+    expect(command.nodes).toHaveLength(emitter.mesh.vertexCount);
+    expect(cube.linked).toBe(true);
+    expect(cylinder.linked).toBe(true);
+    for (const node of command.nodes) {
+      expect(node.linked).toBe(true);
+      expect([cube.mesh, cylinder.mesh]).toContain(node.mesh);
+    }
+    const positions = new Set(
+      command.nodes.map((node) => node.transform.position.join(','))
+    );
+    expect(positions.size).toBe(command.nodes.length);
+    expect(new Set(command.nodes.map((node) => node.mesh)).size).toBe(2);
+
+    applyPatches(checkpoint, command.journalPatch('forward'));
+    expect(checkpoint.nodes).toHaveLength(document.nodes.length);
+    expect(checkpoint.nodes.filter((node) => node.linked)).toHaveLength(
+      command.nodes.length + 2
+    );
+    applyPatches(checkpoint, command.journalPatch('backward'));
+    expect(checkpoint.nodes).toHaveLength(baseNodeCount);
+    expect(checkpoint.nodes[1].linked).toBe(false);
+    expect(checkpoint.nodes[2].linked).toBe(false);
+
+    history.undo();
+    expect(document.nodes).toHaveLength(baseNodeCount);
+    expect(cube.linked).toBe(false);
+    expect(cylinder.linked).toBe(false);
+    history.redo();
+    expect(document.nodes).toHaveLength(baseNodeCount + command.nodes.length);
+  });
+
+  it('creates, edits, and undoes shared linked-copy topology', () => {
+    const document = SceneDocument.createDefault();
+    const history = new History();
+    const source = document.nodes[0];
+    const checkpoint = decodeLpoly(encodeLpoly(document, SETTINGS)).document;
+    const command = new CreateLinkedNodeCommand(
+      document,
+      source,
+      document.nodes.length
+    );
+    history.execute(command);
+    const linked = command.node;
+    expect(document.nodes).toHaveLength(2);
+    expect(source.linked).toBe(true);
+    expect(linked.mesh).toBe(source.mesh);
+    applyPatches(checkpoint, command.journalPatch('forward'));
+    expect(checkpoint.nodes).toHaveLength(2);
+    expect(checkpoint.nodes[0].linked).toBe(true);
+    expect(checkpoint.nodes[1].mesh).toBe(checkpoint.nodes[0].mesh);
+
+    const after = source.mesh.withPositions(
+      source.mesh.positions.map((value, index) =>
+        index === 0 ? value + 0.25 : value
+      ) as Float32Array
+    );
+    source.setMesh(after);
+    expect(linked.mesh).toBe(after);
+    history.undo();
+    expect(document.nodes).toHaveLength(1);
+    expect(source.linked).toBe(false);
+    history.redo();
+    expect(document.nodes).toHaveLength(2);
+    expect(source.linked).toBe(true);
+  });
+
+  it('relinks a linked copy when its deletion is undone', () => {
+    const document = SceneDocument.createDefault();
+    const source = document.nodes[0];
+    const history = new History();
+    const create = new CreateLinkedNodeCommand(
+      document,
+      source,
+      document.nodes.length
+    );
+    history.execute(create);
+    const linked = create.node;
+    const index = document.nodes.indexOf(linked);
+    const remove = new DeleteMeshNodeCommand(document, linked, index);
+    history.execute(remove);
+    expect(document.nodes).toHaveLength(1);
+    expect(source.linked).toBe(false);
+    history.undo();
+    expect(document.nodes).toHaveLength(2);
+    expect(source.linked).toBe(true);
+    expect(document.nodes[1].mesh).toBe(source.mesh);
+  });
+
+  it('restores a shared base mesh after capturing a linked shape key', () => {
+    const document = SceneDocument.createDefault();
+    const source = document.nodes[0];
+    const history = new History();
+    const create = new CreateLinkedNodeCommand(
+      document,
+      source,
+      document.nodes.length
+    );
+    history.execute(create);
+    const linked = create.node;
+    const base = source.mesh.positions.slice();
+    const key = source.addShapeKey('Wide');
+    source.mesh.setVertexPosition(0, [
+      source.mesh.positions[0] + 1,
+      source.mesh.positions[1],
+      source.mesh.positions[2]
+    ]);
+    const moved = source.mesh.positions[0];
+    expect(moved).not.toBe(base[0]);
+    expect(linked.mesh.positions[0]).toBe(moved);
+    source.captureShapeKeyFromMesh(key.id);
+    expect(linked.mesh).toBe(source.mesh);
+    expect(linked.mesh.positions[0]).toBeCloseTo(base[0]);
+    expect(source.shapeKeys[0].targetPositions[0]).toBe(moved);
+  });
+
+  it('makes a linked copy unique and relinks it on undo and replay', () => {
+    const document = SceneDocument.createDefault();
+    const history = new History();
+    const source = document.nodes[0];
+    const create = new CreateLinkedNodeCommand(
+      document,
+      source,
+      document.nodes.length
+    );
+    history.execute(create);
+    const linked = create.node;
+    const checkpoint = decodeLpoly(encodeLpoly(document, SETTINGS)).document;
+    const command = new MakeNodeUniqueCommand(linked);
+    history.execute(command);
+    expect(linked.linked).toBe(false);
+    expect(source.linked).toBe(false);
+    expect(linked.mesh).not.toBe(source.mesh);
+    expect([...linked.mesh.positions]).toEqual([...source.mesh.positions]);
+    applyPatches(checkpoint, command.journalPatch('forward'));
+    expect(checkpoint.nodes[1].linked).toBe(false);
+    expect(checkpoint.nodes[1].mesh).not.toBe(checkpoint.nodes[0].mesh);
+    applyPatches(checkpoint, command.journalPatch('backward'));
+    expect(checkpoint.nodes[1].linked).toBe(true);
+    expect(checkpoint.nodes[1].mesh).toBe(checkpoint.nodes[0].mesh);
+
+    history.undo();
+    expect(linked.linked).toBe(true);
+    expect(linked.mesh).toBe(source.mesh);
+    expect(() => linked.mesh.validate()).not.toThrow();
   });
 
   it('captures an edited base into a shape key and restores the base', () => {

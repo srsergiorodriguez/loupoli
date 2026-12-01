@@ -400,7 +400,7 @@ describe('.lpoli', () => {
 
     const bytes = encodeLpoly(document, SETTINGS);
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-    expect(view.getUint16(8, true)).toBe(11);
+    expect(view.getUint16(8, true)).toBe(12);
     const decoded = decodeLpoly(bytes).document.animation;
     expect(decoded.clips.map((clip) => clip.name)).toEqual(['Idle', 'Walk']);
     expect(decoded.activeClipId).toBe(second.id);
@@ -772,6 +772,53 @@ describe('.lpoli', () => {
     });
     const second = encodeLpoly(decoded.document, decoded.settings);
     expect(Array.from(second)).toEqual(Array.from(bytes));
+  });
+
+  it('round-trips linked mesh groups', () => {
+    const document = SceneDocument.createDefault();
+    const source = document.nodes[0];
+    const linked = new MeshNode(
+      source.mesh,
+      source.primitive,
+      'Linked copy'
+    );
+    source.linkGroupId = 'link-test';
+    linked.linkGroupId = 'link-test';
+    document.insertNode(linked);
+    expect(source.linked).toBe(true);
+    expect(linked.mesh).toBe(source.mesh);
+
+    const decoded = decodeLpoly(
+      encodeLpoly(document, SETTINGS)
+    ).document;
+    const restoredSource = decoded.nodes[0];
+    const restoredLinked = decoded.nodes[1];
+    expect(restoredSource.linked).toBe(true);
+    expect(restoredLinked.linked).toBe(true);
+    expect(restoredLinked.mesh).toBe(restoredSource.mesh);
+    expect(restoredLinked.linkGroupId).toBe('link-test');
+  });
+
+  it('stores one mesh payload for a linked group', () => {
+    const linkedDocument = SceneDocument.createDefault();
+    const source = linkedDocument.nodes[0];
+    const linked = new MeshNode(source.mesh, source.primitive, 'Linked copy');
+    source.linkGroupId = 'link-size';
+    linked.linkGroupId = 'link-size';
+    linkedDocument.insertNode(linked);
+
+    const independentDocument = SceneDocument.createDefault();
+    const independentSource = independentDocument.nodes[0];
+    const independent = new MeshNode(
+      independentSource.mesh.withPositions(independentSource.mesh.positions),
+      independentSource.primitive,
+      'Independent copy'
+    );
+    independentDocument.insertNode(independent);
+
+    const linkedBytes = encodeLpoly(linkedDocument, SETTINGS);
+    const independentBytes = encodeLpoly(independentDocument, SETTINGS);
+    expect(linkedBytes.length).toBeLessThan(independentBytes.length - 1000);
   });
 
   it('round-trips groups and node parentage', () => {

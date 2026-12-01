@@ -34,6 +34,7 @@
   import ObjImportDialog from './ObjImportDialog.svelte';
   import type { ObjExportScope } from '../../io/obj';
   import InlineNameField from '../Primitives/InlineNameField.svelte';
+  import ScatterDialog from './ScatterDialog.svelte';
   import OutlinerRow from '../Primitives/OutlinerRow.svelte';
   import {
     defaultInspectorOpen,
@@ -124,6 +125,26 @@
   const activeGroupId = $derived(session.snapshot.activeGroupId);
   const groups = $derived(session.snapshot.groups);
   const activeNode = $derived(nodes.find((node) => node.id === activeNodeId) ?? null);
+  const activeNodeLinked = $derived(activeNode?.linked === true);
+  const activeLinkGroupSize = $derived(activeNode?.linkGroupSize ?? 1);
+  const scatterNodes = $derived(nodes.filter((node) => !node.reference));
+  const scatterCapable = $derived(scatterNodes.length >= 2);
+  let scatterOpen = $state(false);
+  let scatterEmitterId = $state<string | null>(null);
+  let scatterPrototypeIds = $state<readonly string[]>([]);
+
+  function openScatter(): void {
+    const emitterId =
+      activeNode && !activeNode.reference
+        ? activeNode.id
+        : (scatterNodes[0]?.id ?? null);
+    scatterEmitterId = emitterId;
+    scatterPrototypeIds = selectedNodeIds.filter(
+      (id) =>
+        id !== emitterId && scatterNodes.some((node) => node.id === id)
+    );
+    scatterOpen = true;
+  }
   const activeGroup = $derived(groups.find((group) => group.id === activeGroupId) ?? null);
   const lights = $derived(session.snapshot.lights);
   const cameras = $derived(session.snapshot.cameras);
@@ -235,7 +256,9 @@
   };
 
   function itemKind(node: (typeof nodes)[number]): string {
-    return PRIMITIVE_ITEM_KIND[node.primitive];
+    return node.linked
+      ? `Linked · ${node.linkGroupSize}`
+      : PRIMITIVE_ITEM_KIND[node.primitive];
   }
 
   const activeItemKind = $derived(
@@ -927,7 +950,7 @@
             )}
         >
           <span class="object-glyph">
-            <Icon name={primitiveGlyph[node.primitive]} size={14} />
+            <Icon name={node.linked ? 'stack' : primitiveGlyph[node.primitive]} size={14} />
           </span>
           <span class="object-name">{node.name}</span>
           <span class="object-kind">{itemKind(node)}</span>
@@ -1156,9 +1179,32 @@
               icon="copy"
               onActivate={() => session.duplicateActiveNode()}
             />
+            <ActionButton
+              label="Linked copy"
+              icon="stack"
+              onActivate={() => session.duplicateLinkedActiveNode()}
+            />
+            <ActionButton
+              label="Scatter"
+              icon="grid"
+              disabled={!scatterCapable}
+              onActivate={openScatter}
+            />
+            {#if activeNodeLinked}
+              <ActionButton
+                label="Make unique"
+                icon="copy"
+                onActivate={() => session.makeActiveNodeUnique()}
+              />
+            {/if}
           {/if}
         </ActionRow>
         {#if activeGroupId === null && activeNodeId !== null}
+          {#if activeNodeLinked}
+            <p class="hint">
+              Editable topology is shared across {activeLinkGroupSize} linked copies. Transforms, names, modifiers, and textures stay independent.
+            </p>
+          {/if}
           <DangerAction label="Delete object" onActivate={deleteObject} />
         {/if}
       {/if}
@@ -3920,6 +3966,20 @@
     />
   {/if}
 </aside>
+
+{#if scatterOpen}
+  <ScatterDialog
+    nodes={nodes}
+    initialEmitterId={scatterEmitterId}
+    initialPrototypeIds={scatterPrototypeIds}
+    onCancel={() => (scatterOpen = false)}
+    onApply={(emitterId, prototypeIds, options) => {
+      scatterOpen = false;
+      session.scatterInstances(emitterId, prototypeIds, options);
+    }}
+  />
+{/if}
+
 
 <style>
   .inspector {

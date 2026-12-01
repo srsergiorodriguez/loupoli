@@ -76,6 +76,9 @@ export class MeshNode {
   reference: ReferenceSettings | null = null;
   /** Set by the editor while any clip animates this node's vertices. */
   motionTracked = false;
+  /** Shared editable-mesh group id, or null for an independent mesh. */
+  linkGroupId: string | null = null;
+  private linkedPeers = new Set<MeshNode>();
   private shapeWeightOverrides: ReadonlyMap<string, number> | null = null;
   private modifierRevision = 0;
   private shapeKeyRevision = 0;
@@ -95,6 +98,81 @@ export class MeshNode {
     rotation: [0, 0, 0],
     scale: [1, 1, 1]
   };
+
+  /** Whether this node shares editable topology with another node. */
+  get linked(): boolean {
+    return this.linkedPeers.size > 0;
+  }
+
+  /** Number of nodes in this linked group, including this node. */
+  get linkedGroupSize(): number {
+    return this.linkedPeers.size + 1;
+  }
+
+  /** Nodes that share this base mesh, excluding this node. */
+  get linkedNodes(): readonly MeshNode[] {
+    return [...this.linkedPeers];
+  }
+
+  /**
+   * Link a set of nodes into one shared editable-mesh group.
+   *
+   * The first node's mesh becomes authoritative; every other node adopts that
+   * object. Node-local modifiers, textures, transforms, and names stay
+   * independent. Shape keys and Mesh Motion are node-local, so topology edits
+   * remain blocked while any linked member has either.
+   */
+  static linkNodes(nodes: readonly MeshNode[], groupId: string): void {
+    const unique = [...new Set(nodes)].filter((node) => !node.reference);
+    if (unique.length < 2) {
+      return;
+    }
+    const mesh = unique[0].mesh;
+    for (const node of unique) {
+      node.linkedPeers.clear();
+      node.linkGroupId = groupId;
+      node.adoptMesh(mesh);
+    }
+    for (const node of unique) {
+      for (const peer of unique) {
+        if (peer !== node) {
+          node.linkedPeers.add(peer);
+        }
+      }
+    }
+  }
+
+  /** Clone the shared base mesh and leave the linked group. */
+  makeUnique(): void {
+    const clone = this.mesh.withPositions(this.mesh.positions);
+    this.detachLinkedGroup();
+    this.adoptMesh(clone);
+  }
+
+  /** Remove this node's peer links, preserving its group id for reinsertion. */
+  unlinkFromPeers(): void {
+    for (const peer of this.linkedPeers) {
+      peer.linkedPeers.delete(this);
+    }
+    this.linkedPeers.clear();
+  }
+
+  /** Break this node out of its linked group without changing its mesh data. */
+  detachLinkedGroup(): void {
+    const peers = [...this.linkedPeers];
+    for (const peer of peers) {
+      peer.linkedPeers.delete(this);
+    }
+    this.linkedPeers.clear();
+    this.linkGroupId = null;
+  }
+
+  private adoptMesh(mesh: HalfEdgeMesh): void {
+    this.mesh = mesh;
+    this.motionDeltas = null;
+    this.motionRevision += 1;
+    this.evaluation = null;
+  }
 
   constructor(
     mesh: HalfEdgeMesh,
@@ -147,16 +225,26 @@ export class MeshNode {
 
   /** Replace this node's mesh after a destructive topology command. */
   setMesh(mesh: HalfEdgeMesh): void {
-    if (this.shapeKeys.length > 0) {
-      throw new Error('Remove shape keys before changing topology.');
+    const group = [this, ...this.linkedPeers];
+    for (const peer of group) {
+      if (peer.shapeKeys.length > 0) {
+        throw new Error(
+          peer === this
+            ? 'Remove shape keys before changing topology.'
+            : `Remove shape keys from linked copy “${peer.name}” before changing topology.`
+        );
+      }
+      if (peer.motionTracked) {
+        throw new Error(
+          peer === this
+            ? 'Remove Mesh Motion tracks before changing topology.'
+            : `Remove Mesh Motion from linked copy “${peer.name}” before changing topology.`
+        );
+      }
     }
-    if (this.motionTracked) {
-      throw new Error('Remove Mesh Motion tracks before changing topology.');
+    for (const peer of group) {
+      peer.adoptMesh(mesh);
     }
-    this.mesh = mesh;
-    this.motionDeltas = null;
-    this.motionRevision += 1;
-    this.evaluation = null;
   }
 
   /**
@@ -358,7 +446,7 @@ export class MeshNode {
       this.shapeBasePositions = this.mesh.positions.slice();
     }
     const captured = this.mesh.positions.slice();
-    this.mesh = this.mesh.withPositions(this.shapeBasePositions);
+    this.replaceBaseMesh(this.mesh.withPositions(this.shapeBasePositions));
     this.shapeKeys[index] = {
       ...this.shapeKeys[index],
       targetPositions: captured,
@@ -369,8 +457,10 @@ export class MeshNode {
 
   /** Restore a base mesh while shape keys remain active (internal capture path). */
   replaceBaseMesh(mesh: HalfEdgeMesh): void {
-    this.mesh = mesh;
-    this.evaluation = null;
+    const group = [this, ...this.linkedPeers];
+    for (const peer of group) {
+      peer.adoptMesh(mesh);
+    }
   }
 
   /** Apply session-only animated weight overrides without changing key values. */
@@ -587,4 +677,6 @@ export interface NodeSummary {
   readonly textureId: string | null;
   readonly doubleSided: boolean;
   readonly reference: ReferenceSettings | null;
+  readonly linked: boolean;
+  readonly linkGroupSize: number;
 }

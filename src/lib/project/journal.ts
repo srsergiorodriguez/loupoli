@@ -1,5 +1,5 @@
 import type { Vec2, Vec3 } from '../geometry/HalfEdgeMesh';
-import type { NodeTransform } from '../scene/MeshNode';
+import { MeshNode, type NodeTransform } from '../scene/MeshNode';
 import type { LightSnapshot } from '../scene/SceneLight';
 import { SceneCamera, type CameraSnapshot } from '../scene/SceneCamera';
 import {
@@ -121,6 +121,31 @@ export type JournalPatch =
       readonly reference: import('../scene/MeshNode').ReferenceSettings | null;
     }
   | {
+      readonly type: 'insert-linked-node';
+      readonly index: number;
+      readonly nodeId: string;
+      readonly sourceId: string;
+      readonly name: string;
+      readonly linkGroupId: string;
+      readonly visible: boolean;
+      readonly doubleSided: boolean;
+      readonly parentId: string | null;
+      readonly textureId: string | null;
+      readonly textureOwned: boolean;
+      readonly materialPalette: readonly string[];
+      readonly modifiers: readonly Modifier[];
+      readonly transform: NodeTransform;
+    }
+  | {
+      readonly type: 'set-node-link-group';
+      readonly nodeId: string;
+      readonly linkGroupId: string | null;
+    }
+  | {
+      readonly type: 'make-node-unique';
+      readonly nodeId: string;
+    }
+  | {
       readonly type: 'set-group-visible';
       readonly groupId: string;
       readonly visible: boolean;
@@ -226,6 +251,34 @@ export function applyJournalPatch(
       document.insertNode(restoreNode(patch.node), patch.index);
       return;
     }
+    case 'insert-linked-node': {
+      if (document.getNode(patch.nodeId)) {
+        throw new Error(`Autosave already contains node ${patch.nodeId}.`);
+      }
+      const source = document.getNode(patch.sourceId);
+      if (!source) {
+        throw new Error(
+          `Autosave linked node references missing source ${patch.sourceId}.`
+        );
+      }
+      const node = new MeshNode(
+        source.mesh,
+        source.primitive,
+        patch.name,
+        patch.nodeId,
+        patch.textureId,
+        patch.materialPalette
+      );
+      node.visible = patch.visible;
+      node.doubleSided = patch.doubleSided;
+      node.parentId = patch.parentId;
+      node.textureOwned = patch.textureOwned;
+      node.setModifiers(validateModifiers(patch.modifiers));
+      node.setTransform(patch.transform);
+      node.linkGroupId = patch.linkGroupId;
+      document.insertNode(node, patch.index);
+      return;
+    }
     case 'remove-node': {
       if (!document.removeNode(patch.nodeId)) {
         throw new Error(`Autosave cannot remove missing node ${patch.nodeId}.`);
@@ -324,6 +377,32 @@ export function applyJournalPatch(
         throw new Error(`Autosave references missing node ${patch.nodeId}.`);
       }
       node.setReference(patch.reference);
+      return;
+    }
+    case 'set-node-link-group': {
+      const node = document.getNode(patch.nodeId);
+      if (!node) {
+        throw new Error(`Autosave references missing node ${patch.nodeId}.`);
+      }
+      if (patch.linkGroupId === null) {
+        node.detachLinkedGroup();
+      } else {
+        node.linkGroupId = patch.linkGroupId;
+        const peers = document.nodes.filter(
+          (item) => item !== node && item.linkGroupId === patch.linkGroupId
+        );
+        if (peers.length > 0) {
+          MeshNode.linkNodes([...peers, node], patch.linkGroupId);
+        }
+      }
+      return;
+    }
+    case 'make-node-unique': {
+      const node = document.getNode(patch.nodeId);
+      if (!node) {
+        throw new Error(`Autosave references missing node ${patch.nodeId}.`);
+      }
+      node.makeUnique();
       return;
     }
     case 'set-group-visible': {
@@ -433,6 +512,22 @@ export function journalPatchBytes(patch: JournalPatch): number {
   }
   if (patch.type === 'set-node-reference') {
     return patch.nodeId.length * 2 + 64;
+  }
+  if (patch.type === 'set-node-link-group') {
+    return patch.nodeId.length * 2 + (patch.linkGroupId?.length ?? 0) * 2 + 24;
+  }
+  if (patch.type === 'make-node-unique') {
+    return patch.nodeId.length * 2 + 24;
+  }
+  if (patch.type === 'insert-linked-node') {
+    return (
+      patch.nodeId.length * 2 +
+      patch.sourceId.length * 2 +
+      patch.name.length * 2 +
+      patch.linkGroupId.length * 2 +
+      patch.modifiers.length * 64 +
+      160
+    );
   }
   if (patch.type === 'set-group-visible') {
     return patch.groupId.length * 2 + 24;

@@ -101,7 +101,10 @@ The Pencil toggle sits before Snap in the status bar and is stored in `localStor
 | Vertex / Edge / Face buttons | Switch selection mode with the geometric mode icons; 1 / 2 / 3 are the keyboard shortcuts. |
 | Shift+Tab | Toggle grid snapping. |
 | Two-finger tap over a pane | Undo while a pane, such as UV or Paint, has focus. |
-| Cmd/Ctrl+D | Duplicate the active mesh object in place. |
+| Cmd/Ctrl+D | Duplicate the active mesh object in place. The copy gets its own editable mesh. |
+| Linked copy | Scene → Linked copy adds another object that shares the active mesh topology. Transforms, names, modifiers, and textures stay independent; topology/UV edits update every linked copy. |
+| Make unique | Select a linked copy and use Scene → Make unique to clone its mesh and detach it from the group. Undo relinks it. |
+| Scatter | Select the emitter object and other objects as prototypes in Scene → Scatter. The dialog places linked copies on evaluated emitter vertices with a seed, max-instance cap, jitter, scale range, optional surface alignment, and random yaw. Editing a prototype updates all of its scattered copies. Prototypes use their local mesh coordinates (their object transform is not baked), and prototypes with shape keys or Mesh Motion are rejected. The current cap is 64 copies per operation. |
 | Shift, Cmd, or Ctrl + click | Toggle an element in the current selection. |
 | Right-drag | Pan the view. |
 | Lasso tool + drag | Select a screen-space region in the current element mode. |

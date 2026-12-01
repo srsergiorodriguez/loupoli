@@ -13,11 +13,11 @@ The non-negotiable engine, persistence, precision, modifier, PS1, UI, and qualit
 
 ## Current baseline
 
-- **Modeling:** half-edge DCEL with explicit boundaries, per-corner UVs, seams, materials, adaptive quad rendering, object/group/element transforms, N-gon/Grid/Tri Fill, vertex/edge/face Dissolve, generalized one-segment Bevel with seam propagation, modifiers, shape keys, and mesh-motion poses.
+- **Modeling:** half-edge DCEL with explicit boundaries, per-corner UVs, seams, materials, adaptive quad rendering, object/group/element transforms, N-gon/Grid/Tri Fill, vertex/edge/face Dissolve, generalized one-segment Bevel with seam propagation, modifiers, shape keys, mesh-motion poses, linked mesh-copy groups with Make unique, and deterministic linked-copy scatter on evaluated emitter vertices.
 - **UV and paint:** seam charts, LSCM unwrap, pinned unwrap, pixel-art layout, layered textures, texture-space and projected painting, shared brush engine, and paint selection.
 - **Lighting:** directional/point/ambient lights, Lit shadows, AO preview, direct-light and AO texture baking, and bake-atlas preparation.
 - **Animation and render:** transform/shape-weight/texture/camera/light tracks, keyed deformation, mesh motion, multiple clips, clip audio, scene cameras, live preview, still/frame/video export, and deterministic render effects.
-- **Persistence and interchange:** `.lpoli` v11 with binary texture/audio chunks, IndexedDB autosave/recovery, native file I/O, OBJ/GLB import/export, and glTF animation/camera/light round-trip.
+- **Persistence and interchange:** `.lpoli` v12 with binary texture/audio chunks, IndexedDB autosave/recovery, native file I/O, OBJ/GLB import/export, and glTF animation/camera/light round-trip.
 - **Platforms:** browser/PWA, Tauri desktop shell, and a signed iPad development build smoke-tested on hardware.
 
 ## Next work
@@ -28,6 +28,7 @@ The non-negotiable engine, persistence, precision, modifier, PS1, UI, and qualit
 4. **Autosave efficiency.** Add bounded texture-pixel deltas so texture-heavy edits do not require a full checkpoint.
 5. **Paint verification.** Add a repeatable multi-angle projected-paint tolerance test and representative texture-atlas fixtures.
 6. **Topology follow-ups.** Span/Offset Grid Fill for ambiguous single loops, nested-hole Tri Fill, bevel segments/profile/clamp controls, and increasingly general seam propagation.
+7. **Instance performance.** Add GPU-instanced rendering for large scatter counts, group/collection prototypes, per-instance color/material variation, and a larger scatter budget after profiling on iPad.
 
 ## Explicitly deferred
 

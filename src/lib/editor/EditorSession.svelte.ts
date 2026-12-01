@@ -1234,6 +1234,22 @@ export class EditorSession {
     this.runtime?.duplicateActiveNode();
   }
 
+  duplicateLinkedActiveNode(): void {
+    this.runtime?.duplicateLinkedActiveNode();
+  }
+
+  makeActiveNodeUnique(): void {
+    this.runtime?.makeActiveNodeUnique();
+  }
+
+  scatterInstances(
+    emitterId: string,
+    prototypeIds: readonly string[],
+    options: import('./commands/ScatterInstancesCommand').ScatterOptions
+  ): void {
+    this.runtime?.scatterInstances(emitterId, prototypeIds, options);
+  }
+
   groupSelectedNodes(): void {
     this.runtime?.groupSelectedNodes();
   }

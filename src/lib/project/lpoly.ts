@@ -73,7 +73,7 @@ import {
 import { isLengthUnit, type LengthUnit } from '../units/units';
 
 const MAGIC = new Uint8Array([0x4c, 0x50, 0x4f, 0x4c, 0x59, 0x00, 0x00, 0x00]); // LPOLY\0\0\0
-const FORMAT_VERSION = 11;
+const FORMAT_VERSION = 12;
 const MIN_SUPPORTED_VERSION = 3;
 const HEADER_BYTES = 28;
 const MAX_FILE_BYTES = 128 * 1024 * 1024;
@@ -144,6 +144,7 @@ export interface NodeSnapshot {
   readonly parentId: string | null;
   readonly textureId: string | null;
   readonly textureOwned?: boolean;
+  readonly linkGroupId?: string | null;
   readonly reference?: import('../scene/MeshNode').ReferenceSettings | null;
   readonly doubleSided?: boolean;
   readonly materialPalette?: readonly string[];
@@ -182,6 +183,7 @@ interface NodeManifest {
   readonly parentId?: string | null;
   readonly textureId?: string | null;
   readonly textureOwned?: boolean;
+  readonly linkGroupId?: string | null;
   readonly reference?: import('../scene/MeshNode').ReferenceSettings | null;
   readonly doubleSided?: boolean;
   readonly materialPalette?: readonly string[];
@@ -194,6 +196,8 @@ interface NodeManifest {
   }[];
   readonly modifiers?: readonly Modifier[];
   readonly mesh: MeshManifest;
+  /** True when this node's mesh bytes are omitted and shared with an earlier node. */
+  readonly meshShared?: boolean;
 }
 
 interface GroupManifest {
@@ -568,6 +572,7 @@ export function snapshotNode(node: MeshNode): NodeSnapshot {
     parentId: node.parentId,
     textureId: node.textureId,
     textureOwned: node.textureOwned,
+    linkGroupId: node.linkGroupId,
     reference: node.reference,
     doubleSided: node.doubleSided,
     materialPalette: node.materialPalette,
@@ -634,6 +639,7 @@ export function restoreNode(snapshot: NodeSnapshot): MeshNode {
     snapshot.textureId ?? null
   );
   node.textureOwned = snapshot.textureOwned === true;
+  node.linkGroupId = snapshot.linkGroupId ?? null;
   node.visible = snapshot.visible;
   node.doubleSided = snapshot.doubleSided === true;
   node.setMaterialPalette(snapshot.materialPalette ?? []);
@@ -1739,6 +1745,19 @@ function encodeInternal(
   settings: ProjectSettings,
   textures: readonly TextureAssetRecord[] | null
 ): Uint8Array {
+  const sharedNodeIds = new Set<string>();
+  const groupsWithStoredMesh = new Set<string>();
+  for (const node of document.nodes) {
+    if (node.linkGroupId === null) {
+      continue;
+    }
+    if (groupsWithStoredMesh.has(node.linkGroupId)) {
+      sharedNodeIds.add(node.id);
+    } else {
+      groupsWithStoredMesh.add(node.linkGroupId);
+    }
+  }
+
   const manifestNodes: NodeManifest[] = document.nodes.map((node) => ({
     id: node.id,
     name: node.name,
@@ -1752,6 +1771,7 @@ function encodeInternal(
     parentId: node.parentId,
     textureId: node.textureId,
     textureOwned: node.textureOwned,
+    linkGroupId: node.linkGroupId,
     reference: node.reference,
     doubleSided: node.doubleSided,
     materialPalette: node.materialPalette,
@@ -1768,7 +1788,8 @@ function encodeInternal(
       halfEdgeCount: node.mesh.halfEdgeCount,
       edgeCount: node.mesh.edgeCount,
       faceCount: node.mesh.faceCount
-    }
+    },
+    meshShared: sharedNodeIds.has(node.id)
   }));
 
   const manifestGroups: GroupManifest[] = document.groups.map((group) => ({
@@ -1817,16 +1838,18 @@ function encodeInternal(
   const chunks: Uint8Array[] = [];
   let payloadLength = 0;
   for (const node of document.nodes) {
-    for (const column of TYPED_COLUMNS) {
-      const values = node.mesh[column.key];
-      const bytes = new Uint8Array(values.buffer, values.byteOffset, values.byteLength);
-      const padding = (4 - (payloadLength % 4)) % 4;
-      if (padding > 0) {
-        chunks.push(new Uint8Array(padding));
-        payloadLength += padding;
+    if (!sharedNodeIds.has(node.id)) {
+      for (const column of TYPED_COLUMNS) {
+        const values = node.mesh[column.key];
+        const bytes = new Uint8Array(values.buffer, values.byteOffset, values.byteLength);
+        const padding = (4 - (payloadLength % 4)) % 4;
+        if (padding > 0) {
+          chunks.push(new Uint8Array(padding));
+          payloadLength += padding;
+        }
+        chunks.push(bytes);
+        payloadLength += bytes.byteLength;
       }
-      chunks.push(bytes);
-      payloadLength += bytes.byteLength;
     }
     for (const key of node.shapeKeys) {
       const padding = (4 - (payloadLength % 4)) % 4;
@@ -2115,6 +2138,7 @@ export function decodeLpoly(bytes: Uint8Array): DecodedProject {
   const seen = new Set<string>();
   const groupIds = new Set<string>();
   const groups: SceneGroup[] = [];
+  const linkedGroupMeshes = new Map<string, HalfEdgeMesh>();
 
   for (const rawGroup of manifest.groups ?? []) {
     if (typeof rawGroup !== 'object' || rawGroup === null) {
@@ -2165,6 +2189,12 @@ export function decodeLpoly(bytes: Uint8Array): DecodedProject {
           !textureAssetIds.has(node.textureId))) ||
       (node.textureOwned !== undefined &&
         typeof node.textureOwned !== 'boolean') ||
+      (node.linkGroupId !== undefined &&
+        node.linkGroupId !== null &&
+        (typeof node.linkGroupId !== 'string' ||
+          node.linkGroupId.length === 0 ||
+          node.linkGroupId.length > MAX_NAME_LENGTH)) ||
+      (node.meshShared !== undefined && typeof node.meshShared !== 'boolean') ||
       (node.doubleSided !== undefined && typeof node.doubleSided !== 'boolean') ||
       (node.reference !== undefined &&
         node.reference !== null &&
@@ -2202,27 +2232,42 @@ export function decodeLpoly(bytes: Uint8Array): DecodedProject {
     }
     seen.add(node.id);
     const transform = validateTransform(node.transform);
-    const meshBytes: Partial<Record<TypedColumnKey, unknown>> = {};
-
-    for (const column of TYPED_COLUMNS) {
-      const padding = (4 - (cursor % 4)) % 4;
-      cursor += padding;
-      const count = column.length(counts);
-      const Type = column.Type;
-      const byteLength = count * Type.BYTES_PER_ELEMENT;
-      if (cursor + byteLength > bytes.byteLength) {
-        throw new Error('The .lpoli payload ended inside a mesh column.');
-      }
-      const values = new Type(count);
-      new Uint8Array(values.buffer).set(
-        bytes.subarray(cursor, cursor + byteLength)
+    const sharedMesh =
+      node.linkGroupId !== undefined && node.linkGroupId !== null
+        ? linkedGroupMeshes.get(node.linkGroupId)
+        : undefined;
+    if (node.meshShared === true && !sharedMesh) {
+      throw new Error(
+        'The .lpoli has a linked mesh before its source mesh.'
       );
-      meshBytes[column.key] = values;
-      cursor += byteLength;
     }
-
-    const snapshot = Object.assign({}, meshBytes, counts) as unknown as MeshSnapshot;
-    const mesh = restoreMesh(snapshot);
+    let mesh: HalfEdgeMesh;
+    if (node.meshShared === true && sharedMesh) {
+      mesh = sharedMesh;
+    } else {
+      const meshBytes: Partial<Record<TypedColumnKey, unknown>> = {};
+      for (const column of TYPED_COLUMNS) {
+        const padding = (4 - (cursor % 4)) % 4;
+        cursor += padding;
+        const count = column.length(counts);
+        const Type = column.Type;
+        const byteLength = count * Type.BYTES_PER_ELEMENT;
+        if (cursor + byteLength > bytes.byteLength) {
+          throw new Error('The .lpoli payload ended inside a mesh column.');
+        }
+        const values = new Type(count);
+        new Uint8Array(values.buffer).set(
+          bytes.subarray(cursor, cursor + byteLength)
+        );
+        meshBytes[column.key] = values;
+        cursor += byteLength;
+      }
+      const snapshot = Object.assign({}, meshBytes, counts) as unknown as MeshSnapshot;
+      mesh = restoreMesh(snapshot);
+      if (node.linkGroupId !== undefined && node.linkGroupId !== null) {
+        linkedGroupMeshes.set(node.linkGroupId, mesh);
+      }
+    }
     const restored = new MeshNode(mesh, node.primitive, node.name, node.id);
     restored.visible = node.visible;
     restored.doubleSided = node.doubleSided === true;
@@ -2230,6 +2275,7 @@ export function decodeLpoly(bytes: Uint8Array): DecodedProject {
     restored.parentId = node.parentId ?? null;
     restored.textureId = node.textureId ?? null;
     restored.textureOwned = node.textureOwned === true;
+    restored.linkGroupId = node.linkGroupId ?? null;
     restored.setReference(node.reference ?? null);
     restored.setMaterialPalette(node.materialPalette ?? []);
     if (node.shapeKeys && node.shapeKeys.length > 0) {

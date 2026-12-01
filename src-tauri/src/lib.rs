@@ -60,7 +60,7 @@ fn validate_project_envelope(bytes: &[u8]) -> Result<(), String> {
     return Err("The file is not a loupoli .lpoli project.".into());
   }
   let version = u16::from_le_bytes([bytes[8], bytes[9]]);
-  if !(1..=4).contains(&version) {
+  if !(3..=12).contains(&version) {
     return Err(format!("Unsupported .lpoli version {version}."));
   }
   let manifest_length = read_u32(bytes, 12) as usize;
@@ -377,11 +377,11 @@ mod tests {
   }
 
   fn minimal_project() -> Vec<u8> {
-    let manifest = br#"{"format":"lpoly","version":1,"settings":{"shading":"unlit","ps1Snap":false,"ps1Affine":false},"nodes":[]}"#;
+    let manifest = br#"{"format":"lpoly","version":3,"settings":{"shading":"unlit","ps1Snap":false,"ps1Affine":false},"nodes":[]}"#;
     let payload_start = align4(PROJECT_HEADER_BYTES + manifest.len());
     let mut bytes = vec![0u8; payload_start];
     bytes[0..8].copy_from_slice(PROJECT_MAGIC);
-    bytes[8..10].copy_from_slice(&1u16.to_le_bytes());
+    bytes[8..10].copy_from_slice(&3u16.to_le_bytes());
     bytes[12..16].copy_from_slice(&(manifest.len() as u32).to_le_bytes());
     bytes[16..20].copy_from_slice(&0u32.to_le_bytes());
     bytes[PROJECT_HEADER_BYTES..PROJECT_HEADER_BYTES + manifest.len()].copy_from_slice(manifest);

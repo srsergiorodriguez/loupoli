@@ -253,6 +253,7 @@ export class SceneDocument {
     for (const node of nodes) {
       this.nodes.push(node);
     }
+    this.relinkLinkedGroups();
   }
 
   /** Replace the group collection, used by project load and recovery. */
@@ -301,6 +302,14 @@ export class SceneDocument {
     }
     const clamped = Math.max(0, Math.min(index, this.nodes.length));
     this.nodes.splice(clamped, 0, node);
+    if (node.linkGroupId !== null) {
+      const peers = this.nodes.filter(
+        (item) => item !== node && item.linkGroupId === node.linkGroupId
+      );
+      if (peers.length > 0) {
+        MeshNode.linkNodes([...peers, node], node.linkGroupId);
+      }
+    }
   }
 
   /** Remove a node and return its prior index for localized undo. */
@@ -310,7 +319,26 @@ export class SceneDocument {
       return null;
     }
     const [node] = this.nodes.splice(index, 1);
+    node.unlinkFromPeers();
     return { node, index };
+  }
+
+  /** Reconnect nodes loaded or restored under the same linked-group id. */
+  private relinkLinkedGroups(): void {
+    const groups = new Map<string, MeshNode[]>();
+    for (const node of this.nodes) {
+      if (node.linkGroupId === null) {
+        continue;
+      }
+      const list = groups.get(node.linkGroupId) ?? [];
+      list.push(node);
+      groups.set(node.linkGroupId, list);
+    }
+    for (const [groupId, nodes] of groups) {
+      if (nodes.length > 1) {
+        MeshNode.linkNodes(nodes, groupId);
+      }
+    }
   }
 
   /** Create a named primitive node without inserting it yet. */
@@ -395,6 +423,8 @@ export class SceneDocument {
       parentId: node.parentId,
       textureId: node.textureId,
       doubleSided: node.doubleSided,
+      linked: node.linked,
+      linkGroupSize: node.linkedGroupSize,
       reference: node.reference
         ? { opacity: node.reference.opacity, inFront: node.reference.inFront }
         : null
