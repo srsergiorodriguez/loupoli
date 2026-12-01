@@ -1,8 +1,6 @@
-# Phase 5A — Lighting and texture bake
+# Lighting and texture bake
 
-**Status:** Implemented. Direct-ambient/directional/point lighting, per-light hard/soft shadows in Lit and the texture bake, Light workspace, Lit preview, and texture-layer bake are implemented. AO is implemented as an optional per-corner Lit preview and a per-texel bake-time pass over the same lighting layer.
-
-**Historical note:** this phase was written against `.lpoli` v4. The lighting model remains current, but format-version details are superseded by [Persistence](./PERSISTENCE.md), which owns v11.
+**Status:** Implemented. Document ambient, directional, and point lighting; per-light hard/soft shadows in Lit and the texture bake; the dedicated Light workspace; Lit preview; and texture-layer baking. AO is an optional per-corner Lit preview and a per-texel bake-time pass over the same lighting layer.
 
 **Goal:** Light a low-poly scene with a deliberately small model, preview it in `Lit`, then bake direct light into a dedicated texture lighting layer for final textured display.
 
@@ -14,7 +12,7 @@
 4. [Bake](#4-bake)
 5. [Persistence](#5-persistence)
 6. [Acceptance](#6-acceptance)
-7. [Deferred](#7-deferred)
+7. [Current boundaries](#7-current-boundaries)
 
 ## 1. Scope
 
@@ -129,7 +127,7 @@ Shadows are visibility tests against all visible scene meshes, including the act
 
 ## 5. Persistence
 
-Current `.lpoli` v11 carries the lighting metadata introduced by this phase:
+Current `.lpoli` v11 stores the lighting metadata as:
 
 ```json
 {
@@ -155,8 +153,8 @@ Pre-lighting files remain readable and receive the default Sun because they pred
 - Overlapping UVs are rejected with an actionable error.
 - Idle rendering remains on-demand.
 
-## 7. Deferred
+## 7. Current boundaries
 
-- Shadow progress/cancel UI beyond the busy state
-- Physical-iPad performance and memory validation
-- Shape keys, animation, import/export (Phase 5B–5C)
+- Shadow progress reports the shared busy state; it does not expose per-light progress or a separate cancel action.
+- The iPad hardware smoke test is confirmed. Long-session memory and thermal profiling remain release checks rather than feature blockers.
+- Shape keys, animation, and interchange are implemented in their own docs and are not part of this lighting scope.

@@ -65,10 +65,9 @@ export interface HalfEdgeColumns {
  * A compact, columnar half-edge mesh.
  *
  * Positions and topology live in typed arrays. The editable source of truth is
- * this DCEL, never the derived triangle buffers used by Three.js. This initial
- * implementation accepts closed manifold polygon soups and supports local
- * vertex moves. It is intentionally the seed for the Phase 2 topology kernel:
- * invariants, fan triangulation, and buffer writers are shared.
+ * this DCEL, never the derived triangle buffers used by Three.js. It accepts
+ * manifold polygon soups, explicit open boundaries, topology edits, and local
+ * vertex moves while sharing one validated representation.
  */
 export class HalfEdgeMesh {
   /** Interleaved xyz positions, one vertex per three floats. */
@@ -976,8 +975,8 @@ export class HalfEdgeMesh {
       }
     }
 
-    // A boundary is legal in the data model even though Phase 1 builders do not
-    // produce one. Validate those loops now so Phase 2 does not need two paths.
+    // Open boundaries are a first-class part of the model. Validate every
+    // boundary loop with the same invariants as interior topology.
     for (let h = 0; h < this.halfEdgeCount; h += 1) {
       if (this.heFace[h] !== -1 || visited[h] !== 0) {
         continue;

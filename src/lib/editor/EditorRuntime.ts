@@ -690,7 +690,7 @@ const EMPTY_COUNTS: MeshCounts = {
 };
 
 /**
- * Plain-TypeScript editor runtime for the Phase 2 topology and selection kernel.
+ * Plain-TypeScript editor runtime for topology, selection, and document editing.
  *
  * It owns the scene document, active node, element selection, history, viewport,
  * and input routing. Svelte receives only the small immutable snapshot from

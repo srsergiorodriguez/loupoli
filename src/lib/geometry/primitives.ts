@@ -13,7 +13,7 @@ const QUAD_UVS: readonly Vec2[] = [
   [0, 1]
 ];
 
-/** Primitive types exposed by the Phase 2 editor. */
+/** Primitive types exposed by the editor. */
 export type PrimitiveKind =
   | 'quadsphere'
   | 'cylinder'
@@ -55,9 +55,8 @@ function validateSegments(value: number, label: string): void {
 /**
  * Build a centered quad cube as a closed half-edge mesh.
  *
- * The six faces share the eight corner vertices and all twelve edges. This is
- * the approved Phase 1 topology seed used to exercise shading, picking, and
- * undo against real DCEL data.
+ * The six faces share the eight corner vertices and all twelve edges. The cube
+ * is the canonical topology fixture used for shading, picking, and undo tests.
  */
 export function createCubeMesh(size = 2): HalfEdgeMesh {
   validatePositive(size, 'Cube size');

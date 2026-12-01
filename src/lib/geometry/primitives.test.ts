@@ -129,7 +129,7 @@ describe('createCubeMesh', () => {
   });
 });
 
-describe('Phase 2 primitives', () => {
+describe('primitives', () => {
   it('creates a closed all-quad QuadSphere', () => {
     const mesh = createQuadSphereMesh(1.25, 2);
 

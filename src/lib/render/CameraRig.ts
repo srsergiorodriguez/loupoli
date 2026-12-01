@@ -166,7 +166,7 @@ export class CameraRig {
     this.applyTransform();
   }
 
-  /** Reset the framing to the known Phase 1 cube bounds. */
+  /** Reset the framing to the default cube bounds. */
   frameCube(size = 2): void {
     const half = size / 2;
     const box = new Box3().set(

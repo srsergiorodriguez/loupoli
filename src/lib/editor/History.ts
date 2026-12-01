@@ -25,8 +25,8 @@ type HistoryListener = (state: HistoryState, event: HistoryEvent) => void;
 /**
  * Bounded undo/redo stack for document commands.
  *
- * This phase keeps commands in memory only. The Phase 2 autosave journal will
- * observe the same committed transitions rather than reimplementing history.
+ * Commands are kept in memory only. The autosave journal observes the same
+ * committed transitions rather than reimplementing history.
  */
 export class History {
   private readonly undoStack: EditorCommand[] = [];

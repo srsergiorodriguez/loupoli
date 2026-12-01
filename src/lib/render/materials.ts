@@ -17,7 +17,7 @@ import {
 import type { Theme } from '../../design/theme';
 import type { FogSettings } from './fog';
 
-/** Materials shared by the Phase 1 viewport. */
+/** Shared viewport materials. */
 export interface ViewportMaterials {
   readonly solid: MeshLambertMaterial;
   readonly lit: MeshLambertMaterial;

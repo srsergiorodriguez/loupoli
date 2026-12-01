@@ -1,7 +1,7 @@
 # loupoli — Design System
 
 **Status:** Current design system. Tokens, shell, responsive panes, Inspector sections, selection/transform overlays, Paint/UV/Light/Animate/Render controls, dialogs, menus, and shared field primitives are implemented. This document records the visual contract; feature docs own behavior.
-**Related:** [Docs index](./README.md) · [Plan](./PLAN.md) · [Architecture](./ARCHITECTURE.md) · [Persistence](./PERSISTENCE.md) · [README](../README.md)
+**Related:** [Docs index](./README.md) · [Roadmap](./ROADMAP.md) · [Architecture](./ARCHITECTURE.md) · [Persistence](./PERSISTENCE.md) · [README](../README.md)
 
 ## Contents
 
@@ -234,7 +234,7 @@ The renderer reads a small, explicit subset of tokens at startup through `getCom
 - `--wireframe-edge` → Wireframe mode; `--accent-primary` → selection, gizmo, and front-wire overlays; `--accent-warning` → UV seams
 - `--axis-x`, `--axis-y`, `--axis-z` → gizmo and transform handles
 - `--vertex-handle` → unselected topology handles
-- `--material-solid`, `--material-texture-a`, `--material-texture-b` → Phase 1 material fixture
+- `--material-solid`, `--material-texture-a`, `--material-texture-b` → default material sample
 - `--viewport-key-light`, `--viewport-fill-light` → viewport lighting
 - `--hud-bottom`, `--hud-bottom-raised` → bottom HUD and touch-toolrail clearance
 

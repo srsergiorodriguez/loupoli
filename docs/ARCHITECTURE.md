@@ -1,7 +1,7 @@
 # loupoli — Technical Architecture
 
-**Status:** Current implementation architecture. The DCEL, command/history system, topology tools, UV/paint stack, lighting/bake, animation, and Render workspace are implemented in browser and native desktop builds; physical-iPad/WKWebView verification remains a separate release gate. Phase documents under `docs/` are historical delivery snapshots.
-**Related:** [Docs index](./README.md) · [Plan](./PLAN.md) · [Persistence](./PERSISTENCE.md) · [Design System](./DESIGN_SYSTEM.md) · [README](../README.md)
+**Status:** Current implementation architecture. The DCEL, command/history system, topology tools, UV/paint stack, lighting/bake, animation, and Render workspace are implemented in browser and native desktop builds. The iPad development build is installed and smoke-tested on hardware; public packaging and long-session performance validation remain release work.
+**Related:** [Docs index](./README.md) · [Roadmap](./ROADMAP.md) · [Persistence](./PERSISTENCE.md) · [Design System](./DESIGN_SYSTEM.md) · [README](../README.md)
 
 This document fixes the boundaries between Svelte, the editor model, the half-edge kernel, the renderer, input, and the Tauri shell. It is intentionally opinionated: future changes should either fit these boundaries or be recorded as a deliberate architecture change.
 
@@ -115,7 +115,7 @@ src/
     help/                 # in-app documentation content
   lib/**/*.test.ts        # colocated Vitest coverage
 src-tauri/                # Tauri v2 shell, native dialogs, Rust I/O, MP4 writer
-docs/                     # architecture, plans, UI contracts, historical phase notes
+docs/                     # architecture, roadmap, UI contracts, implementation guides
 site/                     # public landing page
 ```
 ### Dependency direction
@@ -223,7 +223,7 @@ Selection is deliberately not undoable. Undo restores document geometry; it shou
 
 ### Stable IDs
 
-Scene nodes use `crypto.randomUUID()`. DCEL element indices are ephemeral. A topology-changing command invalidates the selection; vertex drag commands retain the same selection because they do not change topology. Persistent selection across reloads is not required in early phases.
+Scene nodes use `crypto.randomUUID()`. DCEL element indices are ephemeral. A topology-changing command invalidates the selection; vertex drag commands retain the same selection because they do not change topology. Selection is session-only and is not restored across reloads.
 
 ### Revision flow
 
@@ -267,7 +267,7 @@ class HalfEdgeMesh {
   edgeCount: number;
   faceCount: number;
 
-  // free-slot bookkeeping and attribute channels added by later phases
+  // free-slot bookkeeping and derived attribute channels
 }
 ```
 
@@ -313,6 +313,8 @@ These are checked in development builds and in tests after every structural oper
 | Dissolve | Merge connected face regions across selected interior edges, vertex fans, or selected faces into n-gons; preserve boundary UVs and surviving seams. | Boundary selections, mixed materials, and regions with holes are rejected. |
 | Bevel | One-segment chamfer for any number of interior manifold edges with arbitrary vertex valence; edge chamfers plus vertex-cap polygons. Surviving seams follow shortened edges, and a beveled seam propagates to both long chamfer boundaries. | Amount limits, connected/shared endpoints, open boundaries, and cap winding. Segments/Profile/clamping are not implemented. |
 | Seam toggle | Flip an edge flag only. | No topology effect; still a command for undo and persistence. |
+
+**Seam-retention invariant:** a topology operation must carry an existing seam to its coherent surviving or successor edge. Shortened edges keep their seam; split edges propagate it to descendants; removed edges propagate to all unambiguous successor boundaries (for example both long chamfer boundaries of a bevel). A rebuild must not silently clear seams globally. If no defensible successor exists, the operation must state that specific loss.
 
 Triangulation is a rendering concern:
 
@@ -518,7 +520,7 @@ Wireframe, Solid, Texture (the PS1/Unlit path), Texture + Wire, and Lit. A fresh
 | **Wireframe** | Unique DCEL edges rendered as thin lines; solid faces hidden. No triangle diagonals. |
 | **Solid** | Neutral clay surfaces with explicit flat face normals. Fixed viewport key/fill lighting, independent of scene lights. |
 | **Unlit / PS1** | Custom `ShaderMaterial`; raw albedo/vertex color/texture with optional PS1 quantization and affine UVs. |
-| **Lit** | Scene point/directional lights with flat shading. Phase 1 uses a minimal fixed-light version; Phase 5 wires editable lights. |
+| **Lit** | Scene point/directional lights with flat shading and document-light shadows. |
 
 Materials are shared per mode where possible. Object-specific material properties (albedo/map) are uniform or material clones that are disposed with the node or cache entry.
 
@@ -590,7 +592,7 @@ gl_FragColor = albedo;
 
 ### Solid and Lit flat normals
 
-Render buffers carry per-face normals. Solid mode uses a stable neutral light rig owned by the viewport, not the document. Lit mode uses the document lights in Phase 5. The material system must not accidentally become smooth-shaded when geometry is re-indexed.
+Render buffers carry per-face normals. Solid mode uses a stable neutral light rig owned by the viewport, not the document. Lit mode uses the document lights. The material system must not accidentally become smooth-shaded when geometry is re-indexed.
 
 ---
 
@@ -760,7 +762,7 @@ WKWebView can be killed without a graceful JS unload. The app must assume it can
 2. **Bound every cache.** History bytes, modifier meshes, picker projections, texture composites, and autosave pending deltas all have limits.
 3. **Dispose explicitly.** Every `RenderMesh`, generated material, texture, and geometry has an owner and a `dispose()` path. Teardown is verified by `renderer.info`.
 4. **Autosave early.** Every 30 seconds after a dirty command; additionally on `visibilitychange`/`pagehide` where the browser grants time. Recovery never assumes the process survived.
-5. **Avoid base64 in memory.** Use Blobs or byte chunks for texture persistence; binary PNG chunks are the approved `.lpoli` representation. See [PHASE4_TEXTURING.md](./PHASE4_TEXTURING.md) for the texturing plan and [PERSISTENCE.md](./PERSISTENCE.md).
+5. **Avoid base64 in memory.** Use Blobs or byte chunks for texture persistence; binary PNG chunks are the approved `.lpoli` representation. See [PERSISTENCE.md](./PERSISTENCE.md).
 6. **Throttle DPR and texture dimensions.** Full Retina at arbitrary canvas size is not an entitlement.
 7. **No perpetual timers.** Autosave interval is one timer; rendering only has rAF while invalidated. Clear both on teardown.
 8. **Recover visibly.** If autosave data exists, present a recovery action; never silently replace newer user work.
@@ -806,7 +808,7 @@ The detailed autosave protocol and quotas live in [PERSISTENCE.md](./PERSISTENCE
 
 ## 14. Deliberate deferrals
 
-These are out of scope until a later phase is explicitly opened:
+These are out of scope unless a future scope decision explicitly opens them:
 
 - Multiple WebGL contexts or a second Three.js renderer for gizmos/textures.
 - Node/worker-based topology solving. Introduce workers only after profiling, with transferable typed arrays and a clear main-thread mutation boundary.

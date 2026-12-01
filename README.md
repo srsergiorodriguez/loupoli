@@ -185,7 +185,7 @@ Still unverified:
 - Windows and Linux native builds.
 - macOS native window smoke test.
 - App Store/TestFlight packaging and review.
-- Long-session memory and performance on physical iPad hardware.
+- Extended long-session memory and thermal profiling on iPad hardware.
 
 ## Limitations
 
@@ -223,11 +223,12 @@ under PolyForm. See [ASSETS.md](ASSETS.md) for attribution.
 |---|---|
 | [Using loupoli](docs/USAGE.md) | Web/native use, controls, saves, installation |
 | [Documentation index](docs/README.md) | Reading order and ownership |
+| [Roadmap](docs/ROADMAP.md) | Current priorities, boundaries, and definition of done |
 | [Working instructions](AGENTS.md) | Engine, persistence, UI, and quality rules |
-| [Master plan](docs/PLAN.md) | Product scope, phases, risks, approved decisions |
 | [Architecture](docs/ARCHITECTURE.md) | Runtime boundaries, DCEL, rendering, platform |
 | [Persistence](docs/PERSISTENCE.md) | Autosave journal and `.lpoli` format |
 | [Paint engine](docs/PAINT_ENGINE.md) | Shared GPU stroke pipeline and paint invariants |
+| [Lighting](docs/LIGHTING.md) | Light model, Light workspace, and texture baking |
 | [Render](docs/RENDER.md) | Scene cameras, virtual resolution, and clean still rendering |
 | [Animation](docs/ANIMATION.md) | Clips, tracks, timeline, playback, and persistence |
 | [Interchange](docs/INTERCHANGE.md) | OBJ/GLB import, export, textures, and animations |
