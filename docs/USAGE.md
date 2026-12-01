@@ -25,7 +25,7 @@ The native and web builds use the same editor and `.lpoli` format. Move work bet
 - The Inspector is on the right on desktop and is a non-modal bottom sheet on iPad.
 - The status bar owns snapping and displays the current tool hints.
 - Save with **Cmd/Ctrl+S**; the browser build downloads a copy.
-- Open Scene → Display units to choose meters, centimeters, or millimeters. One scene unit is one meter internally; a 10 cm object is 0.1 units.
+- Open **Settings & information → General → Display units** to choose meters, centimeters, or millimeters. One scene unit is one meter internally; a 10 cm object is 0.1 units.
 
 ## Input model
 
@@ -52,7 +52,8 @@ The Pencil toggle sits before Snap in the status bar and is stored in `localStor
 | Group row click | Select the group for numeric or gizmo transforms. Group children stay editable from the indented outliner rows. |
 | X/Y/Z while a vertex is selected | Toggle a world-axis lock for the next vertex drag. 44 px X/Y/Z chips provide the same control for pen/touch. |
 | Grid snap toggle/step | Snap object/vertex movement, gizmo rotation, and action amounts from the status-bar control; Shift+Tab toggles snapping, world steps 0.01–1.0 m shown in the selected unit, with independent UV and rotation steps. |
-| Display units | In Scene, choose `m`, `cm`, or `mm`. One scene unit is one meter internally; the setting changes length fields, Dimensions, snap labels, and action readouts without changing geometry. A 10 cm object is 0.1 scene units. |
+| Settings & information | Open the sliders button in the Application Bar. Tabs provide **General** project/application settings, the illustrated **Guide** and shortcuts, **Licenses**, and **About**. General includes display units and the background-autosave switch. |
+| Display units | Open **Settings & information → General** and choose `m`, `cm`, or `mm`. One scene unit is one meter internally; the setting changes length fields, Dimensions, snap labels, and action readouts without changing geometry. A 10 cm object is 0.1 scene units. |
 | Dimensions | Open Transform to see the active object's local XYZ dimensions in the selected unit. Dimensions include the object's scale and evaluated modifiers and are read-only. The 1 m grid and Dimensions are the size reference; there is no ruler/measure tool yet. |
 | Move/Rotate/Scale handle | With an element selection, the gizmo sits at the selection median and drags the selected elements; otherwise it transforms the active object/group on that axis. Pen, mouse, and touch are supported. |
 | Uniform scale | In the Scale tool, drag the screen-facing double circle at the gizmo center. It scales all three axes together for an object, group, or element selection. Drag away from the center to grow toward it to shrink; snapping applies to the scale factor. Translation keeps its center handle only for element selections. |

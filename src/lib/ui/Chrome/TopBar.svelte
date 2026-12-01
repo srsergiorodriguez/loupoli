@@ -1,7 +1,6 @@
 <script lang="ts">
   import BrandMark from '../Brand/BrandMark.svelte';
-  import AboutModal from '../Help/AboutModal.svelte';
-  import DocumentationModal from '../Help/DocumentationModal.svelte';
+  import InfoModal from '../Help/InfoModal.svelte';
   import IconButton from '../Primitives/IconButton.svelte';
   import ActionMenu from '../Primitives/ActionMenu.svelte';
   import SegmentedControl from '../Primitives/SegmentedControl.svelte';
@@ -15,8 +14,7 @@
   }
 
   let { session }: Props = $props();
-  let aboutOpen = $state(false);
-  let documentationOpen = $state(false);
+  let infoOpen = $state(false);
 
   const undoLabel = $derived(
     session.snapshot.undoLabel ? `Undo ${session.snapshot.undoLabel}` : 'Undo'
@@ -149,18 +147,6 @@
         : 'Download a project copy'}
       shortcut={shortcut('save').display}
     />
-    <IconButton
-      label={session.snapshot.autosaveEnabled
-        ? 'Pause autosave'
-        : 'Resume autosave'}
-      icon="autosave"
-      pressed={!session.snapshot.autosaveEnabled}
-      onActivate={() =>
-        session.setAutosaveEnabled(!session.snapshot.autosaveEnabled)}
-      tooltip={session.snapshot.autosaveEnabled
-        ? 'Pause background autosave'
-        : 'Resume background autosave'}
-    />
     {#if workspace === 'light' || workspace === 'render'}
       <span class="divider divider--actions" aria-hidden="true"></span>
       <IconButton
@@ -191,16 +177,10 @@
     />
     <span class="divider divider--actions" aria-hidden="true"></span>
     <IconButton
-      label="About loupoli"
-      icon="info"
-      onActivate={() => (aboutOpen = true)}
-      tooltip="About loupoli"
-    />
-    <IconButton
-      label="Documentation"
-      icon="book"
-      onActivate={() => (documentationOpen = true)}
-      tooltip="Documentation"
+      label="Settings and information"
+      icon="sliders"
+      onActivate={() => (infoOpen = true)}
+      tooltip="Settings, guide, licenses, and about"
     />
     <span class="divider divider--actions" aria-hidden="true"></span>
     <ActionMenu
@@ -226,11 +206,8 @@
   </div>
 </header>
 
-{#if aboutOpen}
-  <AboutModal onClose={() => (aboutOpen = false)} />
-{/if}
-{#if documentationOpen}
-  <DocumentationModal onClose={() => (documentationOpen = false)} />
+{#if infoOpen}
+  <InfoModal {session} onClose={() => (infoOpen = false)} />
 {/if}
 
 <style>

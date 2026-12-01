@@ -450,7 +450,7 @@ Implemented component files and local patterns:
 | Component / pattern | Phase | Purpose | Notes |
 |---|---:|---|---|
 | App shell layout | 1 | Canvas + chrome layout, safe areas, density | `App.svelte` owns layout only, no editor state |
-| `TopBar` | 1–2 | Brand, project title, open/save, autosave state, history actions | File actions collapse on narrow widths |
+| `TopBar` | 1–2 | Brand, project title, open/save, autosave state, history actions, Settings & information | File actions collapse on narrow widths; autosave status is read-only there |
 | `ToolRail` | 1–3 | Desktop left rail; bottom-docked touch toolrail | Select, Move, Rotate, Scale, Frame; active state is not color-only |
 | `StatusBar` | 1 | Context hints, topology counts, snap state | Hints are context-sensitive; autosave lives in the top bar; renderer internals are not exposed |
 | `OrientationGizmo` | 1–3 | Interactive camera orientation | Drag-to-orbit; tap axis to snap, center to frame |
@@ -462,7 +462,7 @@ Implemented component files and local patterns:
 | `Vector3Field` / field rhythm | 2 | Shared field rows | One vector group per row, 4 px label gap, 6 px row/section rhythm, 12 px section padding, 96 px inline-label column, 3-decimal spatial values |
 | `ThreeDotMenu` / `ActionMenu` / `ActionMenuPanel` | 1 | Shared overflow menus | Standard icon-only overflow wrapper; body-mounted fixed menu so inspector overflow cannot clip it |
 | `ModalDialog` | 5 | Shared native dialog shell | Top-layer `<dialog>`, shared header/close/body/footer, backdrop and Escape handling; `size="full"` fills the app for reference content |
-| `AboutModal` / `DocumentationModal` | 5 | Application bar help | Full-space content, version/attribution/licenses, and tabbed illustrated workspace guides |
+| `InfoModal` | 5 | Application bar Settings & information | Full-space tabbed content: General settings, illustrated Guide/shortcuts, Licenses/dependencies, and About |
 | `PaintColorSwatch` / `PaintColorPicker` | 5 | Paint color selection | Checkerboard swatch triggers a body-mounted HSV picker with hue, alpha, hex, and numeric alpha display |
 | `ToastStack` | 5 | Transient notifications | Bottom-center above the status bar, max 4, auto-dismiss, success/warning/error kinds, accessible close; persistent project errors remain in `ProjectBanner` |
 | `TooltipLayer` | 1 | Application-wide tooltips | Body-mounted fixed tooltip above panels and popovers; no pseudo-element tooltips |
@@ -494,6 +494,7 @@ Implemented component files and local patterns:
 | Inspector sections | 2 | One `InspectorSection`; Scene open, others closed | Native details; no sidebar X |
 | Command registry | 1 | All UI commands | Stable id, scope, label, key binding, shortcut, presentation |
 | Segmented control | 2 | Workspace Tabs and shared grouped choices | One `SegmentedControl` primitive with variants |
+| TabBar | 2 | Settings & information and nested documentation topics | One accessible tab bar with roving focus, arrow/Home/End navigation, underlined active state |
 | Active editor | 2 | Last clicked pane | Title dot and accent; shared commands route to it |
 | UV keyboard transform | 2 | G/R/S, U/V, typed number, Enter/Esc | Footer shows current mode/value and commit hint |
 | Viewport Stage | 1 | 3D canvas and all HUD/lasso overlays | Anchored to available 3D rect |

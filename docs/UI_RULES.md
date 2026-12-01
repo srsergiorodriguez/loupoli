@@ -117,7 +117,7 @@ Texture asset actions use visible commands: New and Duplicate sit together; Dele
 
 Snapping is global session state. Its compact status-bar control opens a single popover for world, UV, rotation, and scale-factor steps; the Transform section must not duplicate those controls. PS1 look is a preset inside the Render effects section under Render, not a standalone Inspector section.
 
-Project **Display units** live once in Scene (`m`, `cm`, `mm`). Internal geometry is always meters; all user-facing length fields, dimensions, snap labels, and action amounts convert at the presentation boundary. Import/export units are explicit and default to meters. Transform shows **Dimensions** as a read-only row; do not fake an editable size control. There is no unit toggle in the status bar, and no per-pane unit switch. OBJ import asks for source units; GLB is always meters.
+Project **Display units** live once in **Settings & information → General** (`m`, `cm`, `mm`). Internal geometry is always meters; all user-facing length fields, dimensions, snap labels, and action amounts convert at the presentation boundary. Import/export units are explicit and default to meters. Transform shows **Dimensions** as a read-only row; do not fake an editable size control. There is no unit toggle in the status bar, the Scene Inspector, or a pane. OBJ import asks for source units; GLB is always meters. Background autosave is also a General setting; its top-bar label remains status-only.
 
 Topology actions live in the Selection Inspector: **Fill**, **Grid Fill**, **Tri Fill**, **Bridge**, and **Dissolve** in Edge mode; **Merge** and **Dissolve** in Vertex mode; **Extrude**, **Inset**, and **Dissolve** in Face mode. **Bevel** remains a variable-width ActionDock action and now accepts multiple selected interior edges. Do not add these actions to the Paint toolbar or viewport HUD; Shift+F is the keyboard path for n-gon Fill.
 
@@ -146,7 +146,7 @@ These are mandatory reuse rules. A new surface that duplicates one of these patt
 ### Modal dialogs
 
 - License and sample-asset links in About open an in-app license viewer. External URLs use the shared `ExternalLink` primitive. It opens a browser tab in web builds and delegates to the native URL opener inside Tauri, so links work in both shells.
-- Use `ModalDialog` for focused options and confirmations. It owns the native `<dialog>`, title/kicker, close control, body, footer, backdrop, and Escape handling. Use `size="full"` for reference content such as About and Documentation; it fills the app viewport and keeps the close control in the header.
+- Use `ModalDialog` for focused options and confirmations. It owns the native `<dialog>`, title/kicker, close control, body, footer, backdrop, and Escape handling. Use `size="full"` for reference content such as **Settings & information**; it fills the app viewport and keeps the close control in the header. Multi-section modals use the shared `TabBar` primitive, with arrow-key/Home/End navigation and roving focus; nested license detail dialogs may stack over the parent modal.
 - Do not hand-roll a fixed overlay or per-feature dialog header. Feature code supplies body content and an optional action snippet. Help headings and dialog titles use sentence case; preserve acronyms such as UV, OBJ, GLB, and MTL.
 - Modal confirmation actions sit last/right; the close control is icon-only and always labeled.
 

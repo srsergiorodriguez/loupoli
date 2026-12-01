@@ -44,7 +44,7 @@
   import type { EditorSession } from '../../editor/EditorSession.svelte';
   import type { TextureEffect } from '../../texture/effects';
   import { formatAnimationDuration } from '../../animation/formatDuration';
-  import { LENGTH_UNITS, type LengthUnit } from '../../units/units';
+  import type { LengthUnit } from '../../units/units';
   import {
     type AnimationTrackSummary,
     type AxisLock,
@@ -98,10 +98,6 @@
   const activeTransform = $derived(session.snapshot.activeTransform);
   const lengthUnit = $derived(session.snapshot.lengthUnit);
   const activeDimensions = $derived(session.snapshot.activeDimensions);
-  const lengthUnitOptions = LENGTH_UNITS.map((unit) => ({
-    id: unit,
-    label: unit
-  }));
   const globalTransform = $derived(session.snapshot.globalTransform);
   const transformValueSpace = $derived(
     session.snapshot.transformValueSpace
@@ -1073,21 +1069,6 @@
           <p class="hint">Editor-only; excluded from renders and exports.</p>
         </div>
       {/if}
-
-      <div class="unit-settings">
-        <div class="unit-settings-head">
-          <span>Display units</span>
-          <span>1 unit = 1 m</span>
-        </div>
-        <SegmentedControl
-          label="Project display units"
-          options={lengthUnitOptions}
-          value={lengthUnit}
-          variant="workspace"
-          onSelect={(unit) => session.setLengthUnit(unit as LengthUnit)}
-        />
-        <p class="hint">Geometry stays in metres internally; grid cells are 1 m. Units affect editing fields; imports and exports choose units explicitly.</p>
-      </div>
 
       <ActionRow>
         <ActionMenu
@@ -4025,32 +4006,6 @@
     color: var(--text-tertiary);
     font-family: var(--font-mono);
     font-size: var(--text-2xs);
-  }
-
-  .unit-settings {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-2);
-    padding-top: var(--space-2);
-    border-top: var(--hairline) solid var(--border-subtle);
-  }
-
-  .unit-settings-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-2);
-    color: var(--text-tertiary);
-    font-family: var(--font-ui);
-    font-size: var(--text-2xs);
-    letter-spacing: var(--tracking-label);
-    text-transform: uppercase;
-  }
-
-  .unit-settings-head span:last-child {
-    color: var(--text-secondary);
-    font-family: var(--font-mono);
-    letter-spacing: 0;
   }
 
   .transform-stack {

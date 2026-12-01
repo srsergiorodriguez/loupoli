@@ -1,22 +1,20 @@
 <script lang="ts">
-  import ModalDialog from '../Primitives/ModalDialog.svelte';
+  import TabBar, { type TabItem } from '../Primitives/TabBar.svelte';
   import { DOCUMENTATION } from '../../help/documentation';
   import {
     commandShortcutReference,
     type CommandScope
   } from '../../input/commands';
 
-  /** Full-screen tabbed reference for each workspace. */
-  interface Props {
-    onClose: () => void;
-  }
-
-  let { onClose }: Props = $props();
+  /** Workspace guides and shortcut reference shown inside Settings & information. */
   const shortcuts = commandShortcutReference();
-  const tabs = [
-    ...DOCUMENTATION.map((page) => ({ id: page.id, label: page.label })),
+  const tabs: readonly TabItem[] = [
+    ...DOCUMENTATION.map((page) => ({
+      id: page.id,
+      label: page.label
+    })),
     { id: 'shortcuts', label: 'Shortcuts' }
-  ] as const;
+  ];
   let activeId = $state<string>(tabs[0].id);
   const active = $derived(
     DOCUMENTATION.find((page) => page.id === activeId) ?? null
@@ -44,54 +42,24 @@
       entries: shortcuts.filter((entry) => entry.scope === scope)
     }))
     .filter((group) => group.entries.length > 0);
-
-  function moveTab(event: KeyboardEvent): void {
-    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') {
-      return;
-    }
-    event.preventDefault();
-    const direction = event.key === 'ArrowLeft' ? -1 : 1;
-    const index = tabs.findIndex((tab) => tab.id === activeId);
-    const next = (index + direction + tabs.length) % tabs.length;
-    activeId = tabs[next].id;
-    document
-      .querySelector<HTMLButtonElement>(`[data-documentation-tab="${tabs[next].id}"]`)
-      ?.focus();
-  }
 </script>
 
-<ModalDialog title="Documentation" kicker="Reference" size="full" onClose={onClose}>
-  <div class="documentation">
-    <div
-      class="tabs"
-      role="tablist"
-      tabindex="0"
-      aria-label="Workspace documentation"
-      onkeydown={moveTab}
-    >
-      {#each tabs as tab (tab.id)}
-        <button
-          type="button"
-          role="tab"
-          id={`documentation-tab-${tab.id}`}
-          aria-selected={tab.id === activeId}
-          aria-controls={`documentation-panel-${tab.id}`}
-          tabindex={tab.id === activeId ? 0 : -1}
-          data-documentation-tab={tab.id}
-          class:active={tab.id === activeId}
-          onclick={() => (activeId = tab.id)}
-        >
-          {tab.label}
-        </button>
-      {/each}
-    </div>
+<div class="documentation-panel">
+  <TabBar
+    {tabs}
+    {activeId}
+    ariaLabel="Documentation topics"
+    idPrefix="info-docs"
+    onSelect={(id) => (activeId = id)}
+  />
 
+  <div class="doc-body">
     {#if activeId === 'shortcuts'}
       <div
         class="shortcuts-page"
-        id="documentation-panel-shortcuts"
+        id="info-docs-panel-shortcuts"
         role="tabpanel"
-        aria-labelledby="documentation-tab-shortcuts"
+        aria-labelledby="info-docs-tab-shortcuts"
       >
         <header class="page-head">
           <div>
@@ -122,9 +90,9 @@
     {:else if active}
       <div
         class="page"
-        id={`documentation-panel-${active.id}`}
+        id={`info-docs-panel-${active.id}`}
         role="tabpanel"
-        aria-labelledby={`documentation-tab-${active.id}`}
+        aria-labelledby={`info-docs-tab-${active.id}`}
       >
         <header class="page-head">
           <div>
@@ -162,51 +130,23 @@
       </div>
     {/if}
   </div>
-</ModalDialog>
+</div>
 
 <style>
-  .documentation {
+  .documentation-panel {
     display: flex;
+    flex: 1;
     flex-direction: column;
     gap: var(--space-3);
-    height: 100%;
     min-height: 0;
   }
 
-  .tabs {
+  .doc-body {
     display: flex;
-    flex: 0 0 auto;
-    gap: 2px;
-    overflow-x: auto;
-    padding-bottom: var(--space-1);
-    border-bottom: var(--hairline) solid var(--border-subtle);
-  }
-
-  .tabs button {
-    min-height: var(--control-h);
-    padding: 0 var(--space-3);
-    border: 0;
-    border-bottom: 2px solid transparent;
-    background: transparent;
-    color: var(--text-tertiary);
-    font-family: var(--font-ui);
-    font-size: var(--text-md);
-    cursor: pointer;
-    white-space: nowrap;
-  }
-
-  .tabs button:hover {
-    color: var(--text-primary);
-  }
-
-  .tabs button.active {
-    border-bottom-color: var(--accent-primary);
-    color: var(--accent-primary);
-  }
-
-  .tabs button:focus-visible {
-    outline: var(--focus-ring-width) solid var(--border-focus);
-    outline-offset: -2px;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    overflow: auto;
   }
 
   .page {

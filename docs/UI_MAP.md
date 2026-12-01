@@ -15,7 +15,7 @@ This is the authoritative map of the application shell. New controls must be ass
 
 | Region | Responsibility | Owns |
 | --- | --- | --- |
-| **Application Bar** | Identity, project file state, global document actions | Brand, project name, save state, open, save, undo, redo, about, documentation, Panes menu |
+| **Application Bar** | Identity, project file state, global document actions | Brand, project name, save state, open, save, undo, redo, Settings & information, Panes menu |
 | **Workspace Tabs** | Switch the working context | Model, UV, Paint, Light, Animate, Render |
 | **Tool Rail** | Active-pointer tools shared across editors | Select, Lasso, Move, Rotate, Scale |
 | **Selection Bar** | Element mode and selection combination | 3D: Vertex/Edge/Face; UV: Vertex/Edge/Face/Island; Paint: Face/Island/Rectangle/Lasso; Loop (3D Edge only), All, None, Multi |
@@ -25,10 +25,11 @@ This is the authoritative map of the application shell. New controls must be ass
 | **UV Editor** | UV chart-editing surface inside PaneHost | UV Toolbar, UV Canvas, UV Footer |
 | **Paint Editor** | Texture-space painting surface inside PaneHost | Paint header, paint-tool toolbar including Clone stamp, texture canvas with clone-source and selection overlays plus optional read-only UV overlay, read-only selection-status footer; image placement swaps in its contextual footer |
 | **Render Preview** | Always-open live output inside PaneHost | Dimensions/upscale/frame header, play/pause, live canvas; camera and scene edits refresh it |
-| **Inspector** | Properties of the active object/selection/context | Capability-filtered Inspector Sections, ordered per workspace; full-space About/Documentation modals |
+| **Inspector** | Properties of the active object/selection/context | Capability-filtered Inspector Sections, ordered per workspace |
 | **Action Dock** | One-shot topology actions | Extrude (face region or boundary edges), Inset, Bevel (selected interior edges), Loop Cut, Loop Slide (selected loop), Subdivide (selection or whole mesh) |
 | **Status Bar** | Persistent status | Context hint, mesh counts, and snap state; no renderer internals |
 | **Job Strip** | Active long operation | Top-center progress, completed/total, percent, and Cancel for frame, video, atlas, and lighting-bake jobs |
+| **Settings & Information** | Full-space application modal | **General** (display units, background autosave, session summary), **Guide** (workspace documentation and shortcuts), **Licenses** (source, sample assets, and dependencies), **About** (version/author/attribution) |
 | **Notifications** | Operation feedback | Bottom-center toast stack: transient results auto-dismiss after 4.2 s (errors 7 s), plus dismissible persistent project errors. Recovery uses the separate actionable top banner. |
 
 ## Subregions
@@ -50,7 +51,7 @@ This is the authoritative map of the application shell. New controls must be ass
 
 ### Inspector section sets
 
-- **Model:** Scene → Transform → Selection → Mesh → Modifiers. Scene includes project Display units (`m`/`cm`/`mm`). Transform includes read-only Dimensions in the selected unit plus Apply transforms. Selection → Edges owns Fill, Grid Fill, Tri Fill, Bridge, and Dissolve. Selection → Vertices and Selection → Faces also expose Dissolve. Mesh includes topology statistics and Two-sided. Modifiers includes Apply geometry. PS1 look controls live in Render.
+- **Model:** Scene → Transform → Selection → Mesh → Modifiers. Transform includes read-only Dimensions in the selected unit plus Apply transforms. Selection → Edges owns Fill, Grid Fill, Tri Fill, Bridge, and Dissolve. Selection → Vertices and Selection → Faces also expose Dissolve. Mesh includes topology statistics and Two-sided. Modifiers includes Apply geometry. PS1 look controls live in Render.
 - **UV:** Scene → Selection. Selection remains for edge/seam authoring; 3D editing sections are hidden.
 - **Paint:** Scene → Selection → Brush → Texture. Selection shows the face/UV-area summary plus Invert selection and Frame selection; selection modes and combination stay in the Selection Bar. Brush contains Clone source status and Clear source when Clone stamp is active. Brush and Texture remain adjacent.
 - **Light:** Scene → Lighting → Environment. Mesh editing and selection chrome are hidden; Scene remains for choosing the bake target. Environment is shared with Render.
@@ -58,7 +59,7 @@ This is the authoritative map of the application shell. New controls must be ass
 - **Animate:** Scene → Clip → Object animation → Track / key → Modulators → Transform → Selection. Clip owns the active clip, FPS, range, loop, interpolation, and audio. Object animation contains Mesh motion, Deformation (Twist/Stretch/Bend/Taper), Texture, and Shape keys. Track / key is the contextual editor for the lane selected in the timeline. Modulators own object-targeted modulators. Animate has no Mesh, Modifiers, PS1 look, or ActionDock. Model also exposes Add Reference image in Scene and the Annotate view button.
 - **Import / Export:** Add reference image, Import OBJ/GLB, Export OBJ…, Export OBJ frames…, and Export GLB…. OBJ import opens a source-unit confirmation. OBJ and GLB share an export dialog for source, textures/atlas, OBJ axis/units/scale, and GLB animation/camera/light options. GLB is always meters; OBJ defaults to meters. OBJ frames use a focused dialog for source, units, clip, frame mode/range/step, texture inclusion, and atlas unification. Reference images are saved project objects with opacity/in-front controls; annotation strokes are world-space and have an Annotate HUD with Undo/Clear/Done in every 3D workspace. GLB import appends cameras, lights, and any animation clips, selects the first imported clip, and creates the first imported camera/light as active; GLB export includes object, shape-weight, Mesh Motion, camera, and light clips, plus scene cameras and punctual lights.
 - **Timeline:** always visible in Animate; available in Render and Light through the top-bar Timeline toggle, hidden by default. It is a resizable bottom surface with a drag handle and compact clip switcher. Tracks are grouped into collapsible Transforms, Shape keys, Mesh motion, Deformation, Texture, Cameras, Lights, Modulators, and Audio sections; only keyed/active lanes show by default, with an All lanes option. Selecting a lane opens Track / key in the Inspector. The timeline owns transport, playhead, frame/FPS and current/total seconds readout, zoom/fit, grouped lanes, key selection and diamond dragging, key clip/paste/delete through the key-action menu, audio waveform, and camera playhead/sync. Per-track key and remove actions, clip create/duplicate/delete, audio import/replace, and selected-key interpolation live in the Inspector. On compact layouts the Inspector sheet stacks above the timeline instead of covering it.
-- **Scene import/export:** project **Display units** (`m`, `cm`, `mm`) sit above one labeled **Import / Export** menu; internal scene units are always meters. Import options precede a separator and export options. The primitive selector remains below the object list because new objects append there.
+- **Scene import/export:** one labeled **Import / Export** menu carries import options first, a separator, then export options. Internal scene units are always meters. The primitive selector remains below the object list because new objects append there. Display units now live in **Settings & information → General**.
 - **Tooltip** — command label plus shortcut, from the command registry.
 
 ## Ownership rules

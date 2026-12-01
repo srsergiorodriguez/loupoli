@@ -67,12 +67,12 @@ export const DOCUMENTATION: readonly DocumentationPage[] = [
       {
         heading: 'Project units and interchange',
         paragraphs: [
-          'The internal unit standard is one scene unit = one meter. The default cube is therefore a 2 m cube, and a 10 cm object is 0.1 units. Scene → Display units changes only how lengths are shown and edited: meters, centimeters, or millimeters. Position fields, dimensions, fog/AO distances, modifier lengths, modulator lengths, snap labels, and action readouts convert at the UI boundary; geometry values do not change. Import and export units are explicit and default to meters.',
+          'The internal unit standard is one scene unit = one meter. The default cube is therefore a 2 m cube, and a 10 cm object is 0.1 units. Settings & information → General → Display units changes only how lengths are shown and edited: meters, centimeters, or millimeters. Position fields, dimensions, fog/AO distances, modifier lengths, modulator lengths, snap labels, and action readouts convert at the UI boundary; geometry values do not change. Import and export units are explicit and default to meters.',
           'Transform shows read-only local Dimensions in the selected unit. They include the object scale and evaluated modifiers. A rotation does not rotate the reported axis extents; the readout is the object’s local bounding size, not a world-axis bounding box. The 1 m grid and Dimensions are the current physical references; a ruler/measure tool and print-DPI calibration are not implemented yet.',
           'OBJ files do not declare units. Import / Export → Import OBJ opens a source-unit confirmation (default meters) and converts coordinates to meters before creating the mesh; choosing the wrong source unit scales the object. OBJ export defaults to meters and offers meters, centimeters, or millimeters plus an additional scale multiplier. GLB always uses meters, matching glTF, Blender, and Unity defaults. In Blender the default cube is also 2 m; Unreal works in centimeters and needs the centimeter OBJ option or the equivalent import conversion.'
         ],
         controls: [
-          'Scene → Display units: m / cm / mm; one internal unit is always 1 m',
+          'Settings & information → General → Display units: m / cm / mm; one internal unit is always 1 m',
           'Transform → Dimensions: read-only local XYZ size in the selected unit',
           'Import OBJ: choose the source unit before import',
           'Export OBJ: choose the target unit; Scale multiplies the converted coordinates',
