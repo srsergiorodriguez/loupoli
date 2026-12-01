@@ -920,14 +920,7 @@ export class TextureAsset {
     const bottom = Math.min(this.height, Math.ceil(bounds.maxY) + passes);
     const width = right - left;
     const height = bottom - top;
-    if (
-      width <= 0 ||
-      height <= 0 ||
-      (left === 0 &&
-        top === 0 &&
-        right === this.width &&
-        bottom === this.height)
-    ) {
+    if (width <= 0 || height <= 0) {
       return;
     }
     const committed = layer.context.getImageData(left, top, width, height);
