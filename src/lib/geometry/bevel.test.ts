@@ -5,7 +5,7 @@ import {
   createQuadSphereMesh
 } from './primitives';
 import { bevelEdge, bevelEdges, faceBevelEdgeIndices } from './bevel';
-import type { HalfEdgeMesh } from './HalfEdgeMesh';
+import { HalfEdgeMesh } from './HalfEdgeMesh';
 
 function signedVolume(mesh: HalfEdgeMesh): number {
   let volume = 0;
@@ -208,6 +208,132 @@ describe('edge bevel', () => {
       if (result.isEdgeSeam(edge)) seams += 1;
     }
     expect(seams).toBe(2);
+  });
+
+  it('preserves seams through a face bevel', () => {
+    const source = createCubeMesh(2);
+    const faceEdges = faceBevelEdgeIndices(source, [0]);
+    const beveledSeam = faceEdges[0];
+    const untouchedSeam = Array.from(
+      { length: source.edgeCount },
+      (_, edge) => edge
+    ).find((edge) => !faceEdges.includes(edge));
+    expect(untouchedSeam).toBeGreaterThanOrEqual(0);
+    source.setEdgeSeam(beveledSeam, true);
+    source.setEdgeSeam(untouchedSeam as number, true);
+    const result = bevelEdges(source, faceEdges, 0.18).mesh;
+    let seams = 0;
+    for (let edge = 0; edge < result.edgeCount; edge += 1) {
+      if (result.isEdgeSeam(edge)) seams += 1;
+    }
+    // The beveled seam becomes both long chamfer boundaries; the untouched
+    // seam survives on its shortened edge.
+    expect(seams).toBe(3);
+  });
+
+  it('preserves an unselected seam shortened at both endpoints', () => {
+    const source = HalfEdgeMesh.fromPolygons([
+      {
+        material: 0,
+        corners: [
+          { position: [0, 0, 0], uv: [0, 0] },
+          { position: [0, 1, 0], uv: [1, 0] },
+          { position: [1, 0, 0], uv: [0, 1] }
+        ]
+      },
+      {
+        material: 0,
+        corners: [
+          { position: [0, 0, 0], uv: [0, 0] },
+          { position: [1, 0, 0], uv: [1, 0] },
+          { position: [0, 0, 1], uv: [0, 1] }
+        ]
+      },
+      {
+        material: 0,
+        corners: [
+          { position: [0, 0, 0], uv: [0, 0] },
+          { position: [0, 0, 1], uv: [1, 0] },
+          { position: [0, 1, 0], uv: [0, 1] }
+        ]
+      },
+      {
+        material: 0,
+        corners: [
+          { position: [1, 0, 0], uv: [0, 0] },
+          { position: [0, 1, 0], uv: [1, 0] },
+          { position: [0, 0, 1], uv: [0, 1] }
+        ]
+      }
+    ]);
+    const vertexAt = (x: number, y: number, z: number): number => {
+      for (let vertex = 0; vertex < source.vertexCount; vertex += 1) {
+        const p = source.getVertexPosition(vertex);
+        if (p[0] === x && p[1] === y && p[2] === z) {
+          return vertex;
+        }
+      }
+      return -1;
+    };
+    const edgeBetween = (a: number, b: number): number => {
+      for (let edge = 0; edge < source.edgeCount; edge += 1) {
+        const half = source.edgeHalfEdge[edge];
+        const from = source.heOrigin[half];
+        const to = source.heOrigin[source.heNext[half]];
+        if ((from === a && to === b) || (from === b && to === a)) {
+          return edge;
+        }
+      }
+      return -1;
+    };
+    const a = vertexAt(0, 0, 0);
+    const b = vertexAt(1, 0, 0);
+    const c = vertexAt(0, 1, 0);
+    const ab = edgeBetween(a, b);
+    const ac = edgeBetween(a, c);
+    const bc = edgeBetween(b, c);
+    expect(ab).toBeGreaterThanOrEqual(0);
+    expect(ac).toBeGreaterThanOrEqual(0);
+    expect(bc).toBeGreaterThanOrEqual(0);
+    source.setEdgeSeam(bc, true);
+    const result = bevelEdges(source, [ab, ac], 0.05).mesh;
+    let seams = 0;
+    for (let edge = 0; edge < result.edgeCount; edge += 1) {
+      if (result.isEdgeSeam(edge)) seams += 1;
+    }
+    expect(seams).toBe(1);
+  });
+
+  it('keeps every face-bevel seam as two chamfer boundaries', () => {
+    const source = createCubeMesh(2);
+    const faceEdges = faceBevelEdgeIndices(source, [0]);
+    for (const edge of faceEdges) {
+      source.setEdgeSeam(edge, true);
+    }
+    const result = bevelEdges(source, faceEdges, 0.18).mesh;
+    let seams = 0;
+    for (let edge = 0; edge < result.edgeCount; edge += 1) {
+      if (result.isEdgeSeam(edge)) seams += 1;
+    }
+    expect(seams).toBe(8);
+  });
+
+  it('conserves one seam for every single-edge bevel pairing', () => {
+    const base = createCubeMesh(2);
+    for (let beveled = 0; beveled < base.edgeCount; beveled += 1) {
+      for (let seam = 0; seam < base.edgeCount; seam += 1) {
+        const source = createCubeMesh(2);
+        source.setEdgeSeam(seam, true);
+        const result = bevelEdges(source, [beveled], 0.1).mesh;
+        let seams = 0;
+        for (let edge = 0; edge < result.edgeCount; edge += 1) {
+          if (result.isEdgeSeam(edge)) seams += 1;
+        }
+        expect(seams, `bevel ${beveled}, seam ${seam}`).toBe(
+          seam === beveled ? 2 : 1
+        );
+      }
+    }
   });
 
   it('rejects boundary edges and excessive amounts', () => {

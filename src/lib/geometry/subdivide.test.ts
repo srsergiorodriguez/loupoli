@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { HalfEdgeMesh } from './HalfEdgeMesh';
+import { faceBevelEdgeIndices } from './bevel';
 import { createCubeMesh, createGridMesh } from './primitives';
 import { subdivideMesh, subdivideMeshDetailed } from './subdivide';
 
@@ -167,6 +168,96 @@ describe('subdivideMesh', () => {
       if (result.isEdgeSeam(edge)) {
         seams += 1;
       }
+    }
+    expect(seams).toBe(3);
+  });
+
+  it('keeps selected-face seams through multiple smoothed cuts', () => {
+    const cube = createCubeMesh(1);
+    const edge = faceBevelEdgeIndices(cube, [0])[0];
+    cube.setEdgeSeam(edge, true);
+    const result = subdivideMeshDetailed(cube, {
+      faces: new Set([0]),
+      cuts: 2,
+      smoothness: 1
+    }).mesh;
+    let seams = 0;
+    for (let index = 0; index < result.edgeCount; index += 1) {
+      if (result.isEdgeSeam(index)) {
+        seams += 1;
+      }
+    }
+    expect(seams).toBe(3);
+  });
+
+  it('keeps every seam when cuts are applied to all edges', () => {
+    const cube = createCubeMesh(1);
+    cube.setEdgeSeam(0, true);
+    cube.setEdgeSeam(5, true);
+    const result = subdivideMeshDetailed(cube, { cuts: 2 }).mesh;
+    let seams = 0;
+    for (let index = 0; index < result.edgeCount; index += 1) {
+      if (result.isEdgeSeam(index)) {
+        seams += 1;
+      }
+    }
+    expect(seams).toBe(6);
+  });
+
+  it('splits a fully seamed mesh without dropping any seam', () => {
+    const cube = createCubeMesh(1);
+    for (let edge = 0; edge < cube.edgeCount; edge += 1) {
+      cube.setEdgeSeam(edge, true);
+    }
+    const result = subdivideMeshDetailed(cube, { cuts: 2 }).mesh;
+    let seams = 0;
+    for (let index = 0; index < result.edgeCount; index += 1) {
+      if (result.isEdgeSeam(index)) {
+        seams += 1;
+      }
+    }
+    expect(seams).toBe(cube.edgeCount * 3);
+  });
+
+  it('does not lose a seam on an edge outside the selected face', () => {
+    const cube = createCubeMesh(1);
+    const selected = new Set(faceBevelEdgeIndices(cube, [0]));
+    const outside = Array.from(
+      { length: cube.edgeCount },
+      (_, edge) => edge
+    ).find((edge) => !selected.has(edge));
+    expect(outside).toBeGreaterThanOrEqual(0);
+    cube.setEdgeSeam(outside as number, true);
+    const result = subdivideMeshDetailed(cube, {
+      faces: new Set([0]),
+      cuts: 2
+    }).mesh;
+    let seams = 0;
+    for (let index = 0; index < result.edgeCount; index += 1) {
+      if (result.isEdgeSeam(index)) {
+        seams += 1;
+      }
+    }
+    expect(seams).toBe(1);
+  });
+
+  it('carries a boundary seam through repeated cuts', () => {
+    const quad = HalfEdgeMesh.fromPolygons([
+      {
+        material: 0,
+        corners: [
+          { position: [0, 0, 0], uv: [0, 0] },
+          { position: [1, 0, 0], uv: [1, 0] },
+          { position: [1, 1, 0], uv: [1, 1] },
+          { position: [0, 1, 0], uv: [0, 1] }
+        ]
+      }
+    ]);
+    quad.setEdgeSeam(0, true);
+    const result = subdivideMeshDetailed(quad, { cuts: 2 }).mesh;
+    let seams = 0;
+    for (let edge = 0; edge < result.edgeCount; edge += 1) {
+      if (result.isEdgeSeam(edge)) seams += 1;
     }
     expect(seams).toBe(3);
   });

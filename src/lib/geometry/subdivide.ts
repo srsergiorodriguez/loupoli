@@ -56,9 +56,9 @@ interface PointCorner {
 }
 
 function positionKey(position: readonly number[]): string {
-  // Mesh positions are stored as Float32; quantize seam lookups so a computed
-  // cut position still matches the reconstructed vertex.
-  return `${position[0].toFixed(6)}|${position[1].toFixed(6)}|${position[2].toFixed(6)}`;
+  // Mesh positions are stored as Float32. Round the computed seam endpoints to
+  // the same precision before keying, so large coordinates do not drop seams.
+  return `${Math.fround(position[0])}|${Math.fround(position[1])}|${Math.fround(position[2])}`;
 }
 
 function lerpVec3(a: Vec3, b: Vec3, t: number): Vec3 {
