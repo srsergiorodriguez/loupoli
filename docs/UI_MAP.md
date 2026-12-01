@@ -26,7 +26,7 @@ This is the authoritative map of the application shell. New controls must be ass
 | **Paint Editor** | Texture-space painting surface inside PaneHost | Paint header, paint-tool toolbar including Clone stamp, texture canvas with clone-source and selection overlays plus optional read-only UV overlay, read-only selection-status footer; image placement swaps in its contextual footer |
 | **Render Preview** | Always-open live output inside PaneHost | Dimensions/upscale/frame header, play/pause, live canvas; camera and scene edits refresh it |
 | **Inspector** | Properties of the active object/selection/context | Capability-filtered Inspector Sections, ordered per workspace |
-| **Action Dock** | One-shot topology actions | Extrude (face region or boundary edges), Inset, Bevel (selected interior edges), Loop Cut, Loop Slide (selected loop), Subdivide (selection or whole mesh) |
+| **Action Dock** | One-shot topology actions; UV seam toggle | Model: Extrude (face region or boundary edges), Inset, Bevel (selected interior edges), Loop Cut, Loop Slide (selected loop), Subdivide (selection or whole mesh). UV: **Seams** toggle for selected UV edges. |
 | **Status Bar** | Persistent status | Context hint, mesh counts, and snap state; no renderer internals |
 | **Job Strip** | Active long operation | Top-center progress, completed/total, percent, and Cancel for frame, video, atlas, and lighting-bake jobs |
 | **Settings & Information** | Full-space application modal | **General** (display units, background autosave, session summary), **Guide** (workspace documentation and shortcuts), **Licenses** (source, sample assets, and dependencies), **About** (version/author/attribution) |
@@ -70,7 +70,7 @@ This is the authoritative map of the application shell. New controls must be ass
 The Viewport Stage owns overlays so they adapt to the visible 3D rectangle, not the window.
 4. The Selection Bar owns every selection mode and combination modifier; Paint rectangle/lasso are selection modes, not Paint toolbar drawing tools. Paint selection operations live in the Selection Inspector, and the Paint footer is a read-only status surface.
 5. The Tool Rail owns pointer tools, not selection combination.
-6. The Action Dock owns one-shot topology commands.
+6. The Action Dock owns one-shot topology commands in Model and the selected-edge seam toggle in UV.
 7. The Application Bar owns document-level actions only, including New Project.
 8. A workspace owns its PaneHost placement; UV, Paint, and Render preview share the side-by-side pane host, resizable divider, hide/restore control, and maximize/restore control. A hidden pane leaves the 3D stage full-width and is restored from the Panes menu; a maximized pane replaces the 3D viewport and Inspector but keeps the Application Bar and Status Bar. The same hide contract applies to the Inspector.
 

@@ -445,3 +445,26 @@ export function pickUvElement(
     corners: topology.chartCorners[bestFace.chart]
   };
 }
+
+/**
+ * Map selected UV corners back to unique DCEL edges.
+ *
+ * UV edge picks contain the corner copies on both sides of the seam-less edge,
+ * so deduplicating by `heEdge` gives the exact set a seam toggle should affect.
+ */
+export function meshEdgesForUvCorners(
+  mesh: HalfEdgeMesh,
+  corners: readonly number[]
+): number[] {
+  const edges = new Set<number>();
+  for (const corner of corners) {
+    if (corner < 0 || corner >= mesh.halfEdgeCount) {
+      continue;
+    }
+    const edge = mesh.heEdge[corner];
+    if (edge >= 0 && edge < mesh.edgeCount) {
+      edges.add(edge);
+    }
+  }
+  return [...edges].sort((a, b) => a - b);
+}

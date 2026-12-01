@@ -61,6 +61,16 @@
       session.snapshot.actionState.phase !== 'armed'
   );
 
+  const uvMode = $derived(session.snapshot.workspace === 'uv');
+  const uvSeamAvailable = $derived(
+    session.snapshot.activeNodeId !== null &&
+      session.snapshot.activeGroupId === null &&
+      ((session.snapshot.selectionMode === 'edge' &&
+        session.snapshot.selectedElements.length > 0) ||
+        (session.snapshot.uvSelectionMode === 'edge' &&
+          session.snapshot.uvSelectedCorners.length > 0))
+  );
+
   function available(kind: MeshActionKind): boolean {
     const snapshot = session.snapshot;
     if (!snapshot.activeNodeId || snapshot.activeGroupId !== null) {
@@ -90,7 +100,30 @@
 </script>
 
 {#if session.snapshot.activeNodeId !== null && session.snapshot.activeGroupId === null}
-  <aside class="action-dock loupoli-panel" aria-label="Mesh actions">
+  {#if uvMode}
+    <aside class="action-dock loupoli-panel" aria-label="UV seam actions">
+      <div class="action-grid uv-grid">
+        <button
+          type="button"
+          disabled={!uvSeamAvailable}
+          aria-label="Toggle UV seams on selected edges"
+          title={uvSeamAvailable
+            ? 'Toggle UV seams on selected edges'
+            : 'Select UV edges to toggle seams'}
+          onclick={() => session.toggleSelectedSeams()}
+        >
+          <Icon name="seam" size={18} />
+          <span>Seams</span>
+        </button>
+      </div>
+      <p class="action-hint">
+        {uvSeamAvailable
+          ? 'Toggle seams on the selected UV edges.'
+          : 'Select UV edges to toggle seams.'}
+      </p>
+    </aside>
+  {:else}
+    <aside class="action-dock loupoli-panel" aria-label="Mesh actions">
     <div class="action-grid">
       {#each actions as action (action.kind)}
         <button
@@ -115,7 +148,8 @@
         <p class="action-hint">Select an edge loop to enable Loop Slide.</p>
       {/if}
     {/if}
-  </aside>
+    </aside>
+  {/if}
 {/if}
 
 <style>
@@ -134,6 +168,10 @@
     display: grid;
     grid-template-columns: repeat(3, minmax(64px, 1fr));
     gap: 4px;
+  }
+
+  .uv-grid {
+    grid-template-columns: minmax(76px, 1fr);
   }
 
   .action-hint {

@@ -123,6 +123,7 @@ export const DOCUMENTATION: readonly DocumentationPage[] = [
         ],
         controls: [
           'Stack / Mirror stack: copy an island layout directly or with reflected correspondence',
+          'Seams: toggle UV seams on the selected UV edges from the UV Action Dock',
           'G / R / S: move, rotate, or scale UV corners',
           'U / V: lock the U or V axis',
           'Shift: fine transform precision',

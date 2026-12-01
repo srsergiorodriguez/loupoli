@@ -196,6 +196,7 @@ import {
 } from '../texture/paintView';
 import {
   buildUvTopology,
+  meshEdgesForUvCorners,
   pickUvElement as pickUvEntity,
   selectUvCornersInPolygon,
   type UvSelectionMode
@@ -13025,14 +13026,22 @@ export class EditorRuntime {
       return;
     }
     const node = this.getActiveNode();
-    if (
-      !node ||
-      this.selection.mode !== 'edge' ||
-      this.selection.count === 0
-    ) {
+    if (!node) {
       return;
     }
-    const edges = this.selection.values();
+    let edges: readonly number[] = [];
+    if (this.selection.mode === 'edge' && this.selection.count > 0) {
+      edges = this.selection.values();
+    } else if (
+      this.workspace === 'uv' &&
+      this.uvSelectionMode === 'edge' &&
+      this.uvSelection.size > 0
+    ) {
+      edges = meshEdgesForUvCorners(node.mesh, [...this.uvSelection]);
+    }
+    if (edges.length === 0) {
+      return;
+    }
     const mark = edges.some((edge) => !node.mesh.isEdgeSeam(edge));
     const command = new SetEdgeSeamsCommand(node.mesh, node.id, edges, mark);
     if (!command.noop) {

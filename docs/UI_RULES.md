@@ -26,13 +26,13 @@ These are implementation constraints, not style suggestions. A change that viola
 Every command has exactly one visible home. Contextual behavior changes the target, not the location of the control.
 
 - Selection modes and combination: Selection Bar.
-- Pointer tools: Tool Rail. ActionDock is Model-only and is hidden while the UV split is open or in Animate.
+- Pointer tools: Tool Rail. ActionDock is hidden in Animate; Model shows topology actions, while UV shows only the **Seams** toggle.
 - Paint uses a fixed two-row toolbar: icon tool strip, then brush preview/quick controls. The Paint toolbar contains drawing tools only, including Clone stamp. Face, Island, Rectangle, and Lasso are selection modes owned by the Selection Bar, never paint-tool buttons. Detailed brush options and the Clone Stamp source status/Clear source action live in the Brush Inspector; Clone source is never a Paint-toolbar or footer action. Tool changes must not resize the canvas.
 - Inspector sections are filtered and ordered by the shared workspace capability policy. Never hardcode workspace checks inside a section; require a capability and let the Inspector shell order the visible sections. Hidden sections keep their open state.
 - Edge-loop selection is a sticky toggle shown only in 3D Edge mode; it expands an edge pick through the connected quad loop, following an open boundary and stopping at poles or non-quad junctions.
 - UV-only operations: UV Toolbar.
 - Document actions: Application Bar.
-- Topology one-shots: Action Dock (Model only; not Animate).
+- Topology one-shots: Action Dock (Model; not Animate). The UV Action Dock owns only the selected-edge **Seams** toggle; Model seam marking stays in Selection → Edges.
 
 Do not add a duplicate button to a pane because it is convenient. Shared primitives (`InspectorSection`, `SegmentedControl`, `NumberField`, `Vector3Field`, `ToolButton`, `IconButton`) cover repeated structures.
 
@@ -167,7 +167,7 @@ These are mandatory reuse rules. A new surface that duplicates one of these patt
 - Use `DangerAction` for every destructive action. It requires a visible label and renders last/end-aligned; do not hand-build destructive rows.
 - Use `CreateRow` for selector + Add creation rows, with an optional trailing action snippet.
 - Use `CompactAction` only where a dense row genuinely owns its actions. Timeline lanes use the full row as the track selector; key and delete actions for the selected lane belong in Track / key, so iPad lanes stay at 44 px instead of expanding around per-row controls.
-- Action Dock commands must be registered in `commands.ts`; use its label, shortcut, and presentation metadata for tooltips and `aria-keyshortcuts` instead of a parallel action table.
+- Model Action Dock commands must be registered in `commands.ts`; use their label, shortcut, and presentation metadata for tooltips and `aria-keyshortcuts` instead of a parallel action table. The UV **Seams** action is a direct localized seam command, not an armable topology action.
 - Use `ActionRow` for grouped commands. Do not create per-section action layouts or button skins.
 - `ActionButton` and `IconButton` set `aria-pressed` only when `active`/`pressed` is explicitly provided; set it only for toggle actions.
 - `ModalDialog` owns the footer layout: action snippets provide `ActionButton`s in secondary-to-primary order. Do not add per-dialog footer wrappers; the confirm action uses `variant="primary"` and sits last.

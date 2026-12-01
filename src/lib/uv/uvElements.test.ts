@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createCubeMesh } from '../geometry/primitives';
 import {
   buildUvTopology,
+  meshEdgesForUvCorners,
   pickUvElement,
   selectUvCornersInPolygon
 } from './uvElements';
@@ -27,6 +28,19 @@ describe('UV element topology', () => {
     expect(splitTopology.charts).toHaveLength(1);
     expect(splitTopology.vertices).toHaveLength(5);
     expect(splitTopology.vertices.some((group) => group.uv[0] === 2)).toBe(true);
+  });
+
+  it('maps selected UV edge corners to unique DCEL edges', () => {
+    const edge = topology.edges[0];
+    const mapped = meshEdgesForUvCorners(mesh, edge.corners);
+    expect(mapped.length).toBeGreaterThan(0);
+    expect(new Set(mapped).size).toBe(mapped.length);
+    expect([...mapped].sort((a, b) => a - b)).toEqual(mapped);
+    for (const dcelEdge of mapped) {
+      expect(dcelEdge).toBeGreaterThanOrEqual(0);
+      expect(dcelEdge).toBeLessThan(mesh.edgeCount);
+    }
+    expect(meshEdgesForUvCorners(mesh, [-1, mesh.halfEdgeCount])).toEqual([]);
   });
 
   it('selects all corners inside a full-canvas lasso', () => {
