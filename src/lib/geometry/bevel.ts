@@ -141,6 +141,36 @@ export function bevelEdge(
   return { mesh: result.mesh, chamferFace: result.faces[0] };
 }
 
+/**
+ * Unique edges contained in a face selection.
+ *
+ * This follows Blender's face-mode bevel behavior: every edge of every selected
+ * face is included, including edges shared by two selected faces. Open boundary
+ * edges remain in the list so the bevel validator can reject unsupported input
+ * instead of silently dropping part of the selection.
+ */
+export function faceBevelEdgeIndices(
+  mesh: HalfEdgeMesh,
+  faces: readonly number[]
+): number[] {
+  const edges = new Set<number>();
+  for (const face of faces) {
+    if (!Number.isInteger(face) || face < 0 || face >= mesh.faceCount) {
+      continue;
+    }
+    const start = mesh.faceHalfEdge[face];
+    let halfEdge = start;
+    do {
+      const edge = mesh.heEdge[halfEdge];
+      if (edge >= 0 && edge < mesh.edgeCount) {
+        edges.add(edge);
+      }
+      halfEdge = mesh.heNext[halfEdge];
+    } while (halfEdge !== start);
+  }
+  return [...edges].sort((a, b) => a - b);
+}
+
 /** Result of a generalized one-segment edge bevel. */
 export interface BevelEdgesResult {
   readonly mesh: HalfEdgeMesh;

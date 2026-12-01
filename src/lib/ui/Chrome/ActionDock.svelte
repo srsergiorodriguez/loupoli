@@ -38,7 +38,9 @@
       return `${action.label} — select an edge loop first`;
     }
     if (action.kind === 'bevel' && !available(action.kind)) {
-      return `${action.label} — select interior edges with closed endpoints`;
+      return session.snapshot.selectionMode === 'face'
+        ? `${action.label} — selected faces need manifold edges with closed endpoints`
+        : `${action.label} — select interior edges with closed endpoints`;
     }
     if (
       action.kind === 'extrude' &&
@@ -147,6 +149,8 @@
       {:else if !session.snapshot.loopSlideAvailable}
         <p class="action-hint">Select an edge loop to enable Loop Slide.</p>
       {/if}
+    {:else if session.snapshot.selectionMode === 'face'}
+      <p class="action-hint">Bevel uses every edge of the selected faces.</p>
     {/if}
     </aside>
   {/if}

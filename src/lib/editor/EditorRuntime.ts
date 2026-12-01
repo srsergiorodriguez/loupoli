@@ -21,7 +21,7 @@ import {
   type Modifier,
   type ModifierKind
 } from '../geometry/modifiers';
-import { bevelEdges } from '../geometry/bevel';
+import { bevelEdges, faceBevelEdgeIndices } from '../geometry/bevel';
 import {
   dissolveSelectedEdges,
   dissolveSelectedFaces,
@@ -13281,6 +13281,24 @@ export class EditorRuntime {
     return true;
   }
 
+  /**
+   * Edges targeted by a bevel.
+   *
+   * Edge mode uses the selected edge set. Face mode uses every unique edge of
+   * the selected faces, matching Blender's face-selection bevel behavior. The
+   * result is shared by validation, arming, and the width default so all three
+   * paths cannot disagree.
+   */
+  private bevelTargetEdges(node: MeshNode): readonly number[] {
+    if (this.selection.mode === 'edge') {
+      return this.selection.values();
+    }
+    if (this.selection.mode === 'face' && this.selection.count > 0) {
+      return faceBevelEdgeIndices(node.mesh, this.selection.values());
+    }
+    return [];
+  }
+
   private canBevelSelection(): boolean {
     const node = this.getActiveNode();
     if (
@@ -13288,13 +13306,15 @@ export class EditorRuntime {
       this.getActiveGroup() !== null ||
       node.reference ||
       node.shapeKeys.length > 0 ||
-      node.motionTracked ||
-      this.selection.mode !== 'edge' ||
-      this.selection.count === 0
+      node.motionTracked
     ) {
       return false;
     }
-    for (const edge of this.selection.values()) {
+    const edges = this.bevelTargetEdges(node);
+    if (edges.length === 0) {
+      return false;
+    }
+    for (const edge of edges) {
       if (edge < 0 || edge >= node.mesh.edgeCount) {
         return false;
       }
@@ -13443,12 +13463,13 @@ export class EditorRuntime {
       selection = this.selection.values();
       faceIndex = selection[0];
     } else if (kind === 'bevel') {
-      if (this.selection.mode !== 'edge' || this.selection.count === 0) {
+      const targets = this.bevelTargetEdges(node);
+      if (targets.length === 0) {
         this.armedAction = null;
         this.publish();
         return false;
       }
-      selection = this.selection.values();
+      selection = targets;
       let shortest = Infinity;
       for (const edge of selection) {
         const halfEdge = node.mesh.edgeHalfEdge[edge];

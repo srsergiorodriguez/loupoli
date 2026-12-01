@@ -4,7 +4,7 @@ import {
   createGridMesh,
   createQuadSphereMesh
 } from './primitives';
-import { bevelEdge, bevelEdges } from './bevel';
+import { bevelEdge, bevelEdges, faceBevelEdgeIndices } from './bevel';
 import type { HalfEdgeMesh } from './HalfEdgeMesh';
 
 function signedVolume(mesh: HalfEdgeMesh): number {
@@ -72,6 +72,26 @@ describe('edge bevel', () => {
     const volume = signedVolume(result.mesh);
     expect(volume).toBeGreaterThan(7);
     expect(volume).toBeLessThan(8);
+  });
+
+  it('collects every edge included in a face selection', () => {
+    const source = createCubeMesh(2);
+    const first = faceBevelEdgeIndices(source, [0]);
+    const second = faceBevelEdgeIndices(source, [1]);
+    expect(first).toHaveLength(4);
+    expect(second).toHaveLength(4);
+    expect(faceBevelEdgeIndices(source, [0, 1])).toEqual(
+      [...new Set([...first, ...second])].sort((a, b) => a - b)
+    );
+    const result = bevelEdges(source, first, 0.18);
+    result.mesh.validate();
+    expect(result.mesh.boundaryEdgeCount).toBe(0);
+    expect(result.faces.length).toBeGreaterThan(0);
+    const shared = bevelEdges(source, faceBevelEdgeIndices(source, [0, 1]), 0.12);
+    shared.mesh.validate();
+    expect(shared.mesh.boundaryEdgeCount).toBe(0);
+    expect(shared.faces.length).toBeGreaterThan(0);
+    expect(faceBevelEdgeIndices(source, [-1, source.faceCount])).toEqual([]);
   });
 
   it('generalizes to every edge of a cube with vertex caps', () => {
