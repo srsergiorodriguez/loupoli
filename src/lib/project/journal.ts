@@ -66,6 +66,11 @@ export type JournalPatch =
       readonly mesh: MeshSnapshot;
     }
   | {
+      readonly type: 'replace-base-mesh';
+      readonly nodeId: string;
+      readonly mesh: MeshSnapshot;
+    }
+  | {
       readonly type: 'insert-group';
       readonly index: number;
       readonly group: GroupSnapshot;
@@ -301,6 +306,14 @@ export function applyJournalPatch(
       node.setMesh(restoreMesh(patch.mesh));
       return;
     }
+    case 'replace-base-mesh': {
+      const node = document.getNode(patch.nodeId);
+      if (!node) {
+        throw new Error(`Autosave references missing node ${patch.nodeId}.`);
+      }
+      node.replaceBaseMesh(restoreMesh(patch.mesh));
+      return;
+    }
     case 'insert-group': {
       document.insertGroup(restoreGroup(patch.group), patch.index);
       return;
@@ -481,6 +494,8 @@ export function applyJournalPatch(
         throw new Error(`Autosave references missing node ${patch.nodeId}.`);
       }
       node.setShapeKeys(patch.keys);
+      node.shapeBasePositions =
+        patch.keys.length > 0 ? node.mesh.positions.slice() : null;
       return;
     }
     case 'set-modifiers': {
@@ -608,6 +623,25 @@ export function journalPatchBytes(patch: JournalPatch): number {
     return patch.nodeId.length * 2 + patch.uvs.byteLength + 16;
   }
   if (patch.type === 'replace-mesh') {
+    const mesh = patch.mesh;
+    return (
+      patch.nodeId.length * 2 +
+      mesh.positions.byteLength +
+      mesh.vertexOut.byteLength +
+      mesh.heOrigin.byteLength +
+      mesh.heTwin.byteLength +
+      mesh.heNext.byteLength +
+      mesh.heFace.byteLength +
+      mesh.heEdge.byteLength +
+      mesh.heUv.byteLength +
+      mesh.edgeHalfEdge.byteLength +
+      mesh.edgeFlags.byteLength +
+      mesh.faceHalfEdge.byteLength +
+      mesh.faceMaterial.byteLength +
+      64
+    );
+  }
+  if (patch.type === 'replace-base-mesh') {
     const mesh = patch.mesh;
     return (
       patch.nodeId.length * 2 +

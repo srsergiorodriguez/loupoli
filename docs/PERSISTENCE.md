@@ -50,6 +50,7 @@ Each committed command produces a serializable `JournalPatch`:
 - `remove-node` — node id.
 - `transform-node` — node id plus position, rotation, and scale.
 - `replace-mesh` — node id plus a complete localized mesh snapshot after destructive topology.
+- `replace-base-mesh` — node id plus a localized base-mesh snapshot that must bypass shape-key topology guards, used by origin edits.
 - `insert-group` / `remove-group` — group snapshot with transform, or a group id.
 - `parent-node` — node id plus the new group id or null.
 - `transform-group` — group id and position/rotation/scale.

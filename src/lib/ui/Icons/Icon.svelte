@@ -71,6 +71,9 @@
   {:else if name === 'camera'}
     <path d="M4 7.5h3l1.4-2h7.2L17 7.5h3v10H4z" />
     <circle cx="12" cy="12.5" r="3.2" />
+  {:else if name === 'orthographic'}
+    <rect x="4.5" y="8.5" width="10.5" height="10.5" rx="1.2" />
+    <path d="M9 4.5h10.5V15M9 4.5 4.5 9M19.5 4.5 15 9" />
   {:else if name === 'sun'}
     <circle cx="12" cy="12" r="3.2" />
     <path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M18.7 5.3l-1.6 1.6M6.9 17.1l-1.6 1.6" />

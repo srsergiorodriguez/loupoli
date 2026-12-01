@@ -31,6 +31,7 @@ export interface InputRouterHost {
   isUvActive(): boolean;
   setSelectionMode(mode: 'vertex' | 'edge' | 'face'): void;
   toggleSnap(): void;
+  toggleProjection(): void;
   duplicateSelection(): void;
   isAnnotationMode(): boolean;
   isPencilMode(): boolean;
@@ -686,6 +687,10 @@ export class InputRouter {
       case 'snap.toggle':
         event.preventDefault();
         this.host.toggleSnap();
+        return;
+      case 'view.projection':
+        event.preventDefault();
+        this.host.toggleProjection();
         return;
       case 'selection.all':
         event.preventDefault();

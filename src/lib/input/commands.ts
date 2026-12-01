@@ -34,6 +34,7 @@ export type CommandId =
   | 'transform.axisY'
   | 'transform.axisZ'
   | 'snap.toggle'
+  | 'view.projection'
   | 'mesh.extrude'
   | 'mesh.inset'
   | 'mesh.bevel'
@@ -104,6 +105,7 @@ const definitions: Record<CommandId, Omit<CommandDefinition, 'id'>> = {
   'transform.axisY': { label: 'Y axis lock', scope: '3d', presentation: 'text', bindings: [{ key: 'y' }] },
   'transform.axisZ': { label: 'Z axis lock', scope: '3d', presentation: 'text', bindings: [{ key: 'z' }] },
   'snap.toggle': { label: 'Toggle grid snap', scope: '3d', shortcut: 'snap', presentation: 'text', bindings: [{ key: 'tab', shift: true }] },
+  'view.projection': { label: 'Toggle orthographic view', scope: '3d', shortcut: 'projection', presentation: 'icon', bindings: [{ key: 'o' }] },
   'mesh.extrude': { label: 'Extrude', scope: '3d', shortcut: 'extrude', presentation: 'icon-text', bindings: [{ key: 'e' }] },
   'mesh.inset': { label: 'Inset', scope: '3d', shortcut: 'inset', presentation: 'icon-text', bindings: [{ key: 'i' }] },
   'mesh.bevel': { label: 'Bevel', scope: '3d', presentation: 'icon-text' },

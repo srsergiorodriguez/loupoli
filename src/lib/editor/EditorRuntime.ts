@@ -222,6 +222,10 @@ import {
   type ScatterOptions
 } from './commands/ScatterInstancesCommand';
 import {
+  SetOriginCommand,
+  type OriginAnchor
+} from './commands/SetOriginCommand';
+import {
   exportObj,
   importObjNodes,
   type ObjExportScope,
@@ -745,6 +749,7 @@ export class EditorRuntime {
   private lastLoopCut: LastLoopCut | null = null;
   private snapEnabled = false;
   private snapStep = 0.1;
+  private projectionMode: 'perspective' | 'orthographic' = 'perspective';
   private uvSnapStep = 0.01;
   private rotationSnapStep = 15;
   private scaleSnapStep = 0.1;
@@ -1055,6 +1060,7 @@ export class EditorRuntime {
         }
       },
       toggleSnap: () => this.setSnapEnabled(!this.snapEnabled),
+      toggleProjection: () => this.toggleProjectionMode(),
       duplicateSelection: () => this.duplicateActiveNode(),
       isAnnotationMode: () => this.annotationMode,
       isPencilMode: () => this.pencilMode,
@@ -1192,6 +1198,7 @@ export class EditorRuntime {
 
     return {
       shading: this.shading,
+      projectionMode: this.projectionMode,
       transformMode: this.transformMode,
       lassoMode: this.lassoMode,
       lassoPath: this.lassoPath.map((point) => [point[0], point[1]] as const),
@@ -2726,6 +2733,23 @@ export class EditorRuntime {
     this.transformPivotMode = mode;
     this.updateSelectionGizmoFrame();
     this.publish();
+  }
+
+  /** Switch the viewport camera projection without changing its framing. */
+  setProjectionMode(mode: 'perspective' | 'orthographic'): void {
+    if (this.projectionMode === mode) {
+      return;
+    }
+    this.projectionMode = mode;
+    this.renderer.setProjectionMode(mode);
+    this.publish();
+  }
+
+  /** Toggle perspective/orthographic projection. */
+  toggleProjectionMode(): void {
+    this.setProjectionMode(
+      this.projectionMode === 'perspective' ? 'orthographic' : 'perspective'
+    );
   }
 
   setSnapEnabled(enabled: boolean): void {
@@ -12919,6 +12943,62 @@ export class EditorRuntime {
     } catch (error) {
       this.notify('warning', 'Scatter unavailable', this.errorMessage(error));
     }
+  }
+
+  /** Move the active object's local origin without moving its geometry. */
+  setOrigin(anchor: OriginAnchor): void {
+    const node = this.getActiveNode();
+    if (!node || node.reference || this.meshPoseEdit) {
+      return;
+    }
+    let pivot: [number, number, number] | null = null;
+    if (anchor === 'selection') {
+      const selected = this.modalSelectedVertices(node);
+      if (!selected) {
+        this.notify(
+          'warning',
+          'Origin unchanged',
+          'Select at least one vertex, edge, or face first.'
+        );
+        return;
+      }
+      const sum = [0, 0, 0];
+      for (const vertex of selected.vertices) {
+        sum[0] += node.mesh.positions[vertex * 3];
+        sum[1] += node.mesh.positions[vertex * 3 + 1];
+        sum[2] += node.mesh.positions[vertex * 3 + 2];
+      }
+      pivot = [
+        sum[0] / selected.vertices.length,
+        sum[1] / selected.vertices.length,
+        sum[2] / selected.vertices.length
+      ];
+    } else {
+      const bounds = node.getEvaluatedMesh().mesh.getBounds();
+      pivot =
+        anchor === 'bounds-bottom'
+          ? [
+              (bounds.min[0] + bounds.max[0]) / 2,
+              (bounds.min[1] + bounds.max[1]) / 2,
+              bounds.min[2]
+            ]
+          : [
+              (bounds.min[0] + bounds.max[0]) / 2,
+              (bounds.min[1] + bounds.max[1]) / 2,
+              (bounds.min[2] + bounds.max[2]) / 2
+            ];
+    }
+    if (!pivot.every(Number.isFinite) || Math.hypot(...pivot) < 1e-9) {
+      return;
+    }
+    const label =
+      anchor === 'selection'
+        ? 'Set origin to selection'
+        : anchor === 'bounds-bottom'
+          ? 'Set origin to bounds bottom'
+          : 'Set origin to bounds center';
+    this.history.execute(new SetOriginCommand(node, pivot, label));
+    this.publish();
   }
 
   /** Toggle two-sided rendering for the active mesh object. */

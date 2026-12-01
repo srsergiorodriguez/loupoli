@@ -42,6 +42,7 @@ import {
 
 const INITIAL_SNAPSHOT: EditorSnapshot = {
   shading: DEFAULT_SHADING,
+  projectionMode: 'perspective',
   transformMode: 'select',
   lassoMode: false,
   lassoPath: [],
@@ -339,6 +340,14 @@ export class EditorSession {
 
   setLassoMode(enabled: boolean): void {
     this.runtime?.setLassoMode(enabled);
+  }
+
+  setProjectionMode(mode: 'perspective' | 'orthographic'): void {
+    this.runtime?.setProjectionMode(mode);
+  }
+
+  toggleProjectionMode(): void {
+    this.runtime?.toggleProjectionMode();
   }
 
   setSnapEnabled(enabled: boolean): void {
@@ -1240,6 +1249,10 @@ export class EditorSession {
 
   makeActiveNodeUnique(): void {
     this.runtime?.makeActiveNodeUnique();
+  }
+
+  setOrigin(anchor: import('./commands/SetOriginCommand').OriginAnchor): void {
+    this.runtime?.setOrigin(anchor);
   }
 
   scatterInstances(

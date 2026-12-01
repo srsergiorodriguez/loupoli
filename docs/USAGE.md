@@ -101,6 +101,8 @@ The Pencil toggle sits before Snap in the status bar and is stored in `localStor
 | Vertex / Edge / Face buttons | Switch selection mode with the geometric mode icons; 1 / 2 / 3 are the keyboard shortcuts. |
 | Shift+Tab | Toggle grid snapping. |
 | Two-finger tap over a pane | Undo while a pane, such as UV or Paint, has focus. |
+| O | Toggle perspective and orthographic viewport projection. The toggle sits with Frame/Home/Annotate; axis views remain true orthographic when enabled. |
+| Set origin | In Transform, use **Bottom**, **Center**, or **Selection** to move the local origin without moving geometry. Selection requires a vertex/edge/face selection. Linked copies share the origin and compensate their transforms. |
 | Cmd/Ctrl+D | Duplicate the active mesh object in place. The copy gets its own editable mesh. |
 | Linked copy | Scene → Linked copy adds another object that shares the active mesh topology. Transforms, names, modifiers, and textures stay independent; topology/UV edits update every linked copy. |
 | Make unique | Select a linked copy and use Scene → Make unique to clone its mesh and detach it from the group. Undo relinks it. |

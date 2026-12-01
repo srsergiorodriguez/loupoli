@@ -323,6 +323,7 @@ export interface BakeAtlasPrompt {
 
 export interface EditorSnapshot {
   readonly shading: ShadingMode;
+  readonly projectionMode: 'perspective' | 'orthographic';
   readonly transformMode: TransformMode;
   readonly lassoMode: boolean;
   readonly lassoPath: readonly (readonly [number, number])[];

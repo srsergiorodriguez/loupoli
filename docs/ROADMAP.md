@@ -13,7 +13,7 @@ The non-negotiable engine, persistence, precision, modifier, PS1, UI, and qualit
 
 ## Current baseline
 
-- **Modeling:** half-edge DCEL with explicit boundaries, per-corner UVs, seams, materials, adaptive quad rendering, object/group/element transforms, N-gon/Grid/Tri Fill, vertex/edge/face Dissolve, generalized one-segment Bevel with seam propagation, modifiers, shape keys, mesh-motion poses, linked mesh-copy groups with Make unique, and deterministic linked-copy scatter on evaluated emitter vertices.
+- **Modeling:** half-edge DCEL with explicit boundaries, per-corner UVs, seams, materials, adaptive quad rendering, object/group/element transforms, true orthographic views, local-origin editing, N-gon/Grid/Tri Fill, vertex/edge/face Dissolve, generalized one-segment Bevel with seam propagation, modifiers, shape keys, mesh-motion poses, linked mesh-copy groups with Make unique, and deterministic linked-copy scatter on evaluated emitter vertices.
 - **UV and paint:** seam charts, LSCM unwrap, pinned unwrap, pixel-art layout, layered textures, texture-space and projected painting, shared brush engine, and paint selection.
 - **Lighting:** directional/point/ambient lights, Lit shadows, AO preview, direct-light and AO texture baking, and bake-atlas preparation.
 - **Animation and render:** transform/shape-weight/texture/camera/light tracks, keyed deformation, mesh motion, multiple clips, clip audio, scene cameras, live preview, still/frame/video export, and deterministic render effects.
@@ -22,13 +22,14 @@ The non-negotiable engine, persistence, precision, modifier, PS1, UI, and qualit
 
 ## Next work
 
-1. **Release packaging.** Produce reproducible macOS, Windows, and Linux installers; complete App Store/TestFlight packaging and signing; document installation and update paths.
-2. **iPad release validation.** Keep the confirmed hardware smoke test current and add repeatable long-session memory, thermal, and touch regression checks before public distribution.
-3. **Interchange depth.** glTF texture import, glTF skin round-trip, external OBJ texture maps, and additional importer validation fixtures.
-4. **Autosave efficiency.** Add bounded texture-pixel deltas so texture-heavy edits do not require a full checkpoint.
-5. **Paint verification.** Add a repeatable multi-angle projected-paint tolerance test and representative texture-atlas fixtures.
-6. **Topology follow-ups.** Span/Offset Grid Fill for ambiguous single loops, nested-hole Tri Fill, bevel segments/profile/clamp controls, and increasingly general seam propagation.
-7. **Instance performance.** Add GPU-instanced rendering for large scatter counts, group/collection prototypes, per-instance color/material variation, and a larger scatter budget after profiling on iPad.
+1. **Geometry snapping.** Vertex, edge, face, and midpoint snapping across object and element transforms, with screen-space candidates and a snap-priority policy that keeps grid snapping optional.
+2. **Release packaging.** Produce reproducible macOS, Windows, and Linux installers; complete App Store/TestFlight packaging and signing; document installation and update paths.
+3. **iPad release validation.** Keep the confirmed hardware smoke test current and add repeatable long-session memory, thermal, and touch regression checks before public distribution.
+4. **Interchange depth.** glTF texture import, glTF skin round-trip, external OBJ texture maps, and additional importer validation fixtures.
+5. **Autosave efficiency.** Add bounded texture-pixel deltas so texture-heavy edits do not require a full checkpoint.
+6. **Paint verification.** Add a repeatable multi-angle projected-paint tolerance test and representative texture-atlas fixtures.
+7. **Topology follow-ups.** Span/Offset Grid Fill for ambiguous single loops, nested-hole Tri Fill, bevel segments/profile/clamp controls, and increasingly general seam propagation.
+8. **Instance performance.** Add GPU-instanced rendering for large scatter counts, group/collection prototypes, per-instance color/material variation, and a larger scatter budget after profiling on iPad.
 
 ## Explicitly deferred
 

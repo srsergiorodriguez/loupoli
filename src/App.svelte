@@ -47,6 +47,9 @@
     )?.reference ?? null
   );
   const annotationsActive = $derived(session.snapshot.annotationMode);
+  const orthographic = $derived(
+    session.snapshot.projectionMode === 'orthographic'
+  );
 
   const selectionDockVisible = $derived(
     !annotationsActive &&
@@ -337,6 +340,16 @@
             shortcut="Home"
             tooltipPlacement="bottom"
             onActivate={() => session.resetView()}
+          />
+          <IconButton
+            label={orthographic ? 'Perspective view' : 'Orthographic view'}
+            icon="orthographic"
+            active={orthographic}
+            pressed={orthographic}
+            tooltip={orthographic ? 'Perspective view' : 'Orthographic view'}
+            shortcut="O"
+            tooltipPlacement="bottom"
+            onActivate={() => session.toggleProjectionMode()}
           />
           {#if !(session.snapshot.workspace === 'render' && session.snapshot.renderCameraView)}
             <IconButton

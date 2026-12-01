@@ -40,6 +40,7 @@ export type ShortcutId =
   | 'edgeMode'
   | 'faceMode'
   | 'snap'
+  | 'projection'
   | 'duplicate';
 
 const definitions: Record<ShortcutId, Omit<ShortcutDefinition, 'id'>> = {
@@ -69,6 +70,7 @@ const definitions: Record<ShortcutId, Omit<ShortcutDefinition, 'id'>> = {
   edgeMode: { label: 'Edge mode', display: '2' },
   faceMode: { label: 'Face mode', display: '3' },
   snap: { label: 'Toggle grid snap', display: '⇧Tab' },
+  projection: { label: 'Toggle orthographic view', display: 'O' },
   duplicate: { label: 'Duplicate object', display: `${MOD_KEY}D` }
 };
 

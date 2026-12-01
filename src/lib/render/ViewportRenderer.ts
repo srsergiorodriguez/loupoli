@@ -51,7 +51,12 @@ import type {
 import { ObjectGizmo, type GizmoHit } from './ObjectGizmo';
 import type { SurfaceHit } from './SurfaceHit';
 import type { ProjectedPaintMesh } from './PaintProjection';
-import { CameraRig, type AxisProjection, type AxisName } from './CameraRig';
+import {
+  CameraRig,
+  type AxisProjection,
+  type AxisName,
+  type ProjectionMode
+} from './CameraRig';
 import { ViewportGrid } from './Grid';
 import { MeshNodeView } from './MeshNodeView';
 import type { OutlineModifier } from '../geometry/modifiers';
@@ -720,6 +725,15 @@ export class ViewportRenderer {
   /** Dolly by a multiplicative factor. */
   zoom(factor: number): void {
     this.cameraRig.zoom(factor);
+    this.markCameraChanged();
+  }
+
+  /** Switch the viewport between perspective and orthographic projection. */
+  setProjectionMode(mode: ProjectionMode): void {
+    if (this.cameraRig.mode === mode) {
+      return;
+    }
+    this.cameraRig.setProjection(mode);
     this.markCameraChanged();
   }
 
@@ -2307,12 +2321,7 @@ export class ViewportRenderer {
     this.renderer.shadowMap.type = PCFShadowMap;
     this.renderer.setSize(width, height, false);
 
-    const camera = this.cameraRig.camera;
-    const nextAspect = width / height;
-    if (camera.aspect !== nextAspect) {
-      camera.aspect = nextAspect;
-      camera.updateProjectionMatrix();
-    }
+    this.cameraRig.setAspect(width / height);
     this.cameraRig.setViewportHeight(height);
 
     this.vertexMaterial.size = 7 * this.pixelRatio;

@@ -2971,6 +2971,30 @@
           </div>
           {#if activeNodeId !== null}
             {@render applyTransformsAction()}
+            {#if activeNode && !activeNode.reference}
+              <div class="origin-block">
+                <p class="origin-label">Set origin</p>
+                <ActionRow>
+                  <ActionButton
+                    label="Bottom"
+                    onActivate={() => session.setOrigin('bounds-bottom')}
+                  />
+                  <ActionButton
+                    label="Center"
+                    onActivate={() => session.setOrigin('bounds-center')}
+                  />
+                  <ActionButton
+                    label="Selection"
+                    disabled={selectedElements.length === 0}
+                    onActivate={() => session.setOrigin('selection')}
+                  />
+                </ActionRow>
+                <p class="hint">
+                  Moves the local origin without moving geometry. Linked copies
+                  share the origin.
+                </p>
+              </div>
+            {/if}
           {/if}
         {:else}
           <p class="empty-state">No active object to transform.</p>
@@ -4058,6 +4082,23 @@
     color: var(--text-tertiary);
     font-family: var(--font-mono);
     font-size: var(--text-2xs);
+  }
+
+  .origin-block {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    margin-top: var(--space-2);
+  }
+
+  .origin-label {
+    margin: 0;
+    color: var(--text-tertiary);
+    font-family: var(--font-mono);
+    font-size: var(--text-2xs);
+    font-weight: var(--weight-medium);
+    letter-spacing: var(--tracking-label);
+    text-transform: uppercase;
   }
 
   .transform-stack {

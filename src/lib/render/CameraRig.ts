@@ -1,6 +1,7 @@
 import {
   Box3,
   MathUtils,
+  OrthographicCamera,
   PerspectiveCamera,
   Quaternion,
   Sphere,
@@ -9,6 +10,9 @@ import {
 
 /** The three world axes represented by the orientation gizmo. */
 export type AxisName = 'x' | 'y' | 'z';
+
+/** Viewport camera projection modes. */
+export type ProjectionMode = 'perspective' | 'orthographic';
 
 /**
  * A world axis projected into camera space for the SVG orientation gizmo.
@@ -49,8 +53,17 @@ const INITIAL_DISTANCE = 7;
  * gesture router. All camera changes are explicit and scheduler-driven.
  */
 export class CameraRig {
-  readonly camera: PerspectiveCamera;
+  readonly perspective: PerspectiveCamera;
+  readonly orthographic: OrthographicCamera;
 
+  /** Active viewport camera for the current projection mode. */
+  get camera(): PerspectiveCamera | OrthographicCamera {
+    return this.projectionMode === 'perspective'
+      ? this.perspective
+      : this.orthographic;
+  }
+
+  private projectionMode: ProjectionMode = 'perspective';
   private readonly target = new Vector3();
   private azimuth = INITIAL_AZIMUTH;
   private elevation = INITIAL_ELEVATION;
@@ -64,9 +77,34 @@ export class CameraRig {
   private readonly scratchQuaternion = new Quaternion();
 
   constructor() {
-    this.camera = new PerspectiveCamera(42, 1, 0.01, 500);
-    this.camera.up.set(0, 0, 1);
+    this.perspective = new PerspectiveCamera(42, 1, 0.01, 500);
+    this.orthographic = new OrthographicCamera(-1, 1, 1, -1, 0.01, 1000);
+    this.perspective.up.set(0, 0, 1);
+    this.orthographic.up.set(0, 0, 1);
     this.applyTransform();
+  }
+
+  /** Current viewport projection. */
+  get mode(): ProjectionMode {
+    return this.projectionMode;
+  }
+
+  /** Switch between perspective and true orthographic projection. */
+  setProjection(mode: ProjectionMode): void {
+    if (this.projectionMode === mode) {
+      return;
+    }
+    this.cancelTransition();
+    this.projectionMode = mode;
+    this.applyTransform();
+  }
+
+  /** Update both camera aspects when the viewport resizes. */
+  setAspect(aspect: number): void {
+    const next = Math.max(0.01, aspect);
+    this.perspective.aspect = next;
+    this.perspective.updateProjectionMatrix();
+    this.applyOrthoProjection();
   }
 
   /** Snap the orbit rig to an explicit render camera. */
@@ -84,8 +122,8 @@ export class CameraRig {
         MAX_ELEVATION
       );
     }
-    this.camera.fov = MathUtils.clamp(fov, 5, 160);
-    this.camera.updateProjectionMatrix();
+    this.perspective.fov = MathUtils.clamp(fov, 5, 160);
+    this.perspective.updateProjectionMatrix();
     this.applyTransform();
   }
 
@@ -101,7 +139,7 @@ export class CameraRig {
 
   /** Current vertical field of view in degrees. */
   getFov(): number {
-    return this.camera.fov;
+    return this.perspective.fov;
   }
 
   /** Keep pan speed proportional to the current viewport height. */
@@ -128,8 +166,10 @@ export class CameraRig {
     this.scratchUp.setFromMatrixColumn(this.camera.matrixWorld, 1);
 
     const worldPerPixel =
-      (2 * Math.tan(MathUtils.degToRad(this.camera.fov) / 2) * this.distance) /
-      this.viewportHeight;
+      this.projectionMode === 'orthographic'
+        ? (this.orthographic.top - this.orthographic.bottom) / this.viewportHeight
+        : (2 * Math.tan(MathUtils.degToRad(this.perspective.fov) / 2) * this.distance) /
+          this.viewportHeight;
 
     this.target.addScaledVector(this.scratchRight, -dx * worldPerPixel);
     this.target.addScaledVector(this.scratchUp, dy * worldPerPixel);
@@ -155,8 +195,10 @@ export class CameraRig {
     this.cancelTransition();
     box.getCenter(this.target);
     const sphere = box.getBoundingSphere(new Sphere());
-    const vFov = MathUtils.degToRad(this.camera.fov);
-    const hFov = 2 * Math.atan(Math.tan(vFov / 2) * Math.max(this.camera.aspect, 0.1));
+    const vFov = MathUtils.degToRad(this.perspective.fov);
+    const hFov = 2 * Math.atan(
+      Math.tan(vFov / 2) * Math.max(this.perspective.aspect, 0.1)
+    );
     const limitingFov = Math.min(vFov, hFov);
     this.distance = MathUtils.clamp(
       (sphere.radius / Math.sin(limitingFov / 2)) * 1.5,
@@ -294,10 +336,24 @@ export class CameraRig {
       this.target.y + this.distance * cosElevation * Math.sin(this.azimuth),
       this.target.z + this.distance * Math.sin(this.elevation)
     );
-    this.camera.position.copy(this.scratchPosition);
-    this.camera.up.set(0, 0, 1);
-    this.camera.lookAt(this.target);
-    this.camera.updateMatrixWorld();
+    for (const camera of [this.perspective, this.orthographic]) {
+      camera.position.copy(this.scratchPosition);
+      camera.up.set(0, 0, 1);
+      camera.lookAt(this.target);
+      camera.updateMatrixWorld();
+    }
+    this.applyOrthoProjection();
+  }
+
+  private applyOrthoProjection(): void {
+    const halfHeight =
+      this.distance * Math.tan(MathUtils.degToRad(this.perspective.fov) / 2);
+    const halfWidth = halfHeight * Math.max(this.perspective.aspect, 0.01);
+    this.orthographic.left = -halfWidth;
+    this.orthographic.right = halfWidth;
+    this.orthographic.top = halfHeight;
+    this.orthographic.bottom = -halfHeight;
+    this.orthographic.updateProjectionMatrix();
   }
 }
 
