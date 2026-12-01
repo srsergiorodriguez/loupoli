@@ -1275,6 +1275,14 @@ export class EditorSession {
     this.runtime?.scatterInstances(emitterId, prototypeIds, options);
   }
 
+  createGroupInstance(): void {
+    this.runtime?.createGroupInstance();
+  }
+
+  editGroupInstanceSource(): void {
+    this.runtime?.editGroupInstanceSource();
+  }
+
   groupSelectedNodes(): void {
     this.runtime?.groupSelectedNodes();
   }

@@ -69,6 +69,20 @@ export const DOCUMENTATION: readonly DocumentationPage[] = [
         ]
       },
       {
+        heading: 'Group instances',
+        paragraphs: [
+          'Select a group and use Scene → Group instance to create a source-linked assembly instance. The instance group owns only its transform; its children are read live from the source group. Editing source child geometry, modifiers, materials, visibility, transforms, or group membership updates every instance. The source group is hidden automatically when the first instance is created and is treated as a template; Edit source reveals and selects it.',
+          'Group instances intentionally do not expose child rows in the outliner. Select the instance group to transform it, or Edit source to change the assembly. A source group cannot be ungrouped while instances reference it. Nested group instances and per-instance child overrides are not implemented yet.'
+        ],
+        controls: [
+          'Scene → Group instance: create a source-linked group instance from the selected group',
+          'Scene → Edit source: select and reveal the authored source group',
+          'Scene → Ungroup: remove an instance group; source ungroup is blocked while instances exist',
+          'Group instance transform: move, rotate, or scale the whole assembly',
+          'OBJ/GLB scene export expands instance children using the source geometry'
+        ]
+      },
+      {
         heading: 'Linked copies and scatter',
         paragraphs: [
           'A linked copy shares its editable base mesh with the other members of its link group. Editing vertices, UVs, seams, or topology on any member updates the others, while object transforms, names, modifiers, and texture bindings remain independent. Use Scene → Linked copy to add one; use Make unique when a copy should diverge. Deleting any copy keeps the remaining group intact, and undo restores the link.',

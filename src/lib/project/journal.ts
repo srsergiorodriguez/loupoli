@@ -156,6 +156,11 @@ export type JournalPatch =
       readonly visible: boolean;
     }
   | {
+      readonly type: 'set-group-source';
+      readonly groupId: string;
+      readonly sourceGroupId: string | null;
+    }
+  | {
       readonly type: 'set-group-name';
       readonly groupId: string;
       readonly name: string;
@@ -426,6 +431,22 @@ export function applyJournalPatch(
       group.visible = patch.visible;
       return;
     }
+    case 'set-group-source': {
+      const group = document.getGroup(patch.groupId);
+      if (!group) {
+        throw new Error(`Autosave references missing group ${patch.groupId}.`);
+      }
+      if (
+        patch.sourceGroupId !== null &&
+        !document.getGroup(patch.sourceGroupId)
+      ) {
+        throw new Error(
+          `Autosave group instance references missing source ${patch.sourceGroupId}.`
+        );
+      }
+      group.sourceGroupId = patch.sourceGroupId;
+      return;
+    }
     case 'set-group-name': {
       const group = document.getGroup(patch.groupId);
       if (!group) {
@@ -546,6 +567,13 @@ export function journalPatchBytes(patch: JournalPatch): number {
   }
   if (patch.type === 'set-group-visible') {
     return patch.groupId.length * 2 + 24;
+  }
+  if (patch.type === 'set-group-source') {
+    return (
+      patch.groupId.length * 2 +
+      (patch.sourceGroupId?.length ?? 0) * 2 +
+      24
+    );
   }
   if (patch.type === 'set-group-name') {
     return patch.groupId.length * 2 + patch.name.length * 2 + 16;

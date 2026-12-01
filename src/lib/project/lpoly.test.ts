@@ -4,6 +4,7 @@ import { createModifier, type MirrorModifier } from '../geometry/modifiers';
 import { AudioAsset } from '../audio/AudioAsset';
 import { createModulator } from '../scene/AnimationModulators';
 import { SceneDocument } from '../scene/SceneDocument';
+import { SceneGroup } from '../scene/SceneGroup';
 import {
   createCylinderMesh,
   createGridMesh,
@@ -400,7 +401,7 @@ describe('.lpoli', () => {
 
     const bytes = encodeLpoly(document, SETTINGS);
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-    expect(view.getUint16(8, true)).toBe(12);
+    expect(view.getUint16(8, true)).toBe(13);
     const decoded = decodeLpoly(bytes).document.animation;
     expect(decoded.clips.map((clip) => clip.name)).toEqual(['Idle', 'Walk']);
     expect(decoded.activeClipId).toBe(second.id);
@@ -819,6 +820,21 @@ describe('.lpoli', () => {
     const linkedBytes = encodeLpoly(linkedDocument, SETTINGS);
     const independentBytes = encodeLpoly(independentDocument, SETTINGS);
     expect(linkedBytes.length).toBeLessThan(independentBytes.length - 1000);
+  });
+
+  it('round-trips a source-linked group instance', () => {
+    const document = SceneDocument.createDefault();
+    const source = document.createGroup();
+    source.name = 'House';
+    document.insertGroup(source);
+    const instance = new SceneGroup('House instance');
+    instance.sourceGroupId = source.id;
+    instance.transform.position = [4, 0, 0];
+    document.insertGroup(instance);
+    const decoded = decodeLpoly(encodeLpoly(document, SETTINGS)).document;
+    const restored = decoded.groups[1];
+    expect(restored.sourceGroupId).toBe(decoded.groups[0].id);
+    expect(decoded.groupSummaries()[1].sourceGroupName).toBe('House');
   });
 
   it('round-trips groups and node parentage', () => {

@@ -5,6 +5,8 @@ export class SceneGroup {
   readonly id: string;
   name: string;
   visible = true;
+  /** Source group for a linked group instance, or null for an authored group. */
+  sourceGroupId: string | null = null;
   transform: NodeTransform = {
     position: [0, 0, 0],
     rotation: [0, 0, 0],
@@ -39,4 +41,6 @@ export interface GroupSummary {
   readonly id: string;
   readonly name: string;
   readonly visible: boolean;
+  readonly sourceGroupId: string | null;
+  readonly sourceGroupName: string | null;
 }

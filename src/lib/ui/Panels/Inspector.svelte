@@ -263,10 +263,12 @@
 
   const activeItemKind = $derived(
     activeGroup
-      ? plural(
-          nodes.filter((node) => node.parentId === activeGroup.id).length,
-          'object'
-        )
+      ? activeGroup.sourceGroupId
+        ? 'Instance'
+        : plural(
+            nodes.filter((node) => node.parentId === activeGroup.id).length,
+            'object'
+          )
       : activeNode
         ? itemKind(activeNode)
         : ''
@@ -350,7 +352,9 @@
   );
   const meshMeta = $derived(
     activeGroupId !== null
-      ? `Group · ${nodes.filter((node) => node.parentId === activeGroupId).length} objects`
+      ? activeGroup?.sourceGroupId
+        ? `Instance · ${activeGroup.sourceGroupName ?? 'source'}`
+        : `Group · ${nodes.filter((node) => node.parentId === activeGroupId).length} objects`
       : activeNodeId === null
         ? 'No object'
         : modifiersActive
@@ -1031,10 +1035,14 @@
             selectLabel={`Select ${group.name}`}
             onSelect={() => session.selectGroup(group.id)}
           >
-            <span class="object-glyph"><Icon name="folder" size={14} /></span>
+            <span class="object-glyph">
+              <Icon name={group.sourceGroupId ? 'stack' : 'folder'} size={14} />
+            </span>
             <span class="object-name">{group.name}</span>
             <span class="object-kind">
-              {plural(sceneNodes.filter((node) => node.parentId === group.id).length, 'object')}
+              {group.sourceGroupId
+                ? `Instance · ${group.sourceGroupName ?? 'source'}`
+                : plural(sceneNodes.filter((node) => node.parentId === group.id).length, 'object')}
             </span>
           </OutlinerRow>
           {#each sceneNodes.filter((node) => node.parentId === group.id) as node (node.id)}
@@ -1168,6 +1176,19 @@
             />
           {/if}
           {#if activeGroupId !== null}
+            {#if activeGroup?.sourceGroupId}
+              <ActionButton
+                label="Edit source"
+                icon="stack"
+                onActivate={() => session.editGroupInstanceSource()}
+              />
+            {:else}
+              <ActionButton
+                label="Group instance"
+                icon="stack"
+                onActivate={() => session.createGroupInstance()}
+              />
+            {/if}
             <ActionButton
               label="Ungroup"
               icon="folder"
@@ -1199,6 +1220,13 @@
             {/if}
           {/if}
         </ActionRow>
+        {#if activeGroupId !== null && activeGroup?.sourceGroupId}
+          <p class="hint">
+            This instance renders {activeGroup.sourceGroupName ?? 'its source'} live.
+            Edit the source to change child geometry, modifiers, and membership;
+            transforms apply to this instance only.
+          </p>
+        {/if}
         {#if activeGroupId === null && activeNodeId !== null}
           {#if activeNodeLinked}
             <p class="hint">
@@ -2444,7 +2472,9 @@
     >
       {#if activeGroupId !== null}
         <p class="empty-state">
-          Group transform only. Select a child object to edit its mesh.
+          {activeGroup?.sourceGroupId
+            ? 'Instance transform only. Edit the source group to change its children.'
+            : 'Group transform only. Select a child object to edit its mesh.'}
         </p>
       {:else}
       <dl class="stats">

@@ -10,6 +10,7 @@ import {
   MakeNodeUniqueCommand
 } from './LinkedNodeCommands';
 import { ScatterInstancesCommand } from './ScatterInstancesCommand';
+import { CreateGroupInstanceCommand } from './GroupInstanceCommand';
 import { SetAnimationCommand } from './AnimationCommands';
 import { SetShapeKeysCommand } from './ShapeKeyCommands';
 import { CaptureShapeKeyCommand } from './CaptureShapeKeyCommand';
@@ -778,6 +779,34 @@ describe('scene commands and journal', () => {
     expect(cylinder.linked).toBe(false);
     history.redo();
     expect(document.nodes).toHaveLength(baseNodeCount + command.nodes.length);
+  });
+
+  it('creates a source-linked group instance and journals it', () => {
+    const document = SceneDocument.createDefault();
+    const source = document.createGroup();
+    source.name = 'House';
+    source.transform.position = [2, 0, 0];
+    document.insertGroup(source);
+    const child = document.createNode('cube');
+    child.parentId = source.id;
+    document.insertNode(child);
+    const checkpoint = decodeLpoly(encodeLpoly(document, SETTINGS)).document;
+    const command = new CreateGroupInstanceCommand(
+      document,
+      source,
+      document.groups.length
+    );
+    const history = new History();
+    history.execute(command);
+    expect(command.group.sourceGroupId).toBe(source.id);
+    expect(command.group.transform.position).toEqual([2, 0, 0]);
+    expect(source.visible).toBe(false);
+    expect(document.groupSummaries()[1].sourceGroupName).toBe('House');
+    applyPatches(checkpoint, command.journalPatch('forward'));
+    expect(checkpoint.groups[1].sourceGroupId).toBe(checkpoint.groups[0].id);
+    history.undo();
+    expect(document.groups).toHaveLength(1);
+    expect(source.visible).toBe(true);
   });
 
   it('creates, edits, and undoes shared linked-copy topology', () => {

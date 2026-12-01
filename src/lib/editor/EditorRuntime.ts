@@ -300,6 +300,7 @@ import {
   UngroupGroupCommand,
   type GroupChildChange
 } from './commands/GroupCommands';
+import { CreateGroupInstanceCommand } from './commands/GroupInstanceCommand';
 import {
   bakeGroupTransform,
   localPositionFromWorld,
@@ -976,6 +977,7 @@ export class EditorRuntime {
   } | null = null;
   private animationInterpolation: AnimationInterpolation = 'linear';
   private animationPose = new Map<string, NodeTransform>();
+  private readonly prefabProxyNodes = new Map<string, MeshNode>();
   private annotationMode = false;
   private annotationStroke: {
     pointerId: number;
@@ -11765,15 +11767,42 @@ export class EditorRuntime {
     scope: ObjExportScope,
     active: MeshNode | null
   ): MeshNode[] {
+    const proxies = this.prefabProxyNodesForScene().filter(
+      (node) =>
+        node.visible &&
+        (node.parentId === null ||
+          this.document.getGroup(node.parentId)?.visible === true)
+    );
     if (scope === 'active') {
-      return active && !active.reference ? [active] : [];
+      if (active && !active.reference) {
+        return [active];
+      }
+      if (this.activeGroupId !== null) {
+        return proxies.filter((node) => node.parentId === this.activeGroupId);
+      }
+      return [];
     }
     if (scope === 'selected') {
+      if (this.activeGroupId !== null) {
+        return proxies.filter((node) => node.parentId === this.activeGroupId);
+      }
       return this.document.nodes.filter(
         (node) => !node.reference && this.selectedNodeIds.has(node.id)
       );
     }
-    return this.document.nodes.filter((node) => !node.reference);
+    const instanceSources = new Set(
+      this.document.groups
+        .map((group) => group.sourceGroupId)
+        .filter((id): id is string => id !== null)
+    );
+    return [
+      ...this.document.nodes.filter(
+        (node) =>
+          !node.reference &&
+          (node.parentId === null || !instanceSources.has(node.parentId))
+      ),
+      ...proxies
+    ];
   }
 
   /** Sanitize a project or object name for export file names. */
@@ -12626,6 +12655,118 @@ export class EditorRuntime {
   }
 
   /** Group all object-selected ungrouped mesh nodes under one transform. */
+  /** Create a transform-only instance of the active authored group. */
+  createGroupInstance(): void {
+    const source = this.getActiveGroup();
+    if (!source || source.sourceGroupId !== null) {
+      return;
+    }
+    try {
+      const command = new CreateGroupInstanceCommand(
+        this.document,
+        source,
+        this.document.groups.length
+      );
+      this.history.execute(command);
+      this.activeGroupId = command.group.id;
+      this.activeNodeId = null;
+      this.selectedNodeIds.clear();
+      this.selection.clear();
+      this.selection.setContext(null, this.selection.mode);
+      this.notify(
+        'success',
+        'Group instance created',
+        `Linked to ${source.name}`
+      );
+      this.publish();
+    } catch (error) {
+      this.notify(
+        'warning',
+        'Group instance unavailable',
+        this.errorMessage(error)
+      );
+    }
+  }
+
+  /** Select the authored source group of the active group instance. */
+  editGroupInstanceSource(): void {
+    const group = this.getActiveGroup();
+    if (!group?.sourceGroupId) {
+      return;
+    }
+    const source = this.document.getGroup(group.sourceGroupId);
+    if (!source) {
+      return;
+    }
+    if (!source.visible) {
+      this.history.execute(new SetGroupVisibilityCommand(source, true));
+    }
+    this.activeGroupId = source.id;
+    this.activeNodeId = null;
+    this.selectedNodeIds.clear();
+    this.selection.clear();
+    this.selection.setContext(null, this.selection.mode);
+    this.syncScene();
+    this.publish();
+  }
+
+  /**
+   * Derive render-only child nodes for group instances.
+   *
+   * Instances never own topology. Each proxy points at the current source
+   * child's evaluated mesh and material state, while its transform is
+   * parent-local to the instance group.
+   */
+  private prefabProxyNodesForScene(): MeshNode[] {
+    const keep = new Set<string>();
+    const proxies: MeshNode[] = [];
+    for (const group of this.document.groups) {
+      if (group.sourceGroupId === null) {
+        continue;
+      }
+      const source = this.document.getGroup(group.sourceGroupId);
+      if (!source || source.sourceGroupId !== null) {
+        continue;
+      }
+      const children = this.document.nodes.filter(
+        (node) => node.parentId === source.id && !node.reference
+      );
+      for (const child of children) {
+        const id = `prefab-${group.id}-${child.id}`;
+        keep.add(id);
+        let proxy = this.prefabProxyNodes.get(id);
+        if (!proxy) {
+          proxy = new MeshNode(
+            child.mesh,
+            child.primitive,
+            child.name,
+            id,
+            child.textureId,
+            child.materialPalette
+          );
+          this.prefabProxyNodes.set(id, proxy);
+        }
+        proxy.prefabSourceNodeId = child.id;
+        proxy.setRenderSource(child);
+        proxy.parentId = group.id;
+        proxy.name = child.name;
+        proxy.visible = child.visible;
+        proxy.textureId = child.textureId;
+        proxy.doubleSided = child.doubleSided;
+        proxy.materialPalette = [...child.materialPalette];
+        proxy.modifiers = cloneModifiers(child.modifiers);
+        proxy.setTransform(this.animationPose.get(child.id) ?? child.transform);
+        proxies.push(proxy);
+      }
+    }
+    for (const id of [...this.prefabProxyNodes.keys()]) {
+      if (!keep.has(id)) {
+        this.prefabProxyNodes.delete(id);
+      }
+    }
+    return proxies;
+  }
+
   groupSelectedNodes(): void {
     if (this.meshPoseEdit) {
       return;
@@ -12699,6 +12840,17 @@ export class EditorRuntime {
   ungroupActiveGroup(): void {
     const group = this.getActiveGroup();
     if (!group) {
+      return;
+    }
+    if (
+      group.sourceGroupId === null &&
+      this.document.groups.some((item) => item.sourceGroupId === group.id)
+    ) {
+      this.notify(
+        'warning',
+        'Source group is in use',
+        'Delete its instances before ungrouping this source group.'
+      );
       return;
     }
     const children = this.document.nodes
@@ -18612,7 +18764,7 @@ export class EditorRuntime {
     this.renderer.setAmbientOcclusion(this.document.ambientOcclusion);
     this.renderer.setFog(this.document.fog);
     this.renderer.syncScene(
-      this.document.nodes,
+      [...this.document.nodes, ...this.prefabProxyNodesForScene()],
       this.document.groups,
       this.activeNodeId,
       this.activeGroupId,

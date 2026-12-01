@@ -67,7 +67,8 @@ The editor layer owns decisions. The document layer is plain data plus determini
 
 | Concern | Implemented module |
 |---|---|
-| Scene document | `src/lib/scene/SceneDocument.ts`, `MeshNode.ts` |
+| Scene document | `src/lib/scene/SceneDocument.ts`, `MeshNode.ts`, `SceneGroup.ts` |
+| Group instances | `SceneGroup.sourceGroupId`, `EditorRuntime.prefabProxyNodesForScene`, derived `MeshNode` render proxies |
 | Half-edge kernel + boundaries | `src/lib/geometry/HalfEdgeMesh.ts` |
 | Primitives | `src/lib/geometry/primitives.ts` |
 | Commands / history | `src/lib/editor/commands/`, `History.ts` |

@@ -436,7 +436,12 @@ export class SceneDocument {
     return this.groups.map((group) => ({
       id: group.id,
       name: group.name,
-      visible: group.visible
+      visible: group.visible,
+      sourceGroupId: group.sourceGroupId,
+      sourceGroupName:
+        group.sourceGroupId !== null
+          ? (this.getGroup(group.sourceGroupId)?.name ?? null)
+          : null
     }));
   }
 }

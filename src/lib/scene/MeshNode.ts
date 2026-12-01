@@ -78,6 +78,9 @@ export class MeshNode {
   motionTracked = false;
   /** Shared editable-mesh group id, or null for an independent mesh. */
   linkGroupId: string | null = null;
+  /** Runtime-only source node for a derived prefab child view. */
+  prefabSourceNodeId: string | null = null;
+  private renderSource: MeshNode | null = null;
   private linkedPeers = new Set<MeshNode>();
   private shapeWeightOverrides: ReadonlyMap<string, number> | null = null;
   private modifierRevision = 0;
@@ -98,6 +101,17 @@ export class MeshNode {
     rotation: [0, 0, 0],
     scale: [1, 1, 1]
   };
+
+  /** Bind a derived render node to the original node in a source group. */
+  setRenderSource(source: MeshNode | null): void {
+    this.renderSource = source;
+    this.evaluation = null;
+  }
+
+  /** Whether this node delegates evaluation to a prefab source node. */
+  get isPrefabProxy(): boolean {
+    return this.renderSource !== null;
+  }
 
   /** Whether this node shares editable topology with another node. */
   get linked(): boolean {
@@ -521,6 +535,9 @@ export class MeshNode {
 
   /** Evaluate the current stack, caching by base revision and modifier edits. */
   getEvaluatedMesh(): EvaluatedMesh {
+    if (this.renderSource !== null) {
+      return this.renderSource.getEvaluatedMesh();
+    }
     const modifiersActive = hasEnabledModifier(this.modifiers);
     const shapeActive = this.shapeKeysActive;
     let shapeMesh = shapeActive ? this.shapeKeyMesh() : this.mesh;

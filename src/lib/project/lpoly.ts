@@ -73,7 +73,7 @@ import {
 import { isLengthUnit, type LengthUnit } from '../units/units';
 
 const MAGIC = new Uint8Array([0x4c, 0x50, 0x4f, 0x4c, 0x59, 0x00, 0x00, 0x00]); // LPOLY\0\0\0
-const FORMAT_VERSION = 12;
+const FORMAT_VERSION = 13;
 const MIN_SUPPORTED_VERSION = 3;
 const HEADER_BYTES = 28;
 const MAX_FILE_BYTES = 128 * 1024 * 1024;
@@ -165,6 +165,7 @@ export interface GroupSnapshot {
   readonly name: string;
   readonly visible: boolean;
   readonly transform: NodeTransform;
+  readonly sourceGroupId?: string | null;
 }
 
 interface MeshManifest {
@@ -205,6 +206,7 @@ interface GroupManifest {
   readonly name: string;
   readonly visible: boolean;
   readonly transform: NodeTransform;
+  readonly sourceGroupId?: string | null;
 }
 
 interface LightManifest extends Omit<LightSnapshot, 'castShadows' | 'shadowSoftness'> {
@@ -598,7 +600,8 @@ export function snapshotGroup(group: SceneGroup): GroupSnapshot {
       position: [...group.transform.position] as Vec3,
       rotation: [...group.transform.rotation] as Vec3,
       scale: [...group.transform.scale] as Vec3
-    }
+    },
+    sourceGroupId: group.sourceGroupId
   };
 }
 
@@ -616,6 +619,7 @@ export function restoreGroup(snapshot: GroupSnapshot): SceneGroup {
   const group = new SceneGroup(snapshot.name, snapshot.id);
   group.visible = snapshot.visible;
   group.transform = validateTransform(snapshot.transform);
+  group.sourceGroupId = snapshot.sourceGroupId ?? null;
   return group;
 }
 
@@ -1800,7 +1804,8 @@ function encodeInternal(
       position: [...group.transform.position] as Vec3,
       rotation: [...group.transform.rotation] as Vec3,
       scale: [...group.transform.scale] as Vec3
-    }
+    },
+    sourceGroupId: group.sourceGroupId
   }));
 
   const textureManifest = textures
@@ -2152,7 +2157,12 @@ export function decodeLpoly(bytes: Uint8Array): DecodedProject {
       typeof group.name !== 'string' ||
       group.name.length === 0 ||
       group.name.length > MAX_NAME_LENGTH ||
-      typeof group.visible !== 'boolean'
+      typeof group.visible !== 'boolean' ||
+      (group.sourceGroupId !== undefined &&
+        group.sourceGroupId !== null &&
+        (typeof group.sourceGroupId !== 'string' ||
+          group.sourceGroupId.length === 0 ||
+          group.sourceGroupId.length > MAX_NAME_LENGTH))
     ) {
       throw new Error('The .lpoli contains invalid group metadata.');
     }
@@ -2160,7 +2170,21 @@ export function decodeLpoly(bytes: Uint8Array): DecodedProject {
     const restoredGroup = new SceneGroup(group.name, group.id);
     restoredGroup.visible = group.visible;
     restoredGroup.transform = validateTransform(group.transform);
+    restoredGroup.sourceGroupId = group.sourceGroupId ?? null;
     groups.push(restoredGroup);
+  }
+  for (const group of groups) {
+    if (group.sourceGroupId === null) {
+      continue;
+    }
+    const source = groups.find((item) => item.id === group.sourceGroupId);
+    if (
+      !source ||
+      source.id === group.id ||
+      source.sourceGroupId !== null
+    ) {
+      throw new Error('The .lpoli contains an invalid group instance source.');
+    }
   }
 
   for (const rawNode of manifest.nodes) {

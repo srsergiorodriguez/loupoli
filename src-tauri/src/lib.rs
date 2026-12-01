@@ -60,7 +60,7 @@ fn validate_project_envelope(bytes: &[u8]) -> Result<(), String> {
     return Err("The file is not a loupoli .lpoli project.".into());
   }
   let version = u16::from_le_bytes([bytes[8], bytes[9]]);
-  if !(3..=12).contains(&version) {
+  if !(3..=13).contains(&version) {
     return Err(format!("Unsupported .lpoli version {version}."));
   }
   let manifest_length = read_u32(bytes, 12) as usize;
