@@ -5,6 +5,7 @@ import {
   closestAxisParameter,
   intersectGizmoPlane,
   planeBasis,
+  radialScaleFactor,
   shortestAngleDelta,
   snapScalar,
   snapScaleFactor,
@@ -56,5 +57,9 @@ describe('gizmo math', () => {
     expect(snapScaleFactor(0.84, 0.25, true)).toBeCloseTo(0.75);
     expect(snapScaleFactor(1.37, 0.1, false)).toBeCloseTo(1.37);
     expect(snapScaleFactor(-2, 0.1, true)).toBe(0.001);
+    expect(radialScaleFactor(20, 20)).toBeCloseTo(1);
+    expect(radialScaleFactor(20, 100)).toBeCloseTo(1.5);
+    expect(radialScaleFactor(20, 0)).toBeCloseTo(0.875);
+    expect(radialScaleFactor(20, 0, 0)).toBeCloseTo(0.001);
   });
 });

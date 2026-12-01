@@ -26,6 +26,14 @@ describe('UV gizmo', () => {
       'view'
     );
     expect(
+      pickUvGizmoHandle(
+        layout,
+        'scale',
+        layout.pivot.x + layout.uniformRadius,
+        layout.pivot.y
+      )
+    ).toBe('view');
+    expect(
       pickUvGizmoHandle(layout, 'rotate', layout.rotate.x, layout.rotate.y)
     ).toBe('rotate');
   });

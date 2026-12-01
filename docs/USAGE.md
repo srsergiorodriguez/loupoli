@@ -55,6 +55,7 @@ The Pencil toggle sits before Snap in the status bar and is stored in `localStor
 | Display units | In Scene, choose `m`, `cm`, or `mm`. One scene unit is one meter internally; the setting changes length fields, Dimensions, snap labels, and action readouts without changing geometry. A 10 cm object is 0.1 scene units. |
 | Dimensions | Open Transform to see the active object's local XYZ dimensions in the selected unit. Dimensions include the object's scale and evaluated modifiers and are read-only. The 1 m grid and Dimensions are the size reference; there is no ruler/measure tool yet. |
 | Move/Rotate/Scale handle | With an element selection, the gizmo sits at the selection median and drags the selected elements; otherwise it transforms the active object/group on that axis. Pen, mouse, and touch are supported. |
+| Uniform scale | In the Scale tool, drag the screen-facing double circle at the gizmo center. It scales all three axes together for an object, group, or element selection. Drag away from the center to grow toward it to shrink; snapping applies to the scale factor. Translation keeps its center handle only for element selections. |
 | Two-sided (Mesh Inspector) | Render backfaces for billboard/foliage cards. Works with Cutout or Blend texture alpha. |
 | Texture + Wire | Texture surface plus a front-only topological wire overlay. Back edges are depth-occluded. |
 | Select object in Paint | Activates that object's assigned texture for painting; selecting another object switches to its texture automatically. |
@@ -82,7 +83,7 @@ The Pencil toggle sits before Snap in the status bar and is stored in `localStor
 | Toast notifications | Import/export/save/render results close automatically after a few seconds; error toasts remain for 7 s and can also be dismissed manually. |
 | UV Unwrap | In the UV toolbar, unwraps the selected faces only when a face selection exists; otherwise unwraps all charts. Unselected UVs stay untouched. |
 | Project from view | In the UV toolbar, maps the selected faces from the current 3D view into 0–1. Useful for placing a window, door, sign, or button on a reference texture. |
-| UV transform gizmo | Edge, face, island, and multi-corner vertex selections show a 2D gizmo at their median: drag U/V for move or scale, or the ring to rotate. Single vertices are dragged directly. |
+| UV transform gizmo | Edge, face, island, and multi-corner vertex selections show a 2D gizmo at their median: drag U/V to constrain scaling to one axis, drag the center double circle to scale both UV axes uniformly, or drag the ring to rotate. Single vertices are dragged directly. |
 | UV selection drag | Drag starts from an already selected element without changing the selection. Multi toggles an element on a click without movement, never during a drag. |
 | Merge textures | With two or more textured objects selected, pack their UV layouts into one shared atlas. Texture layers are flattened; the operation is undoable. |
 | Export model | Import / Export opens the shared OBJ/GLB dialog. Choose active/selected/scene scope, texture or export-time atlas, OBJ axis/units/scale, or GLB clip/range/FPS, camera/light, and procedural-modulator options. GLB is always meters; OBJ defaults to meters and can explicitly export meters, centimeters, or millimeters. |

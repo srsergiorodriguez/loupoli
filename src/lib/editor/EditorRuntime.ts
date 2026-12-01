@@ -61,6 +61,7 @@ import {
   planeBasis,
   shortestAngleDelta,
   snapScalar,
+  radialScaleFactor,
   snapScaleFactor,
   worldAxis,
   type GizmoAxis,
@@ -501,7 +502,7 @@ interface LightDirectionDrag {
 interface GizmoDrag {
   readonly pointerId: number;
   readonly mode: GizmoMode;
-  readonly axis: GizmoAxis;
+  readonly axis: GizmoHandle;
   readonly orientation: TransformOrientation;
   readonly target: MeshNode | SceneGroup;
   /** Visible pose at drag start; usually equals the rest transform. */
@@ -510,9 +511,10 @@ interface GizmoDrag {
   readonly restBefore: NodeTransform;
   readonly animationTargetKind: 'node' | 'group' | null;
   readonly origin: Vector3;
-  readonly axisWorld: Vector3;
+  readonly axisWorld: Vector3 | null;
   readonly size: number;
   readonly startParameter: number;
+  readonly startDistance: number;
   readonly plane: Plane | null;
   readonly basis: { u: Vector3; v: Vector3 } | null;
   readonly startAngle: number;
@@ -540,6 +542,7 @@ interface SelectionGizmoDrag {
   readonly startParameter: number;
   readonly startX: number;
   readonly startY: number;
+  readonly startDistance: number;
   readonly startHit: Vector3 | null;
   readonly plane: Plane | null;
   readonly basis: { u: Vector3; v: Vector3 } | null;
@@ -16861,6 +16864,7 @@ export class EditorRuntime {
     let basis: { u: Vector3; v: Vector3 } | null = null;
     let startAngle = 0;
     let startHit: Vector3 | null = null;
+    let startDistance = 0;
     if (hit.mode === 'rotate' && axisWorld) {
       plane = new Plane().setFromNormalAndCoplanarPoint(
         axisWorld,
@@ -16880,6 +16884,15 @@ export class EditorRuntime {
       }
     } else if (!axisWorld && hit.mode !== 'scale') {
       return false;
+    } else if (!axisWorld) {
+      const pivot = this.renderer.worldToClient(frame.origin);
+      if (!pivot) {
+        return false;
+      }
+      startDistance = Math.hypot(
+        sample.clientX - pivot.x,
+        sample.clientY - pivot.y
+      );
     } else if (axisWorld) {
       const parameter = closestAxisParameter(
         ray,
@@ -16911,6 +16924,7 @@ export class EditorRuntime {
       startParameter,
       startX: sample.clientX,
       startY: sample.clientY,
+      startDistance,
       startHit,
       plane,
       basis,
@@ -16991,13 +17005,15 @@ export class EditorRuntime {
       let factor = 1;
       let axisIndex = 0;
       if (uniform) {
-        factor = Math.max(
-          0.001,
-          1 +
-            ((sample.clientX - drag.startX) -
-              (sample.clientY - drag.startY)) /
-              200
+        const pivot = this.renderer.worldToClient(drag.origin);
+        if (!pivot) {
+          return;
+        }
+        const distance = Math.hypot(
+          sample.clientX - pivot.x,
+          sample.clientY - pivot.y
         );
+        factor = radialScaleFactor(drag.startDistance, distance);
       } else {
         if (!drag.axisWorld) {
           return;
@@ -17200,16 +17216,34 @@ export class EditorRuntime {
     }
     const frame = this.renderer.getGizmoFrame();
     const ray = this.renderer.getPointerRay(sample.clientX, sample.clientY);
-    if (!frame || !ray || hit.axis === 'view') {
+    if (!frame || !ray) {
       return false;
     }
-    const axisWorld = worldAxis(hit.axis, frame.quaternion).normalize();
+    if (hit.axis === 'view' && hit.mode !== 'scale') {
+      return false;
+    }
+    const axisWorld =
+      hit.axis === 'view'
+        ? null
+        : worldAxis(hit.axis, frame.quaternion).normalize();
     let startParameter = 0;
+    let startDistance = 0;
     let plane: Plane | null = null;
     let basis: { u: Vector3; v: Vector3 } | null = null;
     let startAngle = 0;
 
-    if (hit.mode === 'rotate') {
+    if (hit.axis === 'view') {
+      const pivot = this.renderer.worldToClient(frame.origin);
+      if (!pivot) {
+        return false;
+      }
+      startDistance = Math.hypot(
+        sample.clientX - pivot.x,
+        sample.clientY - pivot.y
+      );
+    } else if (!axisWorld) {
+      return false;
+    } else if (hit.mode === 'rotate') {
       plane = new Plane().setFromNormalAndCoplanarPoint(axisWorld, frame.origin);
       const point = ray.intersectPlane(plane, new Vector3());
       if (!point) {
@@ -17256,6 +17290,7 @@ export class EditorRuntime {
       axisWorld,
       size: frame.size,
       startParameter,
+      startDistance,
       plane,
       basis,
       startAngle,
@@ -17277,6 +17312,9 @@ export class EditorRuntime {
     const next = this.cloneTransform(drag.before);
 
     if (drag.mode === 'translate') {
+      if (!drag.axisWorld) {
+        return;
+      }
       const parameter = closestAxisParameter(ray, drag.origin, drag.axisWorld);
       if (parameter === null) {
         return;
@@ -17320,22 +17358,46 @@ export class EditorRuntime {
         drag.before.position[2] + worldDelta.z
       ];
     } else if (drag.mode === 'scale') {
-      const parameter = closestAxisParameter(ray, drag.origin, drag.axisWorld);
-      if (parameter === null) {
-        return;
+      let factor: number;
+      if (drag.axis === 'view') {
+        const pivot = this.renderer.worldToClient(drag.origin);
+        if (!pivot) {
+          return;
+        }
+        const distance = Math.hypot(
+          sample.clientX - pivot.x,
+          sample.clientY - pivot.y
+        );
+        factor = radialScaleFactor(drag.startDistance, distance);
+      } else {
+        if (!drag.axisWorld) {
+          return;
+        }
+        const parameter = closestAxisParameter(ray, drag.origin, drag.axisWorld);
+        if (parameter === null) {
+          return;
+        }
+        const delta = parameter - drag.startParameter;
+        factor = Math.max(0.001, 1 + delta / (drag.size * 0.9));
       }
-      const delta = parameter - drag.startParameter;
-      let factor = Math.max(0.001, 1 + delta / (drag.size * 0.9));
       if (this.snapEnabled) {
         factor = snapScaleFactor(factor, this.scaleSnapStep, true);
       }
-      const axisIndex = drag.axis === 'x' ? 0 : drag.axis === 'y' ? 1 : 2;
       next.scale = [...drag.before.scale];
-      next.scale[axisIndex] = clampScaleComponent(
-        drag.before.scale[axisIndex] * factor
-      );
+      if (drag.axis === 'view') {
+        next.scale = [
+          clampScaleComponent(drag.before.scale[0] * factor),
+          clampScaleComponent(drag.before.scale[1] * factor),
+          clampScaleComponent(drag.before.scale[2] * factor)
+        ];
+      } else {
+        const axisIndex = drag.axis === 'x' ? 0 : drag.axis === 'y' ? 1 : 2;
+        next.scale[axisIndex] = clampScaleComponent(
+          drag.before.scale[axisIndex] * factor
+        );
+      }
     } else {
-      if (!drag.plane || !drag.basis) {
+      if (!drag.plane || !drag.basis || drag.axis === 'view') {
         return;
       }
       const point = ray.intersectPlane(drag.plane, new Vector3());

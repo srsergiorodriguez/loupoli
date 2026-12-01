@@ -171,6 +171,17 @@ function drawUvGizmo(
     context.strokeStyle = background;
     context.stroke();
   } else {
+    if (mode === 'scale') {
+      // Two concentric rings make the all-axes scale area explicit; the
+      // center remains the pivot marker and the whole area is a 44 px target.
+      context.strokeStyle = active === 'view' ? secondary : accent;
+      context.lineWidth = 1.5;
+      for (const radius of [layout.uniformInnerRadius, layout.uniformRadius]) {
+        context.beginPath();
+        context.arc(layout.pivot.x, layout.pivot.y, radius, 0, Math.PI * 2);
+        context.stroke();
+      }
+    }
     context.strokeStyle = accent;
     context.lineWidth = 1.5;
     context.beginPath();

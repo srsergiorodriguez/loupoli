@@ -107,6 +107,24 @@ export function snapScalar(value: number, step: number): number {
   return Math.round(value / step) * step;
 }
 
+/**
+ * Uniform scale factor from a radial pointer distance.
+ *
+ * Starting at a ring rather than the exact center keeps the factor stable and
+ * prevents an explosive ratio when the pointer begins near the pivot.
+ */
+export function radialScaleFactor(
+  startDistance: number,
+  currentDistance: number,
+  sensitivity = 160
+): number {
+  const scale = Math.max(1, sensitivity);
+  return Math.max(
+    0.001,
+    1 + (currentDistance - startDistance) / scale
+  );
+}
+
 /** Snap a scale factor to its configured increment, preserving positivity. */
 export function snapScaleFactor(
   factor: number,

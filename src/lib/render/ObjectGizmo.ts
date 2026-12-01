@@ -6,6 +6,7 @@ import {
   Mesh,
   MeshBasicMaterial,
   Quaternion,
+  RingGeometry,
   SphereGeometry,
   TorusGeometry,
   Vector3,
@@ -56,13 +57,29 @@ export class ObjectGizmo {
   private readonly hitRingGeometry = new TorusGeometry(0.8, 0.12, 6, 32);
   private readonly centerGeometry = new SphereGeometry(0.1, 14, 10);
   private readonly centerHitGeometry = new SphereGeometry(0.17, 10, 8);
+  private readonly scaleCenterOuterGeometry = new TorusGeometry(
+    0.17,
+    0.014,
+    6,
+    36
+  );
+  private readonly scaleCenterInnerGeometry = new TorusGeometry(
+    0.105,
+    0.01,
+    6,
+    36
+  );
+  private readonly scaleCenterHitGeometry = new RingGeometry(0.06, 0.26, 32);
   private readonly centerGroups: Record<'translate' | 'scale', Group> = {
     translate: new Group(),
     scale: new Group()
   };
   private readonly centerMaterial: MeshBasicMaterial;
   private readonly centerHitMaterial: MeshBasicMaterial;
-  private centerVisible = false;
+  private readonly centerVisible: Record<'translate' | 'scale', boolean> = {
+    translate: false,
+    scale: false
+  };
 
   private mode: TransformMode = 'select';
 
@@ -102,8 +119,8 @@ export class ObjectGizmo {
       this.group.add(modeGroup);
     }
 
-    this.buildCenter('translate');
-    this.buildCenter('scale');
+    this.buildTranslateCenter();
+    this.buildScaleCenter();
     this.buildTranslate();
     this.buildRotate();
     this.buildScale();
@@ -120,20 +137,37 @@ export class ObjectGizmo {
     this.syncCenterVisibility();
   }
 
-  /** Center handles are for element selections, not object/group transforms. */
-  setCenterHandles(visible: boolean): void {
-    if (this.centerVisible === visible) {
-      return;
-    }
-    this.centerVisible = visible;
+  /**
+   * Toggle the screen-facing center handles.
+   *
+   * Translation keeps its center handle for element selections only; uniform
+   * scale is useful for objects/groups too, so its circle is always available
+   * while the Scale tool is active.
+   */
+  setCenterHandles(translate: boolean, scale: boolean): void {
+    this.centerVisible.translate = translate;
+    this.centerVisible.scale = scale;
     this.syncCenterVisibility();
   }
 
   /** Position the gizmo at the active object's world frame. */
-  update(origin: Vector3, quaternion: Quaternion, size: number): void {
+  update(
+    origin: Vector3,
+    quaternion: Quaternion,
+    size: number,
+    cameraQuaternion?: Quaternion
+  ): void {
     this.group.position.copy(origin);
     this.group.quaternion.copy(quaternion);
     this.group.scale.setScalar(size);
+    if (cameraQuaternion) {
+      // The uniform-scale rings are billboarded so they read as circles from
+      // any camera angle instead of collapsing into ellipses edge-on.
+      this.centerGroups.scale.quaternion
+        .copy(quaternion)
+        .invert()
+        .multiply(cameraQuaternion);
+    }
     this.group.updateMatrixWorld(true);
   }
 
@@ -144,6 +178,22 @@ export class ObjectGizmo {
     }
     this.group.updateMatrixWorld(true);
     const intersections = raycaster.intersectObject(this.group, true);
+    // The center handle overlaps the axis hit volumes near the pivot. Give it
+    // priority when its ring actually intersects, so dragging the uniform-scale
+    // circle cannot accidentally grab an axis shaft.
+    for (const intersection of intersections) {
+      const data = intersection.object.userData as {
+        gizmoMode?: GizmoMode;
+        gizmoAxis?: GizmoHandle;
+      };
+      if (
+        data.gizmoMode === this.mode &&
+        data.gizmoAxis === 'view' &&
+        this.centerVisible[data.gizmoMode as 'translate' | 'scale']
+      ) {
+        return { mode: data.gizmoMode, axis: 'view' };
+      }
+    }
     for (const intersection of intersections) {
       const data = intersection.object.userData as {
         gizmoMode?: GizmoMode;
@@ -152,9 +202,8 @@ export class ObjectGizmo {
       if (
         data.gizmoMode === this.mode &&
         data.gizmoAxis &&
-        (data.gizmoAxis === 'view'
-          ? this.centerVisible
-          : GIZMO_AXES.includes(data.gizmoAxis as GizmoAxis))
+        data.gizmoAxis !== 'view' &&
+        GIZMO_AXES.includes(data.gizmoAxis as GizmoAxis)
       ) {
         return { mode: data.gizmoMode, axis: data.gizmoAxis };
       }
@@ -174,6 +223,9 @@ export class ObjectGizmo {
     this.hitRingGeometry.dispose();
     this.centerGeometry.dispose();
     this.centerHitGeometry.dispose();
+    this.scaleCenterOuterGeometry.dispose();
+    this.scaleCenterInnerGeometry.dispose();
+    this.scaleCenterHitGeometry.dispose();
     this.hitMaterial.dispose();
     this.centerMaterial.dispose();
     this.centerHitMaterial.dispose();
@@ -185,22 +237,41 @@ export class ObjectGizmo {
   private syncCenterVisibility(): void {
     for (const key of ['translate', 'scale'] as const) {
       this.centerGroups[key].visible =
-        this.centerVisible && this.mode === key;
+        this.centerVisible[key] && this.mode === key;
     }
   }
 
-  private buildCenter(mode: 'translate' | 'scale'): void {
-    const group = this.centerGroups[mode];
-    group.name = `loupoli-gizmo-center-${mode}`;
+  private buildTranslateCenter(): void {
+    const group = this.centerGroups.translate;
+    group.name = 'loupoli-gizmo-center-translate';
     const visible = new Mesh(this.centerGeometry, this.centerMaterial);
-    this.markVisible(visible, mode, 'view');
+    this.markVisible(visible, 'translate', 'view');
     group.add(visible);
     const hit = new Mesh(this.centerHitGeometry, this.centerHitMaterial);
-    hit.userData = { gizmoMode: mode, gizmoAxis: 'view' };
+    hit.userData = { gizmoMode: 'translate', gizmoAxis: 'view' };
     hit.renderOrder = 1001;
     hit.frustumCulled = false;
     group.add(hit);
-    this.modeGroups[mode].add(group);
+    this.modeGroups.translate.add(group);
+  }
+
+  private buildScaleCenter(): void {
+    const group = this.centerGroups.scale;
+    group.name = 'loupoli-gizmo-center-scale';
+    for (const geometry of [
+      this.scaleCenterOuterGeometry,
+      this.scaleCenterInnerGeometry
+    ]) {
+      const ring = new Mesh(geometry, this.centerMaterial);
+      this.markVisible(ring, 'scale', 'view');
+      group.add(ring);
+    }
+    const hit = new Mesh(this.scaleCenterHitGeometry, this.centerHitMaterial);
+    hit.userData = { gizmoMode: 'scale', gizmoAxis: 'view' };
+    hit.renderOrder = 1001;
+    hit.frustumCulled = false;
+    group.add(hit);
+    this.modeGroups.scale.add(group);
   }
 
   private markVisible(mesh: Mesh, mode: GizmoMode, axis: GizmoHandle): void {

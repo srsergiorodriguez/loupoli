@@ -41,7 +41,7 @@ This is the authoritative map of the application shell. New controls must be ass
 - **View Actions** — Frame and Home in a vertical cluster left of the View Gizmo.
 - **View Gizmo** — signed axis endpoints and center frame.
 - **UV Toolbar** — UV-only operations: U/V locks, Sync 3D, Pin, Unpin, Unwrap selected/all, Project from view, Stack, Mirror stack, pixel grid, Fit, Clamp.
-- **UV Canvas** — charts, texture, picking, lasso, paint, and the 2D U/V transform/rotate gizmo.
+- **UV Canvas** — charts, texture, picking, lasso, paint, and the 2D U/V transform gizmo with a center uniform-scale circle and rotation ring.
 - **UV Footer** — exact UV values and transform hints.
 - **Paint Toolbar** — drawing tools only: Brush, Eraser, Clone stamp, Line, Rectangle, Ellipse, Gradient, Fill, plus quick brush/texture controls. The tool strip scrolls horizontally when the pane is too narrow for every 44 px target.
 - **Paint Canvas** — composited texture, projected-brush footprint, clone-source marker, exact paint-selection overlay, optional UV wireframe, lasso/rectangle preview, and image placement.

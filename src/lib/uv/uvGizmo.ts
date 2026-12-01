@@ -12,6 +12,8 @@ export interface UvGizmoLayout {
   readonly rotate: { readonly x: number; readonly y: number };
   readonly axisLength: number;
   readonly rotateRadius: number;
+  readonly uniformRadius: number;
+  readonly uniformInnerRadius: number;
 }
 
 /** Build a fixed-size screen-space gizmo around a UV pivot. */
@@ -30,7 +32,9 @@ export function uvGizmoLayout(
       y: origin.y
     },
     axisLength,
-    rotateRadius: axisLength * 0.78
+    rotateRadius: axisLength * 0.78,
+    uniformRadius: 17,
+    uniformInnerRadius: 10
   };
 }
 

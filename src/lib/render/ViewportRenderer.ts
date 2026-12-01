@@ -2013,9 +2013,15 @@ export class ViewportRenderer {
     }
     this.objectGizmo.setMode(this.transformMode);
     this.objectGizmo.setCenterHandles(
-      this.activeGroupId === null && this.selectionGizmoOrigin !== null
+      this.activeGroupId === null && this.selectionGizmoOrigin !== null,
+      true
     );
-    this.objectGizmo.update(frame.origin, frame.quaternion, frame.size);
+    this.objectGizmo.update(
+      frame.origin,
+      frame.quaternion,
+      frame.size,
+      this.cameraRig.camera.quaternion
+    );
   }
 
   private applyShadingMode(mode: ShadingMode): void {
