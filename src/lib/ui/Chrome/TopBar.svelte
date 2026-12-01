@@ -229,8 +229,10 @@
 
   .identity {
     display: flex;
+    flex: 1 1 auto;
     align-items: center;
     min-width: 0;
+    overflow: hidden;
     gap: var(--space-2);
   }
 
@@ -290,11 +292,13 @@
 
   .workspace-tabs {
     display: flex;
+    flex: 0 0 auto;
     align-items: center;
   }
 
   .actions {
     display: flex;
+    flex: 0 0 auto;
     align-items: center;
     gap: 2px;
   }

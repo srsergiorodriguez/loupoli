@@ -264,6 +264,7 @@ If any answer is missing, do not add the control.
 - Resize math uses the pane boundary, not an unrelated viewport offset.
 - Breakpoints are shared tokens or a small documented set; do not invent per-component breakpoints.
 - A collapsed sidebar is controlled by the Application Bar toggle only. No duplicate X.
+- The Application Bar identity area truncates first; workspace tabs and the right-side action cluster never shrink or overlap. About, documentation, licenses, and general settings share one **Settings & information** entry rather than separate top-bar icons.
 - The viewport context strip follows Tool Rail visibility: with the rail hidden, it starts at the same left inset as the no-selection control stack.
 - A docked pane keeps its right-edge inset when the desktop Inspector is collapsed; it must not sit against the window edge.
 - The Viewport Stage owns HUD and lasso overlays; HUD anchors to the visible 3D rectangle, not the window.
