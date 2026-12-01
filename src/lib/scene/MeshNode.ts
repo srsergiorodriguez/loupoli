@@ -18,6 +18,9 @@ import {
 /** The three element selection modes exposed by the viewport. */
 export type SelectionMode = 'vertex' | 'edge' | 'face';
 
+/** Surface normal interpolation for one mesh object. */
+export type SurfaceShading = 'flat' | 'smooth';
+
 /** Local transform stored with a mesh node. Rotations are XYZ Euler radians. */
 export interface NodeTransform {
   position: Vec3;
@@ -64,6 +67,7 @@ export class MeshNode {
   name: string;
   visible = true;
   doubleSided = false;
+  surfaceShading: SurfaceShading = 'flat';
   parentId: string | null = null;
   textureId: string | null;
   /** True when textureId was created automatically with this primitive. */
@@ -693,6 +697,7 @@ export interface NodeSummary {
   readonly parentId: string | null;
   readonly textureId: string | null;
   readonly doubleSided: boolean;
+  readonly surfaceShading: SurfaceShading;
   readonly reference: ReferenceSettings | null;
   readonly linked: boolean;
   readonly linkGroupSize: number;

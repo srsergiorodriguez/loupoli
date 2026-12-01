@@ -423,6 +423,7 @@ export class SceneDocument {
       parentId: node.parentId,
       textureId: node.textureId,
       doubleSided: node.doubleSided,
+      surfaceShading: node.surfaceShading,
       linked: node.linked,
       linkGroupSize: node.linkedGroupSize,
       reference: node.reference

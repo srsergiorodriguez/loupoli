@@ -526,6 +526,7 @@ export class ViewportRenderer {
         view.setSeamVisible(this.seamOverlayVisible);
         view.setOutlineResolution(this.viewportCssWidth, this.viewportCssHeight);
       }
+      view.setSurfaceShading(node.surfaceShading);
       if (node.reference) {
         view.setSurfaceMaterials(this.materials);
         view.setReferenceMaterial(this.referenceMaterialFor(node));

@@ -147,6 +147,7 @@ export interface NodeSnapshot {
   readonly linkGroupId?: string | null;
   readonly reference?: import('../scene/MeshNode').ReferenceSettings | null;
   readonly doubleSided?: boolean;
+  readonly surfaceShading?: import('../scene/MeshNode').SurfaceShading;
   readonly materialPalette?: readonly string[];
   readonly shapeKeys?: readonly {
     readonly id: string;
@@ -187,6 +188,7 @@ interface NodeManifest {
   readonly linkGroupId?: string | null;
   readonly reference?: import('../scene/MeshNode').ReferenceSettings | null;
   readonly doubleSided?: boolean;
+  readonly surfaceShading?: import('../scene/MeshNode').SurfaceShading;
   readonly materialPalette?: readonly string[];
   readonly shapeKeys?: readonly {
     readonly id: string;
@@ -577,6 +579,7 @@ export function snapshotNode(node: MeshNode): NodeSnapshot {
     linkGroupId: node.linkGroupId,
     reference: node.reference,
     doubleSided: node.doubleSided,
+    surfaceShading: node.surfaceShading,
     materialPalette: node.materialPalette,
     shapeKeys: node.shapeKeys.map((key) => ({
       id: key.id,
@@ -646,6 +649,8 @@ export function restoreNode(snapshot: NodeSnapshot): MeshNode {
   node.linkGroupId = snapshot.linkGroupId ?? null;
   node.visible = snapshot.visible;
   node.doubleSided = snapshot.doubleSided === true;
+  node.surfaceShading =
+    snapshot.surfaceShading === 'smooth' ? 'smooth' : 'flat';
   node.setMaterialPalette(snapshot.materialPalette ?? []);
   node.setShapeKeys(
     (snapshot.shapeKeys ?? []).map((key) => ({
@@ -1778,6 +1783,7 @@ function encodeInternal(
     linkGroupId: node.linkGroupId,
     reference: node.reference,
     doubleSided: node.doubleSided,
+    surfaceShading: node.surfaceShading,
     materialPalette: node.materialPalette,
     shapeKeys: node.shapeKeys.map((key) => ({
       id: key.id,
@@ -2220,6 +2226,9 @@ export function decodeLpoly(bytes: Uint8Array): DecodedProject {
           node.linkGroupId.length > MAX_NAME_LENGTH)) ||
       (node.meshShared !== undefined && typeof node.meshShared !== 'boolean') ||
       (node.doubleSided !== undefined && typeof node.doubleSided !== 'boolean') ||
+      (node.surfaceShading !== undefined &&
+        node.surfaceShading !== 'flat' &&
+        node.surfaceShading !== 'smooth') ||
       (node.reference !== undefined &&
         node.reference !== null &&
         (typeof node.reference !== 'object' ||
@@ -2295,6 +2304,8 @@ export function decodeLpoly(bytes: Uint8Array): DecodedProject {
     const restored = new MeshNode(mesh, node.primitive, node.name, node.id);
     restored.visible = node.visible;
     restored.doubleSided = node.doubleSided === true;
+    restored.surfaceShading =
+      node.surfaceShading === 'smooth' ? 'smooth' : 'flat';
     restored.transform = transform;
     restored.parentId = node.parentId ?? null;
     restored.textureId = node.textureId ?? null;

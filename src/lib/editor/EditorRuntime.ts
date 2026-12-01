@@ -301,6 +301,7 @@ import {
   type GroupChildChange
 } from './commands/GroupCommands';
 import { CreateGroupInstanceCommand } from './commands/GroupInstanceCommand';
+import { SetNodeSurfaceShadingCommand } from './commands/SurfaceShadingCommand';
 import {
   bakeGroupTransform,
   localPositionFromWorld,
@@ -12753,6 +12754,7 @@ export class EditorRuntime {
         proxy.visible = child.visible;
         proxy.textureId = child.textureId;
         proxy.doubleSided = child.doubleSided;
+        proxy.surfaceShading = child.surfaceShading;
         proxy.materialPalette = [...child.materialPalette];
         proxy.modifiers = cloneModifiers(child.modifiers);
         proxy.setTransform(this.animationPose.get(child.id) ?? child.transform);
@@ -13176,6 +13178,22 @@ export class EditorRuntime {
           ? 'Set origin to bounds bottom'
           : 'Set origin to bounds center';
     this.history.execute(new SetOriginCommand(node, pivot, label));
+    this.publish();
+  }
+
+  /** Set flat or smooth normal interpolation on the active mesh object. */
+  setActiveNodeSurfaceShading(shading: 'flat' | 'smooth'): void {
+    const node = this.getActiveNode();
+    if (
+      !node ||
+      node.reference ||
+      node.surfaceShading === shading
+    ) {
+      return;
+    }
+    this.history.execute(
+      new SetNodeSurfaceShadingCommand(node, node.surfaceShading, shading)
+    );
     this.publish();
   }
 

@@ -1,5 +1,5 @@
 import type { Vec2, Vec3 } from '../geometry/HalfEdgeMesh';
-import { MeshNode, type NodeTransform } from '../scene/MeshNode';
+import { MeshNode, type NodeTransform, type SurfaceShading } from '../scene/MeshNode';
 import type { LightSnapshot } from '../scene/SceneLight';
 import { SceneCamera, type CameraSnapshot } from '../scene/SceneCamera';
 import {
@@ -108,6 +108,11 @@ export type JournalPatch =
       readonly type: 'set-node-double-sided';
       readonly nodeId: string;
       readonly doubleSided: boolean;
+    }
+  | {
+      readonly type: 'set-node-surface-shading';
+      readonly nodeId: string;
+      readonly shading: SurfaceShading;
     }
   | {
       readonly type: 'set-node-name';
@@ -368,6 +373,14 @@ export function applyJournalPatch(
         throw new Error(`Autosave references missing node ${patch.nodeId}.`);
       }
       node.doubleSided = patch.doubleSided;
+      return;
+    }
+    case 'set-node-surface-shading': {
+      const node = document.getNode(patch.nodeId);
+      if (!node) {
+        throw new Error(`Autosave references missing node ${patch.nodeId}.`);
+      }
+      node.surfaceShading = patch.shading;
       return;
     }
     case 'set-node-name': {
@@ -690,6 +703,9 @@ export function journalPatchBytes(patch: JournalPatch): number {
   }
   if (patch.type === 'set-node-double-sided') {
     return 32 + patch.nodeId.length * 2;
+  }
+  if (patch.type === 'set-node-surface-shading') {
+    return 24 + patch.nodeId.length * 2;
   }
   const mesh = patch.node.mesh;
   return (

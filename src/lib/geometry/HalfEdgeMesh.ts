@@ -603,10 +603,40 @@ export class HalfEdgeMesh {
    * a vertex is pulled out of the quad plane. The editable topology remains a
    * quad; tessellation is a render-only concern.
    */
+  /** Area-weighted smooth normals for every editable vertex. */
+  computeVertexNormals(): Float32Array {
+    const normals = new Float32Array(this.vertexCount * 3);
+    for (let face = 0; face < this.faceCount; face += 1) {
+      const normal = this.computeFaceNormal(face);
+      const start = this.faceHalfEdge[face];
+      let half = start;
+      do {
+        const vertex = this.heOrigin[half];
+        normals[vertex * 3] += normal[0];
+        normals[vertex * 3 + 1] += normal[1];
+        normals[vertex * 3 + 2] += normal[2];
+        half = this.heNext[half];
+      } while (half !== start);
+    }
+    for (let vertex = 0; vertex < this.vertexCount; vertex += 1) {
+      const x = normals[vertex * 3];
+      const y = normals[vertex * 3 + 1];
+      const z = normals[vertex * 3 + 2];
+      const length = Math.hypot(x, y, z);
+      if (length > 1e-12) {
+        normals[vertex * 3] = x / length;
+        normals[vertex * 3 + 1] = y / length;
+        normals[vertex * 3 + 2] = z / length;
+      }
+    }
+    return normals;
+  }
+
   writeTriangleData(
     outPositions: Float32Array,
     outNormals: Float32Array,
-    outUvs: Float32Array
+    outUvs: Float32Array,
+    vertexNormals: Float32Array | null = null
   ): void {
     const required = this.triangleVertexCount;
     if (
@@ -633,7 +663,8 @@ export class HalfEdgeMesh {
           outPositions,
           outNormals,
           outUvs,
-          vertexCursor
+          vertexCursor,
+          vertexNormals
         );
         continue;
       }
@@ -652,9 +683,15 @@ export class HalfEdgeMesh {
           outPositions[outOffset] = this.positions[positionOffset];
           outPositions[outOffset + 1] = this.positions[positionOffset + 1];
           outPositions[outOffset + 2] = this.positions[positionOffset + 2];
-          outNormals[outOffset] = normal[0];
-          outNormals[outOffset + 1] = normal[1];
-          outNormals[outOffset + 2] = normal[2];
+          if (vertexNormals !== null) {
+            outNormals[outOffset] = vertexNormals[positionOffset];
+            outNormals[outOffset + 1] = vertexNormals[positionOffset + 1];
+            outNormals[outOffset + 2] = vertexNormals[positionOffset + 2];
+          } else {
+            outNormals[outOffset] = normal[0];
+            outNormals[outOffset + 1] = normal[1];
+            outNormals[outOffset + 2] = normal[2];
+          }
           outUvs[vertexCursor * 2] = this.heUv[uvOffset];
           outUvs[vertexCursor * 2 + 1] = this.heUv[uvOffset + 1];
           vertexCursor += 1;
@@ -669,9 +706,8 @@ export class HalfEdgeMesh {
    * Emit a non-planar quad as a bilinear grid.
    *
    * Positions and UVs are interpolated in the quad's own (u, v) parameter
-   * space. Every grid cell uses the face's flat normal, so this smooths the
-   * texture and silhouette without pretending the editable quad became four
-   * topological faces.
+   * space. Flat surfaces use the face normal; smooth surfaces interpolate the
+   * four corner vertex normals. The editable quad remains one face.
    */
   private writeBilinearQuad(
     start: number,
@@ -679,13 +715,17 @@ export class HalfEdgeMesh {
     outPositions: Float32Array,
     outNormals: Float32Array,
     outUvs: Float32Array,
-    startCursor: number
+    startCursor: number,
+    vertexNormals: Float32Array | null
   ): number {
     const px = [0, 0, 0, 0];
     const py = [0, 0, 0, 0];
     const pz = [0, 0, 0, 0];
     const uu = [0, 0, 0, 0];
     const vv = [0, 0, 0, 0];
+    const nx = [0, 0, 0, 0];
+    const ny = [0, 0, 0, 0];
+    const nz = [0, 0, 0, 0];
 
     let halfEdge = start;
     for (let corner = 0; corner < 4; corner += 1) {
@@ -696,6 +736,11 @@ export class HalfEdgeMesh {
       pz[corner] = this.positions[positionOffset + 2];
       uu[corner] = this.heUv[halfEdge * 2];
       vv[corner] = this.heUv[halfEdge * 2 + 1];
+      if (vertexNormals !== null) {
+        nx[corner] = vertexNormals[vertex * 3];
+        ny[corner] = vertexNormals[vertex * 3 + 1];
+        nz[corner] = vertexNormals[vertex * 3 + 2];
+      }
       halfEdge = this.heNext[halfEdge];
     }
 
@@ -713,9 +758,19 @@ export class HalfEdgeMesh {
         py[0] * w0 + py[1] * w1 + py[2] * w2 + py[3] * w3;
       outPositions[out3 + 2] =
         pz[0] * w0 + pz[1] * w1 + pz[2] * w2 + pz[3] * w3;
-      outNormals[out3] = normal[0];
-      outNormals[out3 + 1] = normal[1];
-      outNormals[out3 + 2] = normal[2];
+      if (vertexNormals !== null) {
+        const vx = nx[0] * w0 + nx[1] * w1 + nx[2] * w2 + nx[3] * w3;
+        const vy = ny[0] * w0 + ny[1] * w1 + ny[2] * w2 + ny[3] * w3;
+        const vz = nz[0] * w0 + nz[1] * w1 + nz[2] * w2 + nz[3] * w3;
+        const length = Math.hypot(vx, vy, vz) || 1;
+        outNormals[out3] = vx / length;
+        outNormals[out3 + 1] = vy / length;
+        outNormals[out3 + 2] = vz / length;
+      } else {
+        outNormals[out3] = normal[0];
+        outNormals[out3 + 1] = normal[1];
+        outNormals[out3 + 2] = normal[2];
+      }
       outUvs[out2] = uu[0] * w0 + uu[1] * w1 + uu[2] * w2 + uu[3] * w3;
       outUvs[out2 + 1] =
         vv[0] * w0 + vv[1] * w1 + vv[2] * w2 + vv[3] * w3;

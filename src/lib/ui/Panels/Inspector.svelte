@@ -2501,6 +2501,13 @@
         checked={activeNode?.doubleSided ?? false}
         onChange={(value) => session.setActiveNodeDoubleSided(value)}
       />
+      <Switch
+        label="Smooth shading"
+        description="Interpolate vertex normals across shared edges. Off gives faceted flat shading."
+        checked={activeNode?.surfaceShading === 'smooth'}
+        onChange={(value) =>
+          session.setActiveNodeSurfaceShading(value ? 'smooth' : 'flat')}
+      />
       {/if}
     </InspectorSection>
 {/snippet}

@@ -1796,6 +1796,10 @@ export class EditorSession {
     this.runtime?.createPrimitive(kind);
   }
 
+  setActiveNodeSurfaceShading(shading: 'flat' | 'smooth'): void {
+    this.runtime?.setActiveNodeSurfaceShading(shading);
+  }
+
   setActiveNodeDoubleSided(doubleSided: boolean): void {
     this.runtime?.setActiveNodeDoubleSided(doubleSided);
   }

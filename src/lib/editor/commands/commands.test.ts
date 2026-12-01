@@ -11,6 +11,7 @@ import {
 } from './LinkedNodeCommands';
 import { ScatterInstancesCommand } from './ScatterInstancesCommand';
 import { CreateGroupInstanceCommand } from './GroupInstanceCommand';
+import { SetNodeSurfaceShadingCommand } from './SurfaceShadingCommand';
 import { SetAnimationCommand } from './AnimationCommands';
 import { SetShapeKeysCommand } from './ShapeKeyCommands';
 import { CaptureShapeKeyCommand } from './CaptureShapeKeyCommand';
@@ -722,6 +723,20 @@ describe('scene commands and journal', () => {
     );
     expect(replay.nodes[0].shapeKeys).toHaveLength(1);
     expect(replay.nodes[0].shapeKeys[0].name).toBe('Wide');
+  });
+
+  it('changes smooth shading with undo and journal replay', () => {
+    const document = SceneDocument.createDefault();
+    const node = document.nodes[0];
+    const checkpoint = decodeLpoly(encodeLpoly(document, SETTINGS)).document;
+    const history = new History();
+    const command = new SetNodeSurfaceShadingCommand(node, 'flat', 'smooth');
+    history.execute(command);
+    expect(node.surfaceShading).toBe('smooth');
+    applyJournalPatch(checkpoint, command.journalPatch('forward'));
+    expect(checkpoint.nodes[0].surfaceShading).toBe('smooth');
+    history.undo();
+    expect(node.surfaceShading).toBe('flat');
   });
 
   it('scatters linked variants over evaluated grid vertices', () => {

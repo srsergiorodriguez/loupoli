@@ -97,6 +97,16 @@ export const DOCUMENTATION: readonly DocumentationPage[] = [
         ]
       },
       {
+        heading: 'Surface shading',
+        paragraphs: [
+          'Each mesh object has an independent Flat/Smooth shading setting in the Mesh Inspector. Flat preserves hard facets using face normals; Smooth computes area-weighted shared-vertex normals and interpolates them across faces, including non-planar quad patches. Switch shading without changing topology, UVs, or materials. The setting is undoable, autosaved, and persisted per object.'
+        ],
+        controls: [
+          'Mesh → Smooth shading: off for faceted flat shading, on for interpolated vertex normals',
+          'Linked copies and group-instance children inherit the source object’s shading'
+        ]
+      },
+      {
         heading: 'Project units and interchange',
         paragraphs: [
           'The internal unit standard is one scene unit = one meter. The default cube is therefore a 2 m cube, and a 10 cm object is 0.1 units. Settings & information → General → Display units changes only how lengths are shown and edited: meters, centimeters, or millimeters. Position fields, dimensions, fog/AO distances, modifier lengths, modulator lengths, snap labels, and action readouts convert at the UI boundary; geometry values do not change. Import and export units are explicit and default to meters.',

@@ -207,7 +207,7 @@ export function createViewportMaterials(theme: Theme): ViewportMaterials {
     name: 'loupoli-solid',
     color: theme.solidMaterial.color,
     vertexColors: true,
-    flatShading: true,
+    flatShading: false,
     polygonOffset: true,
     polygonOffsetFactor: 1,
     polygonOffsetUnits: 1
@@ -218,7 +218,7 @@ export function createViewportMaterials(theme: Theme): ViewportMaterials {
     color: new Color(1, 1, 1),
     map: litTexture,
     vertexColors: true,
-    flatShading: true,
+    flatShading: false,
     polygonOffset: true,
     polygonOffsetFactor: 1,
     polygonOffsetUnits: 1

@@ -775,6 +775,14 @@ describe('.lpoli', () => {
     expect(Array.from(second)).toEqual(Array.from(bytes));
   });
 
+  it('round-trips per-object smooth shading', () => {
+    const document = SceneDocument.createDefault();
+    document.nodes[0].surfaceShading = 'smooth';
+    const decoded = decodeLpoly(encodeLpoly(document, SETTINGS)).document;
+    expect(decoded.nodes[0].surfaceShading).toBe('smooth');
+    expect(decoded.summaries()[0].surfaceShading).toBe('smooth');
+  });
+
   it('round-trips linked mesh groups', () => {
     const document = SceneDocument.createDefault();
     const source = document.nodes[0];

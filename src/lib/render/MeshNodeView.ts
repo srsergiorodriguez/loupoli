@@ -26,7 +26,12 @@ import {
   type Camera,
   type Material
 } from 'three';
-import type { MeshNode, NodeTransform, SelectionMode } from '../scene/MeshNode';
+import type {
+  MeshNode,
+  NodeTransform,
+  SelectionMode,
+  SurfaceShading
+} from '../scene/MeshNode';
 import type { OutlineModifier } from '../geometry/modifiers';
 import type { HalfEdgeMesh } from '../geometry/HalfEdgeMesh';
 import type { ShadingMode } from '../editor/types';
@@ -188,6 +193,7 @@ export class MeshNodeView {
   private readonly mesh: HalfEdgeMesh;
   private seamVisible = false;
   private shadingMode: ShadingMode = 'unlit';
+  private surfaceShading: SurfaceShading = 'flat';
   private cornerAo: Float32Array | null = null;
   private cleanRender = false;
   private active = false;
@@ -258,6 +264,7 @@ export class MeshNodeView {
     const mesh = node.getEvaluatedMesh().mesh;
     this.mesh = mesh;
     this.boundMesh = mesh;
+    this.surfaceShading = node.surfaceShading;
     this.group.name = `loupoli-node-${node.id}`;
     this.group.visible = node.visible;
 
@@ -504,6 +511,23 @@ export class MeshNodeView {
     this.group.rotation.set(...transform.rotation);
     this.group.scale.set(...transform.scale);
     this.group.updateMatrixWorld(true);
+  }
+
+  /** Change flat/smooth normal interpolation without changing topology. */
+  setSurfaceShading(shading: SurfaceShading): void {
+    if (this.surfaceShading === shading) {
+      return;
+    }
+    this.surfaceShading = shading;
+    const normals =
+      shading === 'smooth' ? this.mesh.computeVertexNormals() : null;
+    this.mesh.writeTriangleData(
+      this.trianglePositions,
+      this.triangleNormals,
+      this.triangleUvs,
+      normals
+    );
+    this.triangleGeometry.getAttribute('normal').needsUpdate = true;
   }
 
   /** Set node visibility. */
@@ -793,7 +817,8 @@ export class MeshNodeView {
     mesh.writeTriangleData(
       this.trianglePositions,
       this.triangleNormals,
-      this.triangleUvs
+      this.triangleUvs,
+      this.surfaceShading === 'smooth' ? mesh.computeVertexNormals() : null
     );
     this.writeMaterialColors(mesh);
     mesh.writeEdgePositions(this.wirePositions);
