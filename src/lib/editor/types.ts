@@ -370,6 +370,8 @@ export interface EditorSnapshot {
   readonly paintTool: PaintTool;
   readonly paintSelectionMode: PaintSelectionMode | null;
   readonly paintSelection: PaintSelectionStats;
+  /** Texture-pixel gutter copied from every paint gesture; 0 disables. */
+  readonly paintBleedPixels: number;
   readonly paintCloneSource: {
     readonly u: number;
     readonly v: number;

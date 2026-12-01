@@ -89,6 +89,7 @@ const INITIAL_SNAPSHOT: EditorSnapshot = {
   paintTool: 'brush',
   paintSelectionMode: null,
   paintSelection: emptyPaintSelectionStats(),
+  paintBleedPixels: 2,
   paintProjectionCursor: null,
   paintCloneSource: null,
   paintSecondaryColor: '#1a1a1f',
@@ -245,6 +246,7 @@ const UV_LAYOUT_STORAGE_KEY = 'loupoli:uv-layout';
 const PAINT_UV_OVERLAY_STORAGE_KEY = 'loupoli:paint-uv-overlay';
 const RENDER_PREVIEW_SPLIT_STORAGE_KEY = 'loupoli:render-preview-split';
 const PENCIL_MODE_STORAGE_KEY = 'loupoli:pencil-mode';
+const PAINT_BLEED_STORAGE_KEY = 'loupoli:paint-bleed-pixels';
 
 function readPreference(key: string, fallback: string): string {
   if (typeof localStorage === 'undefined') {
@@ -301,6 +303,10 @@ export class EditorSession {
     const layout = readPreference(UV_LAYOUT_STORAGE_KEY, 'bottom');
     runtime.setUvLayout(layout === 'side' ? 'side' : 'bottom');
     runtime.setPaintUvOverlay(readPreference(PAINT_UV_OVERLAY_STORAGE_KEY, 'true') === 'true');
+    const paintBleed = Number(readPreference(PAINT_BLEED_STORAGE_KEY, '2'));
+    if (Number.isFinite(paintBleed)) {
+      runtime.setPaintBleedPixels(paintBleed);
+    }
     const previewSplit = Number(readPreference(RENDER_PREVIEW_SPLIT_STORAGE_KEY, '0.38'));
     if (Number.isFinite(previewSplit)) {
       runtime.setRenderPreviewSplit(previewSplit);
@@ -774,6 +780,14 @@ export class EditorSession {
     mode: import('../paint/PaintSelection').PaintSelectionMode | null
   ): void {
     this.runtime?.setPaintSelectionMode(mode);
+  }
+
+  setPaintBleedPixels(pixels: number): void {
+    const normalized = Number.isFinite(pixels)
+      ? Math.min(16, Math.max(0, Math.round(pixels)))
+      : 2;
+    writePreference(PAINT_BLEED_STORAGE_KEY, String(normalized));
+    this.runtime?.setPaintBleedPixels(normalized);
   }
 
   selectAllPaint(): void {

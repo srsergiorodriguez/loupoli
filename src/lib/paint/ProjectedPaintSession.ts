@@ -9,6 +9,7 @@ import { StrokeSampler, type StrokeDab } from './StrokeSampler';
 import { strokeRandom } from './brush';
 import type { ClonePaintSource, PaintSample, PaintSettings } from './types';
 import type { PaintSelectionClip } from './PaintSelection';
+import type { PaintBleedContext } from './bleed';
 
 function includeBounds(
   current: ProjectedPaintBounds | null,
@@ -51,7 +52,8 @@ export class ProjectedPaintSession {
     viewHeight: number,
     screenRadius: number,
     private readonly selection: PaintSelectionClip | null = null,
-    private readonly clone: ClonePaintSource | null = null
+    private readonly clone: ClonePaintSource | null = null,
+    private readonly bleed: PaintBleedContext | null = null
   ) {
     this.settings = settings;
     this.surface = getGpuProjectedPaintSurface();
@@ -89,7 +91,7 @@ export class ProjectedPaintSession {
     if (
       !this.ready ||
       !this.surface ||
-      !this.asset.beginPaint(this.layerId, this.selection)
+      !this.asset.beginPaint(this.layerId, this.selection, this.bleed)
     ) {
       return false;
     }

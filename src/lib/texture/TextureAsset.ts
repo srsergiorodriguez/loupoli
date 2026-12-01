@@ -21,6 +21,10 @@ import {
 } from 'three';
 import type { PaintSelectionClip } from '../paint/PaintSelection';
 import { restoreUnselectedPixels } from '../paint/selectionClip';
+import {
+  bleedChangedPixels,
+  type PaintBleedContext
+} from '../paint/bleed';
 import { cloneSourceDrawOrigin } from '../paint/clone';
 
 /** A deterministic fill pattern for a texture layer. */
@@ -245,6 +249,7 @@ export class TextureAsset {
   private activeId: string | null = null;
   private paintLayerId: string | null = null;
   private paintSelection: PaintSelectionClip | null = null;
+  private paintBleed: PaintBleedContext | null = null;
   private cloneScratchCanvas: OffscreenCanvas | null = null;
   private cloneScratchContext: OffscreenCanvasRenderingContext2D | null = null;
   private previewCanvas: OffscreenCanvas | null = null;
@@ -574,7 +579,8 @@ export class TextureAsset {
    */
   beginPaint(
     layerId: string,
-    selection: PaintSelectionClip | null = null
+    selection: PaintSelectionClip | null = null,
+    bleed: PaintBleedContext | null = null
   ): boolean {
     const layer = this.layers.find((item) => item.id === layerId);
     if (!layer || this.paintLayerId !== null || layer.kind === 'effect') {
@@ -583,6 +589,13 @@ export class TextureAsset {
     if (
       selection !== null &&
       (selection.width !== this.width || selection.height !== this.height)
+    ) {
+      return false;
+    }
+    if (
+      bleed !== null &&
+      (bleed.coverage.length !== this.width * this.height ||
+        bleed.pixels <= 0)
     ) {
       return false;
     }
@@ -599,6 +612,7 @@ export class TextureAsset {
     this.previewContext = context;
     this.paintBounds = null;
     this.paintSelection = selection;
+    this.paintBleed = bleed;
     return true;
   }
 
@@ -880,6 +894,68 @@ export class TextureAsset {
     }
   }
 
+  /**
+   * Dilate pixels changed by this gesture into empty UV gutter.
+   *
+   * Runs after the selection clip so a paint selection cannot be widened by
+   * bleed. The target coverage spans every mesh bound to the asset, not just the
+   * active object, so a shared texture's other islands remain untouched. The
+   * method expands the undo patch to include the copied gutter.
+   */
+  private applyPaintBleed(): void {
+    const bleed = this.paintBleed;
+    const bounds = this.paintBounds;
+    const preview = this.previewContext;
+    const layer = this.layers.find((item) => item.id === this.paintLayerId);
+    if (!bleed || !bounds || !preview || !layer) {
+      return;
+    }
+    const passes = Math.max(0, Math.floor(bleed.pixels));
+    if (passes === 0) {
+      return;
+    }
+    const left = Math.max(0, Math.floor(bounds.minX) - passes);
+    const top = Math.max(0, Math.floor(bounds.minY) - passes);
+    const right = Math.min(this.width, Math.ceil(bounds.maxX) + passes);
+    const bottom = Math.min(this.height, Math.ceil(bounds.maxY) + passes);
+    const width = right - left;
+    const height = bottom - top;
+    if (
+      width <= 0 ||
+      height <= 0 ||
+      (left === 0 &&
+        top === 0 &&
+        right === this.width &&
+        bottom === this.height)
+    ) {
+      return;
+    }
+    const committed = layer.context.getImageData(left, top, width, height);
+    const painted = preview.getImageData(left, top, width, height);
+    const result = bleedChangedPixels(
+      painted.data,
+      committed.data,
+      left,
+      top,
+      width,
+      height,
+      this.width,
+      this.height,
+      bleed.coverage,
+      passes
+    );
+    if (!result) {
+      return;
+    }
+    preview.putImageData(painted, left, top);
+    this.paintBounds = {
+      minX: Math.min(bounds.minX, result.minX),
+      minY: Math.min(bounds.minY, result.minY),
+      maxX: Math.max(bounds.maxX, result.maxX + 1),
+      maxY: Math.max(bounds.maxY, result.maxY + 1)
+    };
+  }
+
   /** Flatten the scratch layer into the document and return one undo patch. */
   endPaint(): TexturePaintPatch | null {
     const layerId = this.paintLayerId;
@@ -898,10 +974,12 @@ export class TextureAsset {
         bounds.maxY
       );
     }
-    const x = Math.max(0, bounds.minX);
-    const y = Math.max(0, bounds.minY);
-    const width = Math.min(this.width, bounds.maxX) - x;
-    const height = Math.min(this.height, bounds.maxY) - y;
+    this.applyPaintBleed();
+    const finalBounds = this.paintBounds ?? bounds;
+    const x = Math.max(0, finalBounds.minX);
+    const y = Math.max(0, finalBounds.minY);
+    const width = Math.min(this.width, finalBounds.maxX) - x;
+    const height = Math.min(this.height, finalBounds.maxY) - y;
     const before = layer.context.getImageData(x, y, width, height);
     layer.context.clearRect(0, 0, this.width, this.height);
     layer.context.drawImage(preview, 0, 0);
@@ -911,6 +989,7 @@ export class TextureAsset {
     this.previewContext = null;
     this.paintBounds = null;
     this.paintSelection = null;
+    this.paintBleed = null;
     this.releaseCloneScratch();
     this.compositeLayers();
     return {
@@ -931,6 +1010,7 @@ export class TextureAsset {
     this.previewContext = null;
     this.paintBounds = null;
     this.paintSelection = null;
+    this.paintBleed = null;
     this.releaseCloneScratch();
     this.compositeLayers();
   }

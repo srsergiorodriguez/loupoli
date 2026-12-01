@@ -4,6 +4,7 @@ import { getGpuStampSurface, type GpuStampSurface } from './GpuStampSurface';
 import { StrokeSampler, type StrokeDab } from './StrokeSampler';
 import type { ClonePaintSource, PaintSample, PaintSettings } from './types';
 import type { PaintSelectionClip } from './PaintSelection';
+import type { PaintBleedContext } from './bleed';
 
 interface PaintBounds {
   minX: number;
@@ -55,13 +56,14 @@ export class PaintEngine {
     private readonly layerId: string,
     private readonly settings: PaintSettings,
     private readonly selection: PaintSelectionClip | null = null,
-    private readonly clone: ClonePaintSource | null = null
+    private readonly clone: ClonePaintSource | null = null,
+    private readonly bleed: PaintBleedContext | null = null
   ) {}
 
   /** Start a gesture and return false when the target layer is unavailable. */
   begin(sample: PaintSample): boolean {
     this.manual = false;
-    if (!this.asset.beginPaint(this.layerId, this.selection)) {
+    if (!this.asset.beginPaint(this.layerId, this.selection, this.bleed)) {
       return false;
     }
     this.context = this.asset.getPaintContext(this.layerId);
@@ -153,7 +155,7 @@ export class PaintEngine {
    */
   beginProjected(sample: PaintSample): boolean {
     this.manual = true;
-    if (!this.asset.beginPaint(this.layerId, this.selection)) {
+    if (!this.asset.beginPaint(this.layerId, this.selection, this.bleed)) {
       return false;
     }
     this.context = this.asset.getPaintContext(this.layerId);

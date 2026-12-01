@@ -1,6 +1,7 @@
 <script lang="ts">
   import SegmentedControl from '../Primitives/SegmentedControl.svelte';
   import Switch from '../Primitives/Switch.svelte';
+  import NumberField from '../Primitives/NumberField.svelte';
   import { LENGTH_UNITS, type LengthUnit } from '../../units/units';
   import type { EditorSession } from '../../editor/EditorSession.svelte';
 
@@ -71,7 +72,7 @@
       <h3>Project and application</h3>
     </div>
     <p class="summary">
-      Preferences that affect the whole project or the way this session preserves work.
+      Preferences that affect the whole project, painting, or the way this session preserves work.
     </p>
   </header>
 
@@ -111,6 +112,31 @@
         checked={session.snapshot.autosaveEnabled}
         onChange={(enabled) => session.setAutosaveEnabled(enabled)}
       />
+    </div>
+  </section>
+
+  <section class="settings-section" aria-labelledby="bleed-heading">
+    <div class="section-copy">
+      <h4 id="bleed-heading">Paint edge bleed</h4>
+      <p>
+        Every paint gesture copies its changed UV-edge colour this many pixels into empty texture gutter. This hides filtered seams without painting over another UV island or crossing a paint-selection boundary.
+      </p>
+    </div>
+    <div class="paint-control">
+      <div class="paint-number">
+        <NumberField
+          value={session.snapshot.paintBleedPixels}
+          label="Paint edge bleed"
+          step={1}
+          precision={0}
+          min={0}
+          max={16}
+          unit="px"
+          framed
+          onCommit={(value) => session.setPaintBleedPixels(value)}
+        />
+      </div>
+      <span class="fine-print">0 disables · stored on this device · fills only the existing gutter</span>
     </div>
   </section>
 
@@ -210,11 +236,17 @@
   }
 
   .unit-control,
-  .autosave-control {
+  .autosave-control,
+  .paint-control {
     display: flex;
     flex-direction: column;
     gap: var(--space-2);
     min-width: 0;
+  }
+
+  .paint-number {
+    width: 140px;
+    max-width: 100%;
   }
 
   .fine-print {

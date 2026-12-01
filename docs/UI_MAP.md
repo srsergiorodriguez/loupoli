@@ -29,7 +29,7 @@ This is the authoritative map of the application shell. New controls must be ass
 | **Action Dock** | One-shot topology actions; UV seam toggle | Model: Extrude (face region or boundary edges), Inset, Bevel (selected interior edges), Loop Cut, Loop Slide (selected loop), Subdivide (selection or whole mesh). UV: **Seams** toggle for selected UV edges. |
 | **Status Bar** | Persistent status | Context hint, mesh counts, and snap state; no renderer internals |
 | **Job Strip** | Active long operation | Top-center progress, completed/total, percent, and Cancel for frame, video, atlas, and lighting-bake jobs |
-| **Settings & Information** | Full-space application modal | **General** (display units, background autosave, session summary), **Guide** (workspace documentation and shortcuts), **Licenses** (source, sample assets, and dependencies), **About** (version/author/attribution) |
+| **Settings & Information** | Full-space application modal | **General** (display units, background autosave, paint edge bleed, session summary), **Guide** (workspace documentation and shortcuts), **Licenses** (source, sample assets, and dependencies), **About** (version/author/attribution) |
 | **Notifications** | Operation feedback | Bottom-center toast stack: transient results auto-dismiss after 4.2 s (errors 7 s), plus dismissible persistent project errors. Recovery uses the separate actionable top banner. |
 
 ## Subregions

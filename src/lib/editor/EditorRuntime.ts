@@ -140,10 +140,12 @@ import { PaintEngine } from '../paint/PaintEngine';
 import {
   PaintSelection,
   emptyPaintSelectionStats,
+  rasterizeUvCoverage,
   type PaintSelectionClip,
   type PaintSelectionMode,
   type PaintSelectionOperation
 } from '../paint/PaintSelection';
+import type { PaintBleedContext } from '../paint/bleed';
 import { ProjectedPaintSession } from '../paint/ProjectedPaintSession';
 import { paintPressure } from '../paint/types';
 import { hexToRgbColor, rgbToHex } from '../paint/color';
@@ -816,6 +818,11 @@ export class EditorRuntime {
   private paintSelection: PaintSelection | null = null;
   private paintSelectionNodeId: string | null = null;
   private paintSelectionTextureId: string | null = null;
+  private paintBleedPixels = 2;
+  private paintBleedCoverageCache: {
+    key: string;
+    coverage: Uint8Array;
+  } | null = null;
   private paintSecondaryColor = '#1a1a1f';
   private paintSecondaryColorAlpha = 1;
   private paintHardness = 0.7;
@@ -1224,6 +1231,7 @@ export class EditorRuntime {
       paintTool: this.paintTool,
       paintSelectionMode: this.paintSelectionMode,
       paintSelection: this.paintSelection?.stats ?? emptyPaintSelectionStats(),
+      paintBleedPixels: this.paintBleedPixels,
       paintCloneSource: this.paintCloneSourceSnapshot(),
       paintProjectionCursor: this.paintProjectionCursor
         ? { ...this.paintProjectionCursor }
@@ -4063,6 +4071,18 @@ export class EditorRuntime {
     this.publish();
   }
 
+  /** Set the gutter width copied from every paint gesture in texture pixels. */
+  setPaintBleedPixels(pixels: number): void {
+    const normalized = Number.isFinite(pixels)
+      ? Math.min(16, Math.max(0, Math.round(pixels)))
+      : 2;
+    if (this.paintBleedPixels === normalized) {
+      return;
+    }
+    this.paintBleedPixels = normalized;
+    this.publish();
+  }
+
   setPaintTool(tool: PaintTool): void {
     this.paintTool = tool;
     this.paintPreset = null;
@@ -4415,6 +4435,54 @@ export class EditorRuntime {
   /** Clip view for the active Paint transaction, or null when unrestricted. */
   private activePaintSelectionClip(): PaintSelectionClip | null {
     return this.ensureActivePaintSelection()?.clip ?? null;
+  }
+
+  /**
+   * Build the UV-gutter allowance for a paint gesture.
+   *
+   * Coverage includes every mesh bound to the active texture, not just the
+   * active object. Shared textures therefore cannot bleed into another object's
+   * islands. The mask is cached by asset identity, dimensions, and mesh
+   * revisions; changing UVs invalidates it.
+   */
+  private paintBleedContext(): PaintBleedContext | null {
+    if (this.paintBleedPixels <= 0) {
+      return null;
+    }
+    const asset = this.textureLibrary.active;
+    if (!asset) {
+      return null;
+    }
+    const nodes = this.document.nodes.filter(
+      (node) =>
+        !node.reference &&
+        this.effectiveNodeTextureId(node) === asset.id
+    );
+    if (nodes.length === 0) {
+      return null;
+    }
+    const key = [
+      asset.id,
+      `${asset.width}x${asset.height}`,
+      ...nodes.map(
+        (node) =>
+          `${node.id}:${node.mesh.meshRevision}:${this.effectiveNodeTextureId(node)}`
+      )
+    ].join('|');
+    if (this.paintBleedCoverageCache?.key !== key) {
+      this.paintBleedCoverageCache = {
+        key,
+        coverage: rasterizeUvCoverage(
+          nodes.map((node) => node.mesh),
+          asset.width,
+          asset.height
+        )
+      };
+    }
+    return {
+      pixels: this.paintBleedPixels,
+      coverage: this.paintBleedCoverageCache.coverage
+    };
   }
 
   /** Multi/Shift face or island picks toggle fully selected targets. */
@@ -5524,7 +5592,9 @@ export class EditorRuntime {
       asset,
       asset.activeLayerId,
       this.paintSettings(1),
-      this.activePaintSelectionClip()
+      this.activePaintSelectionClip(),
+      null,
+      this.paintBleedContext()
     );
     if (!engine.beginProjected({
       x: startHit.uv[0] * asset.width,
@@ -5800,7 +5870,8 @@ export class EditorRuntime {
       layerId,
       this.paintSettings(this.brushTextureRadius()),
       this.activePaintSelectionClip(),
-      clone
+      clone,
+      this.paintBleedContext()
     );
     if (!engine.begin({ x: point.x, y: point.y, pressure, tiltX, tiltY })) {
       return false;
@@ -5903,7 +5974,9 @@ export class EditorRuntime {
         asset,
         asset.activeLayerId,
         this.paintSettings(1),
-        this.activePaintSelectionClip()
+        this.activePaintSelectionClip(),
+        null,
+        this.paintBleedContext()
       );
       if (!engine.beginProjected({
         x: hit.uv[0] * asset.width,
@@ -5975,7 +6048,8 @@ export class EditorRuntime {
       rect.height,
       screenRadius,
       this.activePaintSelectionClip(),
-      clone
+      clone,
+      this.paintBleedContext()
     );
     const screenPoint = {
       x: sample.clientX - rect.left,

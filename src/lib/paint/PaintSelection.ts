@@ -153,6 +153,61 @@ function fillPolygon(
   }
 }
 
+/** Build one UV face polygon clipped to the texture rectangle. */
+function uvFacePolygon(
+  mesh: HalfEdgeMesh,
+  face: number,
+  width: number,
+  height: number
+): Point[] | null {
+  if (face < 0 || face >= mesh.faceCount) {
+    return null;
+  }
+  const start = mesh.faceHalfEdge[face];
+  let halfEdge = start;
+  const points: Point[] = [];
+  do {
+    const u = mesh.heUv[halfEdge * 2];
+    const v = mesh.heUv[halfEdge * 2 + 1];
+    if (!Number.isFinite(u) || !Number.isFinite(v)) {
+      return null;
+    }
+    points.push({ x: u * width, y: (1 - v) * height });
+    halfEdge = mesh.heNext[halfEdge];
+  } while (halfEdge !== start);
+  if (points.length < 3) {
+    return null;
+  }
+  return clipToTexture(points, width, height);
+}
+
+/**
+ * Rasterize the union of every supplied mesh's UV faces.
+ *
+ * The result is a binary 0/255 coverage map. Paint uses it to keep selection
+ * masks inside the active object; edge bleed uses it across every object bound
+ * to the same texture so a gutter never overwrites another island.
+ */
+export function rasterizeUvCoverage(
+  meshes: readonly HalfEdgeMesh[],
+  width: number,
+  height: number,
+  coverage = new Uint8Array(width * height)
+): Uint8Array {
+  for (const mesh of meshes) {
+    for (let face = 0; face < mesh.faceCount; face += 1) {
+      const polygon = uvFacePolygon(mesh, face, width, height);
+      if (!polygon) {
+        continue;
+      }
+      fillPolygon(polygon, width, height, (index) => {
+        coverage[index] = 255;
+      });
+    }
+  }
+  return coverage;
+}
+
 function pointInPolygon(x: number, y: number, points: readonly Point[]): boolean {
   let inside = false;
   for (
@@ -260,19 +315,12 @@ export class PaintSelection {
     this.clear(false);
     this.coverageNodeId = nodeId;
     this.coverageMeshRevision = mesh.meshRevision;
-    const coverage = new Uint8Array(this.width * this.height);
+    const coverage = rasterizeUvCoverage([mesh], this.width, this.height);
     let count = 0;
-    for (let face = 0; face < mesh.faceCount; face += 1) {
-      const polygon = this.facePolygon(mesh, face);
-      if (!polygon) {
-        continue;
+    for (let index = 0; index < coverage.length; index += 1) {
+      if (coverage[index] !== 0) {
+        count += 1;
       }
-      fillPolygon(polygon, this.width, this.height, (index) => {
-        if (coverage[index] === 0) {
-          coverage[index] = 255;
-          count += 1;
-        }
-      });
     }
     this.coverage = coverage;
     this.coverageCount = count;
@@ -551,28 +599,7 @@ export class PaintSelection {
   }
 
   private facePolygon(mesh: HalfEdgeMesh, face: number): Point[] | null {
-    if (face < 0 || face >= mesh.faceCount) {
-      return null;
-    }
-    const start = mesh.faceHalfEdge[face];
-    let halfEdge = start;
-    const points: Point[] = [];
-    do {
-      const u = mesh.heUv[halfEdge * 2];
-      const v = mesh.heUv[halfEdge * 2 + 1];
-      if (!Number.isFinite(u) || !Number.isFinite(v)) {
-        return null;
-      }
-      points.push({
-        x: u * this.width,
-        y: (1 - v) * this.height
-      });
-      halfEdge = mesh.heNext[halfEdge];
-    } while (halfEdge !== start);
-    if (points.length < 3) {
-      return null;
-    }
-    return clipToTexture(points, this.width, this.height);
+    return uvFacePolygon(mesh, face, this.width, this.height);
   }
 
 

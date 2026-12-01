@@ -33,7 +33,7 @@ Autosave is never presented as a manual save, and a manual save is never implied
 | Manual `.lpoli` | User-chosen path | User/Cmd+S | Complete project | Durable, user-owned |
 | In-memory history | Bounded RAM | Immediate | Recent edits | Not durable |
 
-UI states are distinct: `Unsaved`, `Saving…`, `Autosaved`, `Recovery available`, `Recovered`, `Autosave error`, and `Autosave off`. The top bar labels recovered work until a manual save or explicit discard. Its pause/resume control stops background autosave without affecting manual save; the preference is stored locally, not in the project file.
+UI states are distinct: `Unsaved`, `Saving…`, `Autosaved`, `Recovery available`, `Recovered`, `Autosave error`, and `Autosave off`. The top bar labels recovered work until a manual save or explicit discard. Its pause/resume control stops background autosave without affecting manual save; the preference is stored locally, not in the project file. Paint edge bleed is likewise a device preference: it affects future paint gestures, never existing pixels or `.lpoli` data.
 
 ---
 

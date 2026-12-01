@@ -117,7 +117,7 @@ Pane and projected painting share one pressure policy: pen pressure is clamped t
 
 ### Commit and undo
 
-The stroke remains a scratch-layer transaction. On pointer-up, the existing localized `TexturePaintPatch` is captured; `.lpoli` and undo do not know which view produced the stroke.
+The stroke remains a scratch-layer transaction. On pointer-up, the existing localized `TexturePaintPatch` is captured; `.lpoli` and undo do not know which view produced the stroke. Paint edge bleed runs after selection clipping and before the patch is captured, so the copied gutter belongs to the same undoable patch. Bleed target pixels are outside the UV coverage of every mesh bound to the asset; the default 2 px is a device preference, not project data.
 
 ## Invariants
 
@@ -131,6 +131,7 @@ The stroke remains a scratch-layer transaction. On pointer-up, the existing loca
 8. Paint selection is session-only and never serialized; it cannot affect a different object or texture.
 9. Selection modes live in the Selection Bar, paint tools live in the Paint toolbar, and selection operations live in the Selection Inspector.
 10. Clone Stamp samples the active layer's committed canvas, keeps a fixed source-to-destination offset for the stroke, and obeys the same selection clip as every other paint tool.
+11. Every paint tool applies the same configurable edge bleed after selection clipping; the gutter copy is part of the same undo patch and never overwrites another island bound to the texture.
 
 ## Tests
 
@@ -138,6 +139,7 @@ The stroke remains a scratch-layer transaction. On pointer-up, the existing loca
 - `brush.test.ts`: fixed gradient/color behavior and pressure-aware stamp spacing.
 - `PaintSelection.test.ts`: UV coverage, face/area selection, combine/invert, and face lookup.
 - `selectionClip.test.ts`: committed-pixel restoration and partial mask coverage.
+- `bleed.test.ts`: changed-edge seeding, pass depth, selection-safe gutter targets, and shared-island protection.
 - `paintView.test.ts`: clamped area-selection coordinate mapping.
 - `clone.test.ts`: clone source/destination translation sign.
 - Texture-library tests continue to cover layer metadata and commands.
