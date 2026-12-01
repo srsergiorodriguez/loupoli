@@ -2,6 +2,8 @@ import {
   AlwaysStencilFunc,
   AmbientLight,
   Box3,
+  BufferAttribute,
+  BufferGeometry,
   Color,
   DirectionalLight,
   DoubleSide,
@@ -17,6 +19,7 @@ import {
   PerspectiveCamera,
   Plane,
   PointLight,
+  Points,
   PointsMaterial,
   Quaternion,
   ReplaceStencilOp,
@@ -51,6 +54,10 @@ import type {
 import { ObjectGizmo, type GizmoHit } from './ObjectGizmo';
 import type { SurfaceHit } from './SurfaceHit';
 import type { ProjectedPaintMesh } from './PaintProjection';
+import type {
+  GeometrySnapCandidate,
+  GeometrySnapTarget
+} from '../editor/snapping';
 import {
   CameraRig,
   type AxisProjection,
@@ -159,6 +166,9 @@ export class ViewportRenderer {
   private readonly cameraOrbitGizmo = new CameraOrbitGizmo();
   private readonly annotations: AnnotationOverlay;
 
+  private readonly snapMarkerGeometry = new BufferGeometry();
+  private readonly snapMarkerMaterial: PointsMaterial;
+  private readonly snapMarker: Points;
   private readonly vertexMaterial: PointsMaterial;
   private readonly selectedVertexMaterial: PointsMaterial;
   private readonly pickingMaterial: MeshBasicMaterial;
@@ -415,6 +425,26 @@ export class ViewportRenderer {
     this.scene.add(this.lightGizmos.group);
     this.scene.add(this.cameraGizmos.group);
     this.scene.add(this.cameraOrbitGizmo.group);
+
+    this.snapMarkerGeometry.setAttribute(
+      'position',
+      new BufferAttribute(new Float32Array(3), 3)
+    );
+    this.snapMarkerMaterial = new PointsMaterial({
+      color: theme.accent.color,
+      size: 12,
+      sizeAttenuation: false,
+      depthTest: false,
+      depthWrite: false,
+      transparent: true,
+      opacity: 0.95,
+      toneMapped: false
+    });
+    this.snapMarker = new Points(this.snapMarkerGeometry, this.snapMarkerMaterial);
+    this.snapMarker.name = 'loupoli-snap-marker';
+    this.snapMarker.visible = false;
+    this.snapMarker.renderOrder = 10;
+    this.scene.add(this.snapMarker);
 
     this.resizeObserver = new ResizeObserver(this.handleWindowResize);
     // Observe the canvas itself, not its parent: the UV split changes the
@@ -779,6 +809,7 @@ export class ViewportRenderer {
     const previousCameras = this.cameraGizmos.group.visible;
     const previousOrbit = this.cameraOrbitGizmo.group.visible;
     const previousAnnotations = this.annotations.group.visible;
+    const previousSnapMarker = this.snapMarker.visible;
     const previousClear = this.renderer.getClearColor(new Color());
     const previousClearAlpha = this.renderer.getClearAlpha();
     const views = [...this.nodeViews.values()];
@@ -798,6 +829,7 @@ export class ViewportRenderer {
     this.cameraGizmos.group.visible = false;
     this.cameraOrbitGizmo.group.visible = false;
     this.annotations.group.visible = false;
+    this.snapMarker.visible = false;
 
     const target = new WebGLRenderTarget(width, height, {
       depthBuffer: true,
@@ -864,6 +896,7 @@ export class ViewportRenderer {
       this.cameraGizmos.group.visible = previousCameras;
       this.cameraOrbitGizmo.group.visible = previousOrbit;
       this.annotations.group.visible = previousAnnotations;
+      this.snapMarker.visible = previousSnapMarker;
       for (const view of views) {
         view.setCleanRender(false);
         view.setOutlineResolution(this.viewportCssWidth, this.viewportCssHeight);
@@ -1743,6 +1776,58 @@ export class ViewportRenderer {
     );
   }
 
+  /**
+   * Find the nearest geometry snap target across visible mesh objects.
+   * Coordinates are CSS client coordinates; only the owning canvas is tested.
+   */
+  findSnapCandidate(
+    clientX: number,
+    clientY: number,
+    target: GeometrySnapTarget,
+    excludeNodeIds: ReadonlySet<string> = new Set()
+  ): GeometrySnapCandidate | null {
+    const rect = this.canvas.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) {
+      return null;
+    }
+    const localX = clientX - rect.left;
+    const localY = clientY - rect.top;
+    let best: GeometrySnapCandidate | null = null;
+    for (const [id, view] of this.nodeViews) {
+      if (
+        excludeNodeIds.has(id) ||
+        view.node.reference ||
+        !view.group.visible
+      ) {
+        continue;
+      }
+      const candidate = view.findSnapCandidate(
+        this.cameraRig.camera,
+        this.viewportCssWidth,
+        this.viewportCssHeight,
+        localX,
+        localY,
+        target
+      );
+      if (
+        candidate &&
+        (best === null || candidate.distancePx < best.distancePx)
+      ) {
+        best = candidate;
+      }
+    }
+    return best;
+  }
+
+  /** Show or hide the snap target marker during a transform. */
+  setSnapCandidate(point: Vector3 | null): void {
+    this.snapMarker.visible = point !== null;
+    if (point) {
+      this.snapMarker.position.copy(point);
+    }
+    this.schedule();
+  }
+
   /** World-space position of a vertex on the active node. */
   getVertexWorldPosition(vertex: number): Vector3 {
     const view = this.activeView();
@@ -1967,6 +2052,9 @@ export class ViewportRenderer {
 
     this.vertexMaterial.dispose();
     this.selectedVertexMaterial.dispose();
+    this.snapMarkerGeometry.dispose();
+    this.snapMarkerMaterial.dispose();
+    this.scene.remove(this.snapMarker);
     this.pickingMaterial.dispose();
     this.outlineMaskMaterial.dispose();
     this.selectedEdgeMaterial.dispose();
@@ -2326,6 +2414,7 @@ export class ViewportRenderer {
 
     this.vertexMaterial.size = 7 * this.pixelRatio;
     this.selectedVertexMaterial.size = 13 * this.pixelRatio;
+    this.snapMarkerMaterial.size = 12 * this.pixelRatio;
 
     // setSize clears the drawing buffer. Render synchronously so a pointer-move
     // resize never leaves a blank frame before the next animation-frame paint.

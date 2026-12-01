@@ -47,6 +47,8 @@ const INITIAL_SNAPSHOT: EditorSnapshot = {
   lassoMode: false,
   lassoPath: [],
   snapEnabled: false,
+  geometrySnapEnabled: true,
+  geometrySnapTarget: 'auto',
   snapStep: 0.1,
   uvSnapStep: 0.01,
   rotationSnapStep: 15,
@@ -352,6 +354,16 @@ export class EditorSession {
 
   setSnapEnabled(enabled: boolean): void {
     this.runtime?.setSnapEnabled(enabled);
+  }
+
+  setGeometrySnapEnabled(enabled: boolean): void {
+    this.runtime?.setGeometrySnapEnabled(enabled);
+  }
+
+  setGeometrySnapTarget(
+    target: import('./snapping').GeometrySnapTarget
+  ): void {
+    this.runtime?.setGeometrySnapTarget(target);
   }
 
   setSnapStep(step: number): void {

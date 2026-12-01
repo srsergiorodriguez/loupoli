@@ -35,6 +35,14 @@ import type { ViewportMaterials } from './materials';
 import type { FogSettings } from './fog';
 import type { SurfaceHit } from './SurfaceHit';
 import type { ProjectedPaintMesh } from './PaintProjection';
+import {
+  acceptsSnapKind,
+  nearestPointOnSegment2D,
+  snapKindBias,
+  type GeometrySnapCandidate,
+  type GeometrySnapKind,
+  type GeometrySnapTarget
+} from '../editor/snapping';
 
 /** Shared materials supplied by the viewport to every node view. */
 export interface NodeViewSharedMaterials {
@@ -1246,6 +1254,189 @@ export class MeshNodeView {
       data: data.subarray(0, write),
       vertexCount: write / 6
     };
+  }
+
+  /**
+   * Find the closest on-screen vertex, edge, midpoint, or face-center target.
+   *
+   * Candidate points are converted back to world space. The returned distance
+   * includes only a small kind-priority bias; thresholding uses the raw screen
+   * distance so a biased face can never win outside the snap radius.
+   */
+  findSnapCandidate(
+    camera: Camera,
+    width: number,
+    height: number,
+    screenX: number,
+    screenY: number,
+    target: GeometrySnapTarget,
+    thresholdPx = 16
+  ): GeometrySnapCandidate | null {
+    if (width <= 0 || height <= 0) {
+      return null;
+    }
+    this.group.updateMatrixWorld(true);
+    const rect = { width, height } as DOMRect;
+    const projected = new Array<ProjectedPoint | null>(this.mesh.vertexCount);
+    for (let vertex = 0; vertex < this.mesh.vertexCount; vertex += 1) {
+      const offset = vertex * 3;
+      const world = new Vector3(
+        this.mesh.positions[offset],
+        this.mesh.positions[offset + 1],
+        this.mesh.positions[offset + 2]
+      ).applyMatrix4(this.group.matrixWorld);
+      projected[vertex] = this.projectWorld(world, camera, rect);
+    }
+
+    let best: GeometrySnapCandidate | null = null;
+    let bestScore = Number.POSITIVE_INFINITY;
+    const consider = (
+      kind: GeometrySnapKind,
+      point: Vector3,
+      screen: ProjectedPoint,
+      rawDistance: number
+    ): void => {
+      if (
+        rawDistance > thresholdPx ||
+        !acceptsSnapKind(kind, target) ||
+        Math.abs(screen.x - screenX) > thresholdPx ||
+        Math.abs(screen.y - screenY) > thresholdPx
+      ) {
+        return;
+      }
+      const distancePx = rawDistance + snapKindBias(kind);
+      if (distancePx >= bestScore) {
+        return;
+      }
+      best = {
+        kind,
+        nodeId: this.node.id,
+        point,
+        screenX: screen.x,
+        screenY: screen.y,
+        distancePx
+      };
+      bestScore = distancePx;
+    };
+
+    for (let vertex = 0; vertex < this.mesh.vertexCount; vertex += 1) {
+      const screen = projected[vertex];
+      if (!screen) {
+        continue;
+      }
+      const offset = vertex * 3;
+      const point = new Vector3(
+        this.mesh.positions[offset],
+        this.mesh.positions[offset + 1],
+        this.mesh.positions[offset + 2]
+      ).applyMatrix4(this.group.matrixWorld);
+      consider(
+        'vertex',
+        point,
+        screen,
+        Math.hypot(screen.x - screenX, screen.y - screenY)
+      );
+    }
+
+    for (let edge = 0; edge < this.mesh.edgeCount; edge += 1) {
+      const half = this.mesh.edgeHalfEdge[edge];
+      const start = this.mesh.heOrigin[half];
+      const end = this.mesh.heOrigin[this.mesh.heNext[half]];
+      const a = projected[start];
+      const b = projected[end];
+      if (!a || !b) {
+        continue;
+      }
+      const nearest = nearestPointOnSegment2D(
+        screenX,
+        screenY,
+        a.x,
+        a.y,
+        b.x,
+        b.y
+      );
+      if (acceptsSnapKind('edge', target)) {
+        const startLocal = new Vector3(
+          this.mesh.positions[start * 3],
+          this.mesh.positions[start * 3 + 1],
+          this.mesh.positions[start * 3 + 2]
+        );
+        const endLocal = new Vector3(
+          this.mesh.positions[end * 3],
+          this.mesh.positions[end * 3 + 1],
+          this.mesh.positions[end * 3 + 2]
+        );
+        const point = startLocal
+          .lerp(endLocal, nearest.t)
+          .applyMatrix4(this.group.matrixWorld);
+        consider(
+          'edge',
+          point,
+          { x: a.x + (b.x - a.x) * nearest.t, y: a.y + (b.y - a.y) * nearest.t, z: 0 },
+          nearest.distance
+        );
+      }
+      if (acceptsSnapKind('midpoint', target)) {
+        const mid = new Vector3(
+          (a.x + b.x) / 2,
+          (a.y + b.y) / 2,
+          0
+        );
+        const startLocal = new Vector3(
+          this.mesh.positions[start * 3],
+          this.mesh.positions[start * 3 + 1],
+          this.mesh.positions[start * 3 + 2]
+        );
+        const endLocal = new Vector3(
+          this.mesh.positions[end * 3],
+          this.mesh.positions[end * 3 + 1],
+          this.mesh.positions[end * 3 + 2]
+        );
+        const point = startLocal
+          .add(endLocal)
+          .multiplyScalar(0.5)
+          .applyMatrix4(this.group.matrixWorld);
+        consider(
+          'midpoint',
+          point,
+          mid,
+          Math.hypot(mid.x - screenX, mid.y - screenY)
+        );
+      }
+    }
+
+    if (acceptsSnapKind('face', target)) {
+      for (let face = 0; face < this.mesh.faceCount; face += 1) {
+        const start = this.mesh.faceHalfEdge[face];
+        let half = start;
+        const center = new Vector3();
+        let count = 0;
+        do {
+          const vertex = this.mesh.heOrigin[half];
+          center.x += this.mesh.positions[vertex * 3];
+          center.y += this.mesh.positions[vertex * 3 + 1];
+          center.z += this.mesh.positions[vertex * 3 + 2];
+          count += 1;
+          half = this.mesh.heNext[half];
+        } while (half !== start);
+        if (count === 0) {
+          continue;
+        }
+        center.multiplyScalar(1 / count).applyMatrix4(this.group.matrixWorld);
+        const screen = this.projectWorld(center, camera, rect);
+        if (!screen) {
+          continue;
+        }
+        consider(
+          'face',
+          center,
+          screen,
+          Math.hypot(screen.x - screenX, screen.y - screenY)
+        );
+      }
+    }
+
+    return best;
   }
 
   /**

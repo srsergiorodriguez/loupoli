@@ -73,6 +73,8 @@ The editor layer owns decisions. The document layer is plain data plus determini
 | Commands / history | `src/lib/editor/commands/`, `History.ts` |
 | Multi-node viewport | `src/lib/render/ViewportRenderer.ts`, `MeshNodeView.ts` |
 | Picking and overlays | `MeshNodeView` vertex/edge/face paths |
+| Projection and viewport camera | `CameraRig.ts`, `ViewportRenderer.ts` |
+| Geometry snapping | `editor/snapping.ts`, `MeshNodeView.findSnapCandidate`, `ViewportRenderer.findSnapCandidate` |
 | Autosave journal | `src/lib/project/AutosaveService.ts`, `journal.ts` |
 | `.lpoli` codec | `src/lib/project/lpoly.ts` |
 | Browser/native files | `src/lib/platform/projectFiles.ts`, `src-tauri/src/lib.rs` |

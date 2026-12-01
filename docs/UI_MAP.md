@@ -27,7 +27,7 @@ This is the authoritative map of the application shell. New controls must be ass
 | **Render Preview** | Always-open live output inside PaneHost | Dimensions/upscale/frame header, play/pause, live canvas; camera and scene edits refresh it |
 | **Inspector** | Properties of the active object/selection/context | Capability-filtered Inspector Sections, ordered per workspace |
 | **Action Dock** | One-shot topology actions; UV seam toggle | Model: Extrude (face region or boundary edges), Inset, Bevel (selected interior edges or every edge of selected faces), Loop Cut, Loop Slide (selected loop), Subdivide (selected edges/faces or whole mesh; cuts and smoothness dialog). UV: **Seams** toggle for selected UV edges. |
-| **Status Bar** | Persistent status | Context hint, mesh counts, and snap state; no renderer internals |
+| **Status Bar** | Persistent status | Context hint, mesh counts, snap state, and the Snap popover for master snapping, grid step, geometry toggle, and geometry target; no renderer internals |
 | **Job Strip** | Active long operation | Top-center progress, completed/total, percent, and Cancel for frame, video, atlas, and lighting-bake jobs |
 | **Settings & Information** | Full-space application modal | **General** (display units, background autosave, paint edge bleed, session summary), **Guide** (workspace documentation and shortcuts), **Licenses** (source, sample assets, and dependencies), **About** (version/author/attribution) |
 | **Notifications** | Operation feedback | Bottom-center toast stack: transient results auto-dismiss after 4.2 s (errors 7 s), plus dismissible persistent project errors. Recovery uses the separate actionable top banner. |
@@ -39,7 +39,9 @@ This is the authoritative map of the application shell. New controls must be ass
 - **Seam overlay** — 3D seams appear only in the UV workspace; the UV canvas always shows seams.
 - **PaneHeader** — one 44 px title row with active dot, detail, meta, optional pane actions, and shared hide/maximize controls.
 - **PaneToolbar** — optional second row for pane-specific commands, such as UV operations.
-- **View Actions** — Frame and Home in a vertical cluster left of the View Gizmo.
+- **View Actions** — Frame, Home, perspective/orthographic toggle, and Annotate in a vertical cluster left of the View Gizmo.
+- **Snap Popover** — status-bar anchored dialog with master Snapping, Geometry, target kind (Auto/Vertex/Edge/Midpoint/Face center), world grid step, UV, rotation, and scale steps.
+- **Snap Marker** — transient lime point at the active geometry target during object, element, and vertex moves; hidden in clean renders.
 - **View Gizmo** — signed axis endpoints and center frame.
 - **UV Toolbar** — UV-only operations: U/V locks, Sync 3D, Pin, Unpin, Unwrap selected/all, Project from view, Stack, Mirror stack, pixel grid, Fit, Clamp.
 - **UV Canvas** — charts, texture, picking, lasso, paint, and the 2D U/V transform gizmo with a center uniform-scale circle and rotation ring.

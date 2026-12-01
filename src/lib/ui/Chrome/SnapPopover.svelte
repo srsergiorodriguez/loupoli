@@ -60,9 +60,33 @@
     <span class="snap-meta">Session</span>
   </div>
   <Switch
-    label="Grid snap"
+    label="Snapping"
+    description="Grid rounding and geometry targets."
     checked={session.snapshot.snapEnabled}
     onChange={(value) => session.setSnapEnabled(value)}
+  />
+  <Switch
+    label="Geometry"
+    description="Snap to vertices, edges, midpoints, or face centers."
+    checked={session.snapshot.geometrySnapEnabled}
+    disabled={!session.snapshot.snapEnabled}
+    onChange={(value) => session.setGeometrySnapEnabled(value)}
+  />
+  <SelectField
+    label="Target"
+    value={session.snapshot.geometrySnapTarget}
+    options={[
+      { value: 'auto', label: 'Auto (nearest)' },
+      { value: 'vertex', label: 'Vertex' },
+      { value: 'edge', label: 'Edge' },
+      { value: 'midpoint', label: 'Midpoint' },
+      { value: 'face', label: 'Face center' }
+    ]}
+    disabled={!session.snapshot.snapEnabled || !session.snapshot.geometrySnapEnabled}
+    onChange={(value) =>
+      session.setGeometrySnapTarget(
+        value as import('../../editor/snapping').GeometrySnapTarget
+      )}
   />
   <SelectField
     label={`World (${LENGTH_UNIT_LABELS[session.snapshot.lengthUnit]})`}
@@ -101,8 +125,10 @@
     onChange={(value) => session.setScaleSnapStep(Number(value))}
   />
   <p class="snap-hint">
-    World applies to object and vertex moves and action amounts. UV, rotation,
-    and scale factors have independent steps.
+    World applies to grid rounding, object and vertex moves, and action
+    amounts. Geometry takes priority when a target lies inside the snap radius;
+    Auto prefers vertices, then midpoints, edges, and face centers. UV,
+    rotation, and scale factors have independent steps.
   </p>
 </div>
 

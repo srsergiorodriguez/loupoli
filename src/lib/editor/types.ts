@@ -1,4 +1,5 @@
 import type { AxisProjection } from '../render/CameraRig';
+import type { GeometrySnapTarget } from './snapping';
 import type { RenderEffect } from '../render/effects';
 import type { DeformAxis, DeformValues } from '../animation/AnimationDeform';
 import type { PaintSelectionMode, PaintSelectionStats } from '../paint/PaintSelection';
@@ -328,6 +329,8 @@ export interface EditorSnapshot {
   readonly lassoMode: boolean;
   readonly lassoPath: readonly (readonly [number, number])[];
   readonly snapEnabled: boolean;
+  readonly geometrySnapEnabled: boolean;
+  readonly geometrySnapTarget: GeometrySnapTarget;
   readonly snapStep: number;
   readonly uvSnapStep: number;
   readonly rotationSnapStep: number;

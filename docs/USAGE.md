@@ -99,7 +99,8 @@ The Pencil toggle sits before Snap in the status bar and is stored in `localStor
 | Deform / Noise Displace / Weld | Add from the Modifiers section. Deform twists, bends, or tapers; Noise Displace moves vertices along normals with seeded noise; Weld merges nearby vertices. Each supports per-modifier Apply. |
 | Type a number during an action | Exact amount: selected length unit for Extrude and Bevel, percent for Inset and Loop position. Enter applies. |
 | Vertex / Edge / Face buttons | Switch selection mode with the geometric mode icons; 1 / 2 / 3 are the keyboard shortcuts. |
-| Shift+Tab | Toggle grid snapping. |
+| Shift+Tab | Toggle snapping. The status bar opens the popover for the grid step, geometry on/off, and geometry target (Auto, Vertex, Edge, Midpoint, Face center). Geometry wins when a visible target is within 16 CSS px; otherwise grid rounding applies. |
+| Geometry snapping | Enable Snapping and Geometry in the status-bar popover. Move the object origin or selection median near a vertex, edge, midpoint, or face center on another visible object; a lime marker confirms the target. Direct vertex drags use the same targets. |
 | Two-finger tap over a pane | Undo while a pane, such as UV or Paint, has focus. |
 | O | Toggle perspective and orthographic viewport projection. The toggle sits with Frame/Home/Annotate; axis views remain true orthographic when enabled. |
 | Set origin | In Transform, use **Bottom**, **Center**, or **Selection** to move the local origin without moving geometry. Selection requires a vertex/edge/face selection. Linked copies share the origin and compensate their transforms. |

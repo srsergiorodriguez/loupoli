@@ -211,6 +211,7 @@ import {
   type SelectionSnapshot
 } from './commands/SelectionCommand';
 import { ElementSelection } from './ElementSelection';
+import type { GeometrySnapTarget, GeometrySnapCandidate } from './snapping';
 import { History, type HistoryEvent } from './History';
 import { CreateMeshNodeCommand } from './commands/CreateMeshNodeCommand';
 import {
@@ -748,6 +749,8 @@ export class EditorRuntime {
   private actionDrag: ActionDrag | null = null;
   private lastLoopCut: LastLoopCut | null = null;
   private snapEnabled = false;
+  private geometrySnapEnabled = true;
+  private geometrySnapTarget: GeometrySnapTarget = 'auto';
   private snapStep = 0.1;
   private projectionMode: 'perspective' | 'orthographic' = 'perspective';
   private uvSnapStep = 0.01;
@@ -1203,6 +1206,8 @@ export class EditorRuntime {
       lassoMode: this.lassoMode,
       lassoPath: this.lassoPath.map((point) => [point[0], point[1]] as const),
       snapEnabled: this.snapEnabled,
+      geometrySnapEnabled: this.geometrySnapEnabled,
+      geometrySnapTarget: this.geometrySnapTarget,
       snapStep: this.snapStep,
       uvSnapStep: this.uvSnapStep,
       rotationSnapStep: this.rotationSnapStep,
@@ -2757,6 +2762,27 @@ export class EditorRuntime {
       return;
     }
     this.snapEnabled = enabled;
+    if (!enabled) {
+      this.clearSnapMarker();
+    }
+    this.publish();
+  }
+
+  /** Enable or disable geometry target snapping independently of the master. */
+  setGeometrySnapEnabled(enabled: boolean): void {
+    if (this.geometrySnapEnabled === enabled) {
+      return;
+    }
+    this.geometrySnapEnabled = enabled;
+    this.publish();
+  }
+
+  /** Select which geometry target the snap engine prefers. */
+  setGeometrySnapTarget(target: GeometrySnapTarget): void {
+    if (this.geometrySnapTarget === target) {
+      return;
+    }
+    this.geometrySnapTarget = target;
     this.publish();
   }
 
@@ -16010,6 +16036,13 @@ export class EditorRuntime {
       return;
     }
 
+    const geometryCandidate = this.axisLock
+      ? (this.clearSnapMarker(), null)
+      : this.geometrySnapCandidate(
+          sample.clientX,
+          sample.clientY,
+          new Set([this.drag.node.id])
+        );
     let world: Vector3;
     if (this.axisLock) {
       const ray = this.renderer.getPointerRay(sample.clientX, sample.clientY);
@@ -16052,7 +16085,9 @@ export class EditorRuntime {
         return;
       }
       world = hit.add(this.drag.offset);
-      if (this.snapEnabled) {
+      if (geometryCandidate) {
+        world = geometryCandidate.point.clone();
+      } else if (this.snapEnabled) {
         world.set(
           snapScalar(world.x, this.snapStep),
           snapScalar(world.y, this.snapStep),
@@ -16136,6 +16171,7 @@ export class EditorRuntime {
 
     const drag = this.drag;
     this.drag = null;
+    this.clearSnapMarker();
     if (!drag.moved) {
       this.publish();
       return;
@@ -16224,6 +16260,7 @@ export class EditorRuntime {
     if (this.gizmoDrag) {
       const drag = this.gizmoDrag;
       this.gizmoDrag = null;
+      this.clearSnapMarker();
       drag.target.setTransform(drag.restBefore);
       if (drag.animationTargetKind !== null) {
         this.applyAnimationPose();
@@ -16239,6 +16276,7 @@ export class EditorRuntime {
     }
     const drag = this.drag;
     this.drag = null;
+    this.clearSnapMarker();
     drag.node.mesh.setVertexPosition(drag.vertex, drag.original);
     if (drag.inverseLinear) {
       this.syncScene();
@@ -16730,6 +16768,64 @@ export class EditorRuntime {
     return (modal.lastX - modal.startX - (modal.lastY - modal.startY)) * 0.5;
   }
 
+  /** Find a geometry target under the pointer and update the marker. */
+  private geometrySnapCandidate(
+    clientX: number,
+    clientY: number,
+    exclude: ReadonlySet<string> = new Set()
+  ): GeometrySnapCandidate | null {
+    if (
+      !this.snapEnabled ||
+      !this.geometrySnapEnabled ||
+      this.activeEditor !== '3d'
+    ) {
+      this.renderer.setSnapCandidate(null);
+      return null;
+    }
+    const candidate = this.renderer.findSnapCandidate(
+      clientX,
+      clientY,
+      this.geometrySnapTarget,
+      exclude
+    );
+    this.renderer.setSnapCandidate(candidate?.point ?? null);
+    return candidate;
+  }
+
+  /** Exclude a transformed object (or group children) from self-snapping. */
+  private snapExclusionsFor(target: MeshNode | SceneGroup): ReadonlySet<string> {
+    if ('primitive' in target) {
+      return new Set([target.id]);
+    }
+    return new Set(
+      this.document.nodes
+        .filter((node) => node.parentId === target.id)
+        .map((node) => node.id)
+    );
+  }
+
+  /** Convert a world snap point to a transform's parent-local position. */
+  private snapPositionFor(
+    world: Vector3,
+    target: MeshNode | SceneGroup
+  ): [number, number, number] {
+    if ('primitive' in target && target.parentId !== null) {
+      const parent = this.document.getGroup(target.parentId);
+      if (parent) {
+        const local = world
+          .clone()
+          .applyMatrix4(transformMatrix(parent.transform).invert());
+        return [local.x, local.y, local.z];
+      }
+    }
+    return [world.x, world.y, world.z];
+  }
+
+  /** Clear any transient snap marker before committing or cancelling. */
+  private clearSnapMarker(): void {
+    this.renderer.setSnapCandidate(null);
+  }
+
   private updateModalTransform(): void {
     const modal = this.modalTransform;
     if (!modal) {
@@ -16752,6 +16848,14 @@ export class EditorRuntime {
         : axisVector.clone()
       : null;
     let value = 0;
+    const geometryCandidate =
+      modal.kind === 'translate' && numeric === null
+        ? this.geometrySnapCandidate(
+            modal.lastX,
+            modal.lastY,
+            this.snapExclusionsFor(modal.target)
+          )
+        : (this.clearSnapMarker(), null);
 
     if (modal.element) {
       modal.value = this.updateElementModal(
@@ -16783,7 +16887,16 @@ export class EditorRuntime {
           numeric !== null
             ? numeric
             : worldDelta.dot(axisWorld);
-        if (numeric === null && this.snapEnabled) {
+        if (geometryCandidate) {
+          const projected = modal.origin
+            .clone()
+            .addScaledVector(
+              axisWorld,
+              geometryCandidate.point.clone().sub(modal.origin).dot(axisWorld)
+            );
+          amount = projected.clone().sub(modal.origin).dot(axisWorld);
+          this.renderer.setSnapCandidate(projected);
+        } else if (numeric === null && this.snapEnabled) {
           amount = snapScalar(amount, this.snapStep);
         }
         const localDirection = axisWorld
@@ -16803,7 +16916,12 @@ export class EditorRuntime {
           modal.before.position[1] + localDelta.y,
           modal.before.position[2] + localDelta.z
         ];
-        if (this.snapEnabled) {
+        if (geometryCandidate) {
+          next.position = this.snapPositionFor(
+            geometryCandidate.point,
+            modal.target
+          );
+        } else if (this.snapEnabled) {
           next.position = next.position.map((component) =>
             snapScalar(component, this.snapStep)
           ) as [number, number, number];
@@ -16884,6 +17002,14 @@ export class EditorRuntime {
       (position) => [...position] as Vec3
     );
     let value = 0;
+    const geometryCandidate =
+      modal.kind === 'translate' && numeric === null
+        ? this.geometrySnapCandidate(
+            modal.lastX,
+            modal.lastY,
+            new Set([element.node.id])
+          )
+        : (this.clearSnapMarker(), null);
 
     if (modal.kind === 'translate') {
       const hit =
@@ -16896,7 +17022,24 @@ export class EditorRuntime {
       if (axisVector && axisWorld) {
         let amount =
           numeric !== null ? numeric : worldDelta.dot(axisWorld);
-        if (numeric === null && this.snapEnabled) {
+        if (geometryCandidate) {
+          const pivotWorld = new Vector3(
+            element.pivot[0],
+            element.pivot[1],
+            element.pivot[2]
+          ).applyMatrix4(element.worldMatrix);
+          const projected = pivotWorld
+            .clone()
+            .addScaledVector(
+              axisWorld,
+              geometryCandidate.point
+                .clone()
+                .sub(pivotWorld)
+                .dot(axisWorld)
+            );
+          amount = projected.clone().sub(pivotWorld).dot(axisWorld);
+          this.renderer.setSnapCandidate(projected);
+        } else if (numeric === null && this.snapEnabled) {
           amount = snapScalar(amount, this.snapStep);
         }
         const localDirection =
@@ -16915,7 +17058,16 @@ export class EditorRuntime {
         const localDelta = worldDelta
           .clone()
           .applyMatrix3(element.inverseWorldLinear);
-        if (this.snapEnabled) {
+        if (geometryCandidate) {
+          const target = geometryCandidate.point
+            .clone()
+            .applyMatrix4(element.inverseWorld);
+          localDelta.set(
+            target.x - element.pivot[0],
+            target.y - element.pivot[1],
+            target.z - element.pivot[2]
+          );
+        } else if (this.snapEnabled) {
           localDelta.set(
             snapScalar(localDelta.x, this.snapStep),
             snapScalar(localDelta.y, this.snapStep),
@@ -17055,6 +17207,7 @@ export class EditorRuntime {
       return;
     }
     this.modalTransform = null;
+    this.clearSnapMarker();
     if (modal.element) {
       const element = modal.element;
       const after = element.vertices.map((vertex) =>
@@ -17123,6 +17276,7 @@ export class EditorRuntime {
       return;
     }
     this.modalTransform = null;
+    this.clearSnapMarker();
     if (modal.element) {
       for (let index = 0; index < modal.element.vertices.length; index += 1) {
         modal.element.node.mesh.setVertexPosition(
@@ -17283,6 +17437,14 @@ export class EditorRuntime {
     const positions: Vec3[] = drag.before.map(
       (position) => [...position] as Vec3
     );
+    const geometryCandidate =
+      drag.mode === 'translate'
+        ? this.geometrySnapCandidate(
+            sample.clientX,
+            sample.clientY,
+            new Set([drag.node.id])
+          )
+        : (this.clearSnapMarker(), null);
     if (drag.mode === 'translate') {
       if (drag.axis === 'view') {
         if (!drag.plane || !drag.startHit) {
@@ -17292,10 +17454,19 @@ export class EditorRuntime {
         if (!point) {
           return;
         }
-        const localDelta = point
+        let localDelta = point
           .sub(drag.startHit)
           .applyMatrix3(drag.inverseWorldLinear);
-        if (this.snapEnabled) {
+        if (geometryCandidate) {
+          const target = geometryCandidate.point
+            .clone()
+            .applyMatrix4(drag.inverseWorld);
+          localDelta = new Vector3(
+            target.x - drag.pivot[0],
+            target.y - drag.pivot[1],
+            target.z - drag.pivot[2]
+          );
+        } else if (this.snapEnabled) {
           localDelta.set(
             snapScalar(localDelta.x, this.snapStep),
             snapScalar(localDelta.y, this.snapStep),
@@ -17322,7 +17493,19 @@ export class EditorRuntime {
           return;
         }
         let delta = parameter - drag.startParameter;
-        if (this.snapEnabled) {
+        if (geometryCandidate) {
+          const projected = drag.origin
+            .clone()
+            .addScaledVector(
+              drag.axisWorld,
+              geometryCandidate.point
+                .clone()
+                .sub(drag.origin)
+                .dot(drag.axisWorld)
+            );
+          delta = projected.clone().sub(drag.origin).dot(drag.axisWorld);
+          this.renderer.setSnapCandidate(projected);
+        } else if (this.snapEnabled) {
           delta = snapScalar(delta, this.snapStep);
         }
         const localDelta = drag.axisWorld
@@ -17495,6 +17678,7 @@ export class EditorRuntime {
       return;
     }
     this.selectionGizmoDrag = null;
+    this.clearSnapMarker();
     const after = drag.vertices.map((vertex) =>
       drag.node.mesh.getVertexPosition(vertex)
     );
@@ -17531,6 +17715,7 @@ export class EditorRuntime {
       return;
     }
     this.selectionGizmoDrag = null;
+    this.clearSnapMarker();
     for (let index = 0; index < drag.vertices.length; index += 1) {
       drag.node.mesh.setVertexPosition(drag.vertices[index], drag.before[index]);
     }
@@ -17647,6 +17832,14 @@ export class EditorRuntime {
       return;
     }
     const next = this.cloneTransform(drag.before);
+    const geometryCandidate =
+      drag.mode === 'translate'
+        ? this.geometrySnapCandidate(
+            sample.clientX,
+            sample.clientY,
+            this.snapExclusionsFor(drag.target)
+          )
+        : (this.clearSnapMarker(), null);
 
     if (drag.mode === 'translate') {
       if (!drag.axisWorld) {
@@ -17658,7 +17851,19 @@ export class EditorRuntime {
       }
       let delta = parameter - drag.startParameter;
       let worldDelta = drag.axisWorld.clone().multiplyScalar(delta);
-      if (this.snapEnabled) {
+      if (geometryCandidate) {
+        const projected = drag.origin
+          .clone()
+          .addScaledVector(
+            drag.axisWorld,
+            geometryCandidate.point
+              .clone()
+              .sub(drag.origin)
+              .dot(drag.axisWorld)
+          );
+        worldDelta = projected.clone().sub(drag.origin);
+        this.renderer.setSnapCandidate(projected);
+      } else if (this.snapEnabled) {
         const components = [
           Math.abs(drag.axisWorld.x),
           Math.abs(drag.axisWorld.y),
@@ -17812,6 +18017,7 @@ export class EditorRuntime {
       return;
     }
     this.gizmoDrag = null;
+    this.clearSnapMarker();
     const after = this.cloneTransform(drag.target.transform);
     const changed =
       drag.dragged ||

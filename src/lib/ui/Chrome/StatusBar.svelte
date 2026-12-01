@@ -53,7 +53,7 @@
       aria-expanded={snapOpen}
       aria-haspopup="dialog"
       aria-keyshortcuts="Shift+Tab"
-      title={`Grid snapping — ${shortcut('snap').display}`}
+      title={`Snapping — ${shortcut('snap').display}`}
       onclick={() => (snapOpen = !snapOpen)}
     >
       <span class="snap-dot" aria-hidden="true"></span>
