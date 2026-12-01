@@ -99,7 +99,7 @@ Camera-targeted modulators are authored in Render:
 - Orbit pivot as a Vector3, radius, height, angular rate, and phase
 - The active camera's frustum and the Render preview provide framing feedback
 - An orbit ring, pivot marker, and radial stem show the path in free camera editing
-- **Show timeline** reveals the shared clip timeline; entering Render, adding camera animation, or adding an orbit modulator does not reveal it automatically
+- **Show timeline** reveals the shared clip timeline only for the current Render/Light visit. Every entry resets it to hidden; entering Render, adding camera animation, or adding an orbit modulator does not reveal it automatically
 
 Camera orbit moves the camera around the pivot and keeps it aimed at the pivot. Object-targeted modulators remain in Animate, while the timeline is shared.
 

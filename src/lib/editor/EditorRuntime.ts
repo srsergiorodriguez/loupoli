@@ -3199,6 +3199,12 @@ export class EditorRuntime {
       // closeUvView() resets the workspace to Model; restore the requested
       // workspace after closing a pane that was open on entry.
       this.workspace = workspace;
+      if (workspace === 'light' || workspace === 'render') {
+        // The shared clip timeline is an explicit inspection surface outside
+        // Animate. Do not carry a previous workspace's timeline toggle into a
+        // fresh Light/Render entry.
+        this.timelineVisible = false;
+      }
       this.applyWorkspaceShading(workspace);
       this.syncScene();
       if (workspace === 'light') {
