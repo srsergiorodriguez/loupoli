@@ -473,6 +473,7 @@ export function bevelEdges(
 
   // One chamfer quad per selected edge. The endpoints are the single offset
   // points contributed by each adjacent face at the edge's two endpoints.
+  const chamferSeamSegments = new Map<number, readonly (readonly [Vec3, Vec3])[]>();
   for (const edge of selected) {
     const halfEdge = selectedHalfEdges.get(edge);
     if (halfEdge === undefined) {
@@ -487,6 +488,15 @@ export function bevelEdges(
     const firstEnd = replacementFor(firstFace, end);
     const secondStart = replacementFor(secondFace, end);
     const secondEnd = replacementFor(secondFace, start);
+    if (mesh.isEdgeSeam(edge)) {
+      // A beveled seam edge has no single successor. Follow Blender's seam
+      // propagation and mark both long chamfer boundaries, keeping the new
+      // chamfer strip in its own UV island instead of guessing one side.
+      chamferSeamSegments.set(edge, [
+        [firstStart.position, firstEnd.position],
+        [secondEnd.position, secondStart.position]
+      ]);
+    }
     newFaces.push(faces.length);
     faces.push({
       material: mesh.faceMaterial[firstFace],
@@ -549,5 +559,67 @@ export function bevelEdges(
   }
 
   const result = HalfEdgeMesh.fromPolygons(faces);
+
+  // Carry seams across surviving unselected edges. Beveling shortens every
+  // unselected edge that meets a beveled vertex, so matching whole source
+  // segments is not enough; map each endpoint to its offset point and find the
+  // corresponding shorter edge in the rebuilt mesh.
+  const sourceKey = (position: Vec3): string =>
+    `${Math.fround(position[0])}|${Math.fround(position[1])}|${Math.fround(position[2])}`;
+  const resultVertices = new Map<string, number>();
+  for (let vertex = 0; vertex < result.vertexCount; vertex += 1) {
+    resultVertices.set(sourceKey(result.getVertexPosition(vertex)), vertex);
+  }
+  const resultEdgeBetween = (a: Vec3, b: Vec3): number | null => {
+    const startKey = sourceKey(a);
+    const endKey = sourceKey(b);
+    if (!resultVertices.has(startKey) || !resultVertices.has(endKey)) {
+      return null;
+    }
+    for (let resultEdge = 0; resultEdge < result.edgeCount; resultEdge += 1) {
+      const resultHalfEdge = result.edgeHalfEdge[resultEdge];
+      const from = result.heOrigin[resultHalfEdge];
+      const to = result.heOrigin[result.heNext[resultHalfEdge]];
+      const fromKey = sourceKey(result.getVertexPosition(from));
+      const toKey = sourceKey(result.getVertexPosition(to));
+      if (
+        (fromKey === startKey && toKey === endKey) ||
+        (fromKey === endKey && toKey === startKey)
+      ) {
+        return resultEdge;
+      }
+    }
+    return null;
+  };
+
+  // A seam on a beveled edge becomes two long chamfer boundaries.
+  for (const segments of chamferSeamSegments.values()) {
+    for (const [a, b] of segments) {
+      const resultEdge = resultEdgeBetween(a, b);
+      if (resultEdge !== null) {
+        result.setEdgeSeam(resultEdge, true);
+      }
+    }
+  }
+
+  for (let edge = 0; edge < mesh.edgeCount; edge += 1) {
+    if (!mesh.isEdgeSeam(edge) || selected.has(edge)) {
+      continue;
+    }
+    const halfEdge = mesh.edgeHalfEdge[edge];
+    const startVertex = mesh.heOrigin[halfEdge];
+    const endVertex = mesh.heOrigin[mesh.heNext[halfEdge]];
+    const start = beveledVertices.has(startVertex)
+      ? edgePointPosition(startVertex, edge)
+      : mesh.getVertexPosition(startVertex);
+    const end = beveledVertices.has(endVertex)
+      ? edgePointPosition(endVertex, edge)
+      : mesh.getVertexPosition(endVertex);
+    const resultEdge = resultEdgeBetween(start, end);
+    if (resultEdge !== null) {
+      result.setEdgeSeam(resultEdge, true);
+    }
+  }
+
   return { mesh: result, faces: newFaces };
 }

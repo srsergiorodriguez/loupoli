@@ -150,6 +150,46 @@ describe('edge bevel', () => {
     expect(result.faces.length).toBeGreaterThanOrEqual(1);
   });
 
+  it('preserves seams on surviving and shortened edges', () => {
+    const source = createCubeMesh(2);
+    const edgeHalf = source.edgeHalfEdge[0];
+    const start = source.heOrigin[edgeHalf];
+    const end = source.heOrigin[source.heNext[edgeHalf]];
+    let adjacent = -1;
+    let far = -1;
+    for (let edge = 1; edge < source.edgeCount; edge += 1) {
+      const half = source.edgeHalfEdge[edge];
+      const a = source.heOrigin[half];
+      const b = source.heOrigin[source.heNext[half]];
+      if (a === start || a === end || b === start || b === end) {
+        if (adjacent < 0) adjacent = edge;
+      } else if (far < 0) {
+        far = edge;
+      }
+    }
+    expect(adjacent).toBeGreaterThanOrEqual(0);
+    expect(far).toBeGreaterThanOrEqual(0);
+    source.setEdgeSeam(adjacent, true);
+    source.setEdgeSeam(far, true);
+    const result = bevelEdges(source, [0], 0.25).mesh;
+    let seams = 0;
+    for (let edge = 0; edge < result.edgeCount; edge += 1) {
+      if (result.isEdgeSeam(edge)) seams += 1;
+    }
+    expect(seams).toBe(2);
+  });
+
+  it('propagates a beveled seam edge to both chamfer boundaries', () => {
+    const source = createCubeMesh(2);
+    source.setEdgeSeam(0, true);
+    const result = bevelEdges(source, [0], 0.25).mesh;
+    let seams = 0;
+    for (let edge = 0; edge < result.edgeCount; edge += 1) {
+      if (result.isEdgeSeam(edge)) seams += 1;
+    }
+    expect(seams).toBe(2);
+  });
+
   it('rejects boundary edges and excessive amounts', () => {
     const cube = createCubeMesh(2);
     expect(() => bevelEdge(cube, 0, 0)).toThrow(/positive/);
