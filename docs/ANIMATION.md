@@ -36,7 +36,7 @@ The `Animate` workspace is a 3D workspace with a bottom timeline.
 - Scene outliner remains available for target selection.
 - Inspector sections are ordered **Scene**, **Clip**, **Object animation**, **Track / key**, **Modulators**, **Transform**, and **Selection**. Animate does not expose Mesh, Modifiers, or PS1 look, and it does not show the ActionDock. Shape keys are authored in Animate only and live inside **Object animation**.
 - **Clip** owns the active clip name, FPS, start/end frame, loop, default interpolation, clip actions, and audio import/replace/mute/remove. **Object animation** owns Mesh motion, keyed Deformation, Texture, and Shape keys. **Track / key** owns Key at playhead, selected-key interpolation, and Delete track for the lane selected in the timeline. **Modulators** owns object-targeted modulators. Camera-targeted modulators live in Render → Camera animation.
-- Animate always shows the timeline. Light and Render hide it by default; the top-bar **Timeline** toggle reveals it, and entering Render with camera animation reveals it automatically. On compact layouts the Inspector stacks above the timeline instead of covering it.
+- Animate always shows the timeline. Light and Render always start with it hidden; the top-bar **Timeline** toggle is the only way to reveal it, even when the scene or camera has animation. On compact layouts the Inspector stacks above the timeline instead of covering it.
 - Timeline:
   - Play/pause and rewind
   - Scrubbable ruler and playhead

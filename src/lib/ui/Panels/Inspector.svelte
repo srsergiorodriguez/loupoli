@@ -1651,12 +1651,7 @@
           ? `${activeCamera.name} · ${session.snapshot.animationModulators.filter((modulator) => modulator.targetKind === 'camera').length} modulator${session.snapshot.animationModulators.filter((modulator) => modulator.targetKind === 'camera').length === 1 ? '' : 's'}`
           : 'No camera'}
         open={sections['camera-animation']}
-        onToggle={(open) => {
-          setSection('camera-animation', open);
-          if (open) {
-            session.setTimelineVisible(true);
-          }
-        }}
+        onToggle={(open) => setSection('camera-animation', open)}
       >
         <div class="module-body">
           {#if activeCamera}
@@ -1737,10 +1732,7 @@
               <ActionButton
                 label="Edit in Render"
                 icon="camera"
-                onActivate={() => {
-                  session.setWorkspace('render');
-                  session.setTimelineVisible(true);
-                }}
+                onActivate={() => session.setWorkspace('render')}
               />
             {/if}
             <DangerAction

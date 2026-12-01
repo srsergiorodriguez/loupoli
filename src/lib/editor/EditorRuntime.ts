@@ -3209,14 +3209,6 @@ export class EditorRuntime {
         if (camera) {
           this.renderer.frameCameraView(camera.position, camera.target);
         }
-        if (
-          this.document.animation.activeClip.cameraTracks.length > 0 ||
-          this.document.animation.activeClip.modulators.some(
-            (modulator) => modulator.targetKind === 'camera'
-          )
-        ) {
-          this.timelineVisible = true;
-        }
       }
       if (
         workspace === 'animation' ||
@@ -8691,9 +8683,6 @@ export class EditorRuntime {
     this.history.execute(
       new SetAnimationCommand(animation, before, after, 'Add modulator')
     );
-    if (kind === 'orbit' && this.workspace === 'render') {
-      this.timelineVisible = true;
-    }
     this.applyAnimationPose();
     this.publish();
   }
