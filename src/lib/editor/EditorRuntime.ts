@@ -27,7 +27,7 @@ import {
   dissolveSelectedFaces,
   dissolveSelectedVertices
 } from '../geometry/dissolve';
-import { subdivideMesh } from '../geometry/subdivide';
+import { subdivideMeshDetailed } from '../geometry/subdivide';
 import {
   bridgeSelectedEdges,
   fillSelectedBoundaryLoops as fillBoundaryLoops,
@@ -14151,16 +14151,74 @@ export class EditorRuntime {
       return;
     }
     try {
-      const selectedFaces =
-        this.selection.mode === 'face' && this.selection.count > 0
-          ? new Set(this.selection.values())
-          : undefined;
-      const after = subdivideMesh(node.mesh, selectedFaces);
+      let selectedFaces: Set<number> | undefined;
+      let selectedEdges: Set<number> | undefined;
+      if (this.selection.mode === 'face' && this.selection.count > 0) {
+        selectedFaces = new Set(
+          this.selection
+            .values()
+            .filter(
+              (face) =>
+                Number.isInteger(face) &&
+                face >= 0 &&
+                face < node.mesh.faceCount
+            )
+        );
+        selectedEdges = new Set(
+          faceBevelEdgeIndices(node.mesh, [...selectedFaces])
+        );
+      } else if (this.selection.mode === 'edge' && this.selection.count > 0) {
+        selectedEdges = new Set(
+          this.selection
+            .values()
+            .filter(
+              (edge) =>
+                Number.isInteger(edge) &&
+                edge >= 0 &&
+                edge < node.mesh.edgeCount
+            )
+        );
+      } else if (
+        this.selection.mode === 'vertex' &&
+        this.selection.count > 0
+      ) {
+        const vertices = new Set(this.selection.values());
+        selectedEdges = new Set<number>();
+        for (let edge = 0; edge < node.mesh.edgeCount; edge += 1) {
+          const halfEdge = node.mesh.edgeHalfEdge[edge];
+          if (halfEdge < 0) {
+            continue;
+          }
+          const from = node.mesh.heOrigin[halfEdge];
+          const to = node.mesh.heOrigin[node.mesh.heNext[halfEdge]];
+          if (vertices.has(from) || vertices.has(to)) {
+            selectedEdges.add(edge);
+          }
+        }
+      }
+      if (selectedEdges && selectedEdges.size === 0) {
+        this.notify(
+          'warning',
+          'Subdivide unavailable',
+          'Select at least one face, edge, or vertex with connected geometry.'
+        );
+        return;
+      }
+      const detailed = subdivideMeshDetailed(node.mesh, {
+        faces: selectedFaces,
+        edges: selectedEdges
+      });
+      const after = detailed.mesh;
       const before = node.mesh;
       this.selection.clear();
       this.history.execute(
         new ReplaceMeshCommand(node, before, after, 'Subdivide mesh')
       );
+      if (detailed.faces.length > 0) {
+        this.selection.setContext(node.id, 'face');
+        this.selection.setValues([...detailed.faces]);
+        this.selectUvCornersForFaces(node, detailed.faces);
+      }
       this.syncScene();
       this.publish();
       this.notify(
