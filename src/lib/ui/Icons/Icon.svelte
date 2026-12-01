@@ -117,6 +117,9 @@
   {:else if name === 'merge'}
     <path d="M4 6h5l3 6 3-6h5M4 18h5l3-6 3 6h5" />
     <circle cx="12" cy="12" r="1.4" fill="currentColor" />
+  {:else if name === 'dissolve'}
+    <path d="M4 5h6v14H4zM14 5h6v14h-6z" />
+    <path d="M11 6v12" stroke-dasharray="2 2" />
   {:else if name === 'bridge'}
     <path d="M5 6v12M19 6v12M5 9h3c2 0 3 6 6 6s4-6 6-6h-1" />
   {:else if name === 'face-fill'}

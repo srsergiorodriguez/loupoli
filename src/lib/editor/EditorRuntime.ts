@@ -21,7 +21,12 @@ import {
   type Modifier,
   type ModifierKind
 } from '../geometry/modifiers';
-import { bevelEdge } from '../geometry/bevel';
+import { bevelEdges } from '../geometry/bevel';
+import {
+  dissolveSelectedEdges,
+  dissolveSelectedFaces,
+  dissolveSelectedVertices
+} from '../geometry/dissolve';
 import { subdivideMesh } from '../geometry/subdivide';
 import {
   bridgeSelectedEdges,
@@ -13169,30 +13174,6 @@ export class EditorRuntime {
     return true;
   }
 
-  /** Number of incident edges at one mesh vertex. */
-  private vertexValence(mesh: HalfEdgeMesh, vertex: number): number {
-    const start = mesh.vertexOut[vertex];
-    if (start < 0) {
-      return 0;
-    }
-    let halfEdge = start;
-    let count = 0;
-    do {
-      count += 1;
-      let previous = halfEdge;
-      while (mesh.heNext[previous] !== halfEdge) {
-        previous = mesh.heNext[previous];
-      }
-      const twin = mesh.heTwin[previous];
-      if (twin < 0) {
-        return 0;
-      }
-      halfEdge = twin;
-    } while (halfEdge !== start && count <= mesh.halfEdgeCount);
-    return count;
-  }
-
-  /** Whether the current selection can be beveled without changing modes. */
   /** True when every selected edge is on an open boundary. */
   private canExtrudeEdges(): boolean {
     const node = this.getActiveNode();
@@ -13228,37 +13209,37 @@ export class EditorRuntime {
       node.shapeKeys.length > 0 ||
       node.motionTracked ||
       this.selection.mode !== 'edge' ||
-      this.selection.count !== 1
+      this.selection.count === 0
     ) {
       return false;
     }
-    const edge = this.selection.values()[0];
-    if (edge < 0 || edge >= node.mesh.edgeCount) {
-      return false;
+    for (const edge of this.selection.values()) {
+      if (edge < 0 || edge >= node.mesh.edgeCount) {
+        return false;
+      }
+      const halfEdge = node.mesh.edgeHalfEdge[edge];
+      const twin = node.mesh.heTwin[halfEdge];
+      if (
+        twin < 0 ||
+        node.mesh.heFace[halfEdge] < 0 ||
+        node.mesh.heFace[twin] < 0
+      ) {
+        return false;
+      }
+      if (
+        !this.isInteriorVertex(
+          node.mesh,
+          node.mesh.heOrigin[halfEdge]
+        ) ||
+        !this.isInteriorVertex(
+          node.mesh,
+          node.mesh.heOrigin[node.mesh.heNext[halfEdge]]
+        )
+      ) {
+        return false;
+      }
     }
-    const halfEdge = node.mesh.edgeHalfEdge[edge];
-    const twin = node.mesh.heTwin[halfEdge];
-    return (
-      node.mesh.heFace[halfEdge] >= 0 &&
-      twin >= 0 &&
-      node.mesh.heFace[twin] >= 0 &&
-      this.isInteriorVertex(
-        node.mesh,
-        node.mesh.heOrigin[halfEdge]
-      ) &&
-      this.isInteriorVertex(
-        node.mesh,
-        node.mesh.heOrigin[node.mesh.heNext[halfEdge]]
-      ) &&
-      this.vertexValence(
-        node.mesh,
-        node.mesh.heOrigin[halfEdge]
-      ) === 3 &&
-      this.vertexValence(
-        node.mesh,
-        node.mesh.heOrigin[node.mesh.heNext[halfEdge]]
-      ) === 3
-    );
+    return true;
   }
 
   private actionAvailable(kind: MeshActionKind, _node: MeshNode): boolean {
@@ -13381,22 +13362,27 @@ export class EditorRuntime {
       selection = this.selection.values();
       faceIndex = selection[0];
     } else if (kind === 'bevel') {
-      if (this.selection.mode !== 'edge' || this.selection.count !== 1) {
+      if (this.selection.mode !== 'edge' || this.selection.count === 0) {
         this.armedAction = null;
         this.publish();
         return false;
       }
       selection = this.selection.values();
-      edgeIndex = selection[0];
-      const halfEdge = node.mesh.edgeHalfEdge[edgeIndex];
-      const from = node.mesh.heOrigin[halfEdge];
-      const to = node.mesh.heOrigin[node.mesh.heNext[halfEdge]];
-      const edgeLength = Math.hypot(
-        node.mesh.positions[to * 3] - node.mesh.positions[from * 3],
-        node.mesh.positions[to * 3 + 1] - node.mesh.positions[from * 3 + 1],
-        node.mesh.positions[to * 3 + 2] - node.mesh.positions[from * 3 + 2]
-      );
-      value = Math.max(0.001, Math.min(0.1, edgeLength * 0.1));
+      let shortest = Infinity;
+      for (const edge of selection) {
+        const halfEdge = node.mesh.edgeHalfEdge[edge];
+        const from = node.mesh.heOrigin[halfEdge];
+        const to = node.mesh.heOrigin[node.mesh.heNext[halfEdge]];
+        shortest = Math.min(
+          shortest,
+          Math.hypot(
+            node.mesh.positions[to * 3] - node.mesh.positions[from * 3],
+            node.mesh.positions[to * 3 + 1] - node.mesh.positions[from * 3 + 1],
+            node.mesh.positions[to * 3 + 2] - node.mesh.positions[from * 3 + 2]
+          )
+        );
+      }
+      value = Math.max(0.001, Math.min(0.1, shortest * 0.1));
     } else if (kind === 'loop-cut') {
       if (this.selection.mode !== 'edge' || this.selection.count < 1) {
         this.armedAction = null;
@@ -13484,10 +13470,7 @@ export class EditorRuntime {
       return insetSelectedFace(drag.before, drag.faceIndex, value);
     }
     if (drag.kind === 'bevel') {
-      if (drag.edgeIndex === null) {
-        throw new Error('Bevel requires one edge.');
-      }
-      return bevelEdge(drag.before, drag.edgeIndex, value).mesh;
+      return bevelEdges(drag.before, drag.selection, value).mesh;
     }
     if (drag.kind === 'loop-cut') {
       if (drag.edgeIndex === null) {
@@ -13944,7 +13927,9 @@ export class EditorRuntime {
         : drag.kind === 'inset'
           ? 'Inset face'
           : drag.kind === 'bevel'
-            ? 'Bevel edge'
+            ? drag.selection.length === 1
+              ? 'Bevel edge'
+              : `Bevel ${drag.selection.length} edges`
             : 'Loop cut';
     const capFaces =
       drag.kind === 'extrude' && drag.selectionMode === 'face'
@@ -13952,6 +13937,10 @@ export class EditorRuntime {
             { length: drag.selection.length },
             (_, index) => drag.before.faceCount - drag.selection.length + index
           )
+        : null;
+    const bevelFaces =
+      drag.kind === 'bevel'
+        ? bevelEdges(drag.before, drag.selection, drag.value).faces
         : null;
     this.selection.clear();
     const loopTransition: ReplaceMeshLoopTransition | null =
@@ -13986,6 +13975,12 @@ export class EditorRuntime {
       this.selection.setContext(drag.node.id, 'face');
       this.selection.setValues(capFaces);
       this.selectUvCornersForFaces(drag.node, capFaces);
+      this.syncScene();
+      this.publish();
+    } else if (bevelFaces && bevelFaces.length > 0) {
+      this.selection.setContext(drag.node.id, 'face');
+      this.selection.setValues(bevelFaces);
+      this.selectUvCornersForFaces(drag.node, bevelFaces);
       this.syncScene();
       this.publish();
     }
@@ -14098,6 +14093,53 @@ export class EditorRuntime {
       );
       this.selection.clear();
       this.history.execute(command);
+    } catch (error) {
+      this.projectError = this.errorMessage(error);
+      this.publish();
+    }
+  }
+
+  /** Dissolve the current selection, merging its surrounding faces. */
+  dissolveSelection(): void {
+    const node = this.getActiveNode();
+    if (
+      !workspaceCan(this.workspace, 'editTopology') ||
+      !node ||
+      node.reference ||
+      this.getActiveGroup() !== null
+    ) {
+      return;
+    }
+    if (this.selection.count === 0) {
+      this.projectError = 'Dissolve requires selected geometry.';
+      this.publish();
+      return;
+    }
+    const indices = this.selection.values();
+    this.projectError = null;
+    try {
+      const mode = this.selection.mode;
+      const result =
+        mode === 'vertex'
+          ? dissolveSelectedVertices(node.mesh, indices)
+          : mode === 'edge'
+            ? dissolveSelectedEdges(node.mesh, indices)
+            : dissolveSelectedFaces(node.mesh, indices);
+      const label =
+        mode === 'vertex'
+          ? 'Dissolve vertices'
+          : mode === 'edge'
+            ? 'Dissolve edges'
+            : 'Dissolve faces';
+      this.selection.clear();
+      this.history.execute(
+        new ReplaceMeshCommand(node, node.mesh, result.mesh, label)
+      );
+      this.selection.setContext(node.id, 'face');
+      this.selection.setValues(result.faces);
+      this.selectUvCornersForFaces(node, result.faces);
+      this.syncScene();
+      this.publish();
     } catch (error) {
       this.projectError = this.errorMessage(error);
       this.publish();

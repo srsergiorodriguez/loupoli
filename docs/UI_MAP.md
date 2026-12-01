@@ -26,7 +26,7 @@ This is the authoritative map of the application shell. New controls must be ass
 | **Paint Editor** | Texture-space painting surface inside PaneHost | Paint header, paint-tool toolbar including Clone stamp, texture canvas with clone-source and selection overlays plus optional read-only UV overlay, read-only selection-status footer; image placement swaps in its contextual footer |
 | **Render Preview** | Always-open live output inside PaneHost | Dimensions/upscale/frame header, play/pause, live canvas; camera and scene edits refresh it |
 | **Inspector** | Properties of the active object/selection/context | Capability-filtered Inspector Sections, ordered per workspace; full-space About/Documentation modals |
-| **Action Dock** | One-shot topology actions | Extrude (face region or boundary edges), Inset, Bevel (one edge), Loop Cut, Loop Slide (selected loop), Subdivide (selection or whole mesh) |
+| **Action Dock** | One-shot topology actions | Extrude (face region or boundary edges), Inset, Bevel (selected interior edges), Loop Cut, Loop Slide (selected loop), Subdivide (selection or whole mesh) |
 | **Status Bar** | Persistent status | Context hint, mesh counts, and snap state; no renderer internals |
 | **Job Strip** | Active long operation | Top-center progress, completed/total, percent, and Cancel for frame, video, atlas, and lighting-bake jobs |
 | **Notifications** | Operation feedback | Bottom-center toast stack: transient results auto-dismiss after 4.2 s (errors 7 s), plus dismissible persistent project errors. Recovery uses the separate actionable top banner. |
@@ -50,7 +50,7 @@ This is the authoritative map of the application shell. New controls must be ass
 
 ### Inspector section sets
 
-- **Model:** Scene → Transform → Selection → Mesh → Modifiers. Scene includes project Display units (`m`/`cm`/`mm`). Transform includes read-only Dimensions in the selected unit plus Apply transforms. Selection → Edges owns Fill, Grid Fill, Tri Fill, and Bridge. Mesh includes topology statistics and Two-sided. Modifiers includes Apply geometry. PS1 look controls live in Render.
+- **Model:** Scene → Transform → Selection → Mesh → Modifiers. Scene includes project Display units (`m`/`cm`/`mm`). Transform includes read-only Dimensions in the selected unit plus Apply transforms. Selection → Edges owns Fill, Grid Fill, Tri Fill, Bridge, and Dissolve. Selection → Vertices and Selection → Faces also expose Dissolve. Mesh includes topology statistics and Two-sided. Modifiers includes Apply geometry. PS1 look controls live in Render.
 - **UV:** Scene → Selection. Selection remains for edge/seam authoring; 3D editing sections are hidden.
 - **Paint:** Scene → Selection → Brush → Texture. Selection shows the face/UV-area summary plus Invert selection and Frame selection; selection modes and combination stay in the Selection Bar. Brush contains Clone source status and Clear source when Clone stamp is active. Brush and Texture remain adjacent.
 - **Light:** Scene → Lighting → Environment. Mesh editing and selection chrome are hidden; Scene remains for choosing the bake target. Environment is shared with Render.

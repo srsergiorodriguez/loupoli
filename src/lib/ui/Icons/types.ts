@@ -26,6 +26,7 @@ export type IconName =
   | 'rotate'
   | 'scale'
   | 'merge'
+  | 'dissolve'
   | 'bridge'
   | 'face-fill'
   | 'folder'

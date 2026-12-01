@@ -342,6 +342,8 @@ These are checked in development builds and in tests after every structural oper
 | Fill boundary | Identify the closed boundary loop touched by selected rim edges and append one n-gon face using the adjacent material and planar per-corner UVs. | Multiple holes, concave/non-planar rims, winding, and seam transfer. Bridge remains the two-loop quad-strip tool. |
 | Grid Fill | Detect a deterministic four-corner boundary with equal opposite edge counts and build a quad grid with Coons-patch interior positions. | Corner detection, unequal side counts, non-planar rims, winding, material/UV propagation. Irregular loops use n-gon Fill. |
 | Tri Fill | Ear-clip each simple boundary loop into triangles using existing rim vertices, preserving material, seams, and planar UVs. | Concave/self-intersecting loops, non-planar projection, and nested-hole rings (not yet supported). |
+| Dissolve | Merge connected face regions across selected interior edges, vertex fans, or selected faces into n-gons; preserve boundary UVs and surviving seams. | Boundary selections, mixed materials, and regions with holes are rejected. |
+| Bevel | One-segment chamfer for any number of interior manifold edges with arbitrary vertex valence; edge chamfers plus vertex-cap polygons. | Amount limits, connected/shared endpoints, open boundaries, and cap winding. Segments/Profile/clamping are not implemented. |
 | Seam toggle | Flip an edge flag only. | No topology effect; still a command for undo and persistence. |
 
 Triangulation is a rendering concern:

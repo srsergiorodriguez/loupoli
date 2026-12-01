@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { createCubeMesh, createGridMesh } from './primitives';
-import { bevelEdge } from './bevel';
+import {
+  createCubeMesh,
+  createGridMesh,
+  createQuadSphereMesh
+} from './primitives';
+import { bevelEdge, bevelEdges } from './bevel';
 import type { HalfEdgeMesh } from './HalfEdgeMesh';
 
 function signedVolume(mesh: HalfEdgeMesh): number {
@@ -42,7 +46,6 @@ describe('edge bevel', () => {
     expect(result.mesh.vertexCount).toBe(source.vertexCount + 2);
     expect(result.mesh.boundaryEdgeCount).toBe(0);
     expect(result.mesh.faceVertexCount(result.chamferFace)).toBe(4);
-    expect(result.mesh.faceCount).toBe(7);
     const startPosition = source.getVertexPosition(
       source.heOrigin[source.edgeHalfEdge[0]]
     );
@@ -71,6 +74,40 @@ describe('edge bevel', () => {
     expect(volume).toBeLessThan(8);
   });
 
+  it('generalizes to every edge of a cube with vertex caps', () => {
+    const source = createCubeMesh(2);
+    const all = Array.from({ length: source.edgeCount }, (_, edge) => edge);
+    const result = bevelEdges(source, all, 0.18);
+    result.mesh.validate();
+    expect(result.mesh.boundaryEdgeCount).toBe(0);
+    expect(result.mesh.faceCount).toBe(26);
+    expect(result.mesh.vertexCount).toBe(24);
+    expect(result.faces).toHaveLength(20);
+    const volume = signedVolume(result.mesh);
+    expect(volume).toBeGreaterThan(7);
+    expect(volume).toBeLessThan(8);
+  });
+
+  it('bevels connected edges with arbitrary valence endpoints', () => {
+    const source = createCubeMesh(2);
+    const result = bevelEdges(source, [0, 1], 0.12);
+    result.mesh.validate();
+    expect(result.mesh.boundaryEdgeCount).toBe(0);
+    expect(result.faces).toHaveLength(2);
+  });
+
+  it('keeps the single-edge result compatible', () => {
+    const source = createCubeMesh(2);
+    const result = bevelEdges(source, [0], 0.25);
+    result.mesh.validate();
+    expect(result.mesh.faceCount).toBe(source.faceCount + 1);
+    expect(result.mesh.vertexCount).toBe(source.vertexCount + 2);
+    expect(result.mesh.boundaryEdgeCount).toBe(0);
+    const volume = signedVolume(result.mesh);
+    expect(volume).toBeGreaterThan(7);
+    expect(volume).toBeLessThan(8);
+  });
+
   it('bevels every cube edge independently', () => {
     const source = createCubeMesh(2);
     for (let edge = 0; edge < source.edgeCount; edge += 1) {
@@ -80,6 +117,39 @@ describe('edge bevel', () => {
     }
   });
 
+  it('bevels an edge at higher-valence endpoints', () => {
+    const source = createQuadSphereMesh(1.25, 2);
+    const degree = (vertex: number): number => {
+      const start = source.vertexOut[vertex];
+      let current = start;
+      let count = 0;
+      do {
+        count += 1;
+        let previous = current;
+        while (source.heNext[previous] !== current) {
+          previous = source.heNext[previous];
+        }
+        current = source.heTwin[previous];
+      } while (current !== start && count <= source.halfEdgeCount);
+      return count;
+    };
+    let target = -1;
+    for (let edge = 0; edge < source.edgeCount; edge += 1) {
+      const halfEdge = source.edgeHalfEdge[edge];
+      const a = source.heOrigin[halfEdge];
+      const b = source.heOrigin[source.heNext[halfEdge]];
+      if (degree(a) > 3 && degree(b) > 3) {
+        target = edge;
+        break;
+      }
+    }
+    expect(target).toBeGreaterThanOrEqual(0);
+    const result = bevelEdges(source, [target], 0.08);
+    result.mesh.validate();
+    expect(result.mesh.boundaryEdgeCount).toBe(0);
+    expect(result.faces.length).toBeGreaterThanOrEqual(1);
+  });
+
   it('rejects boundary edges and excessive amounts', () => {
     const cube = createCubeMesh(2);
     expect(() => bevelEdge(cube, 0, 0)).toThrow(/positive/);
@@ -87,5 +157,4 @@ describe('edge bevel', () => {
     const grid = createGridMesh(4, 4);
     expect(() => bevelEdge(grid, 0, 0.1)).toThrow(/interior/);
   });
-
 });

@@ -1749,6 +1749,10 @@ export class EditorSession {
     this.runtime?.mergeSelectedVertices();
   }
 
+  dissolveSelection(): void {
+    this.runtime?.dissolveSelection();
+  }
+
   bridgeSelectedEdges(): void {
     this.runtime?.bridgeSelectedEdges();
   }

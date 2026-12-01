@@ -43,7 +43,7 @@ function pointSegmentDistanceSq(
  * This covers loop cuts and other rebuilds that split edges without changing
  * their supporting line. New perpendicular edges are intentionally unseamed.
  */
-function transferSegmentSeams(
+export function transferSegmentSeams(
   source: HalfEdgeMesh,
   result: HalfEdgeMesh
 ): void {

@@ -6,7 +6,7 @@ import {
   type Vec3
 } from './HalfEdgeMesh';
 
-/** Result of one single-edge bevel operation. */
+/** Result of the single-edge bevel compatibility wrapper. */
 export interface BevelEdgeResult {
   readonly mesh: HalfEdgeMesh;
   /** Chamfer face in the rebuilt mesh. */
@@ -94,74 +94,6 @@ function faceNormal(corners: readonly FaceCorner[]): Vec3 {
   return normalize([x, y, z]);
 }
 
-interface OffsetPoints {
-  readonly atStart: MeshCornerSpec;
-  readonly atEnd: MeshCornerSpec;
-  readonly startParameter: number;
-  readonly endParameter: number;
-}
-
-/**
- * Offset the selected edge inside one adjacent face.
- *
- * The offset line is parallel to the edge. Its intersections with the previous
- * and next face edges become the two replacement corners, which keeps the
- * neighboring face boundaries split at the same points.
- */
-function offsetEdgeInFace(
-  mesh: HalfEdgeMesh,
-  face: number,
-  halfEdge: number,
-  amount: number
-): OffsetPoints {
-  const corners = faceCorners(mesh, face);
-  const index = corners.findIndex((corner) => corner.halfEdge === halfEdge);
-  if (index < 0) {
-    throw new Error('The selected edge does not belong to its adjacent face.');
-  }
-  const start = corners[index];
-  const end = corners[(index + 1) % corners.length];
-  const previous = corners[(index - 1 + corners.length) % corners.length];
-  const next = corners[(index + 2) % corners.length];
-  const direction = normalize(subtract(end.position, start.position));
-  const normal = faceNormal(corners);
-  const inward = normalize(cross(normal, direction));
-  const previousDistance = dot(subtract(previous.position, start.position), inward);
-  const nextDistance = dot(subtract(next.position, end.position), inward);
-  const limit = Math.min(previousDistance, nextDistance);
-  if (limit <= 1e-5 || amount >= limit * 0.95) {
-    throw new Error('Bevel amount is too large for the adjacent face.');
-  }
-  const startParameter = 1 - amount / previousDistance;
-  const endParameter = amount / nextDistance;
-  if (
-    startParameter <= 0.001 ||
-    startParameter >= 0.999 ||
-    endParameter <= 0.001 ||
-    endParameter >= 0.999
-  ) {
-    throw new Error('Bevel amount is too close to the adjacent face edge.');
-  }
-  return {
-    atStart: {
-      position: add(
-        previous.position,
-        scale(subtract(start.position, previous.position), startParameter)
-      ),
-      uv: lerp(previous.uv, start.uv, startParameter)
-    },
-    atEnd: {
-      position: add(
-        end.position,
-        scale(subtract(next.position, end.position), endParameter)
-      ),
-      uv: lerp(end.uv, next.uv, endParameter)
-    },
-    startParameter,
-    endParameter
-  };
-}
-
 function cornerSpec(corner: FaceCorner): MeshCornerSpec {
   return {
     position: [...corner.position] as Vec3,
@@ -199,275 +131,321 @@ function outgoingHalfEdges(mesh: HalfEdgeMesh, vertex: number): number[] {
   return result;
 }
 
-/** Offset point on an edge leaving one endpoint. */
-function endpointPoint(
-  mesh: HalfEdgeMesh,
-  halfEdge: number,
-  vertexPosition: Vec3,
-  distance: number
-): MeshCornerSpec {
-  const next = mesh.heOrigin[mesh.heNext[halfEdge]];
-  const position = mesh.getVertexPosition(next);
-  const length = Math.hypot(
-    position[0] - vertexPosition[0],
-    position[1] - vertexPosition[1],
-    position[2] - vertexPosition[2]
-  );
-  if (length <= 1e-8) {
-    throw new Error('Bevel encountered a zero-length edge.');
-  }
-  const t = distance / Math.max(length, 1e-9);
-  if (t <= 0 || t >= 0.999) {
-    throw new Error('Bevel amount is too large for the endpoint corner.');
-  }
-  const startUv = mesh.getCornerUv(halfEdge);
-  const endUv = mesh.getCornerUv(mesh.heNext[halfEdge]);
-  return {
-    position: [
-      vertexPosition[0] + (position[0] - vertexPosition[0]) * t,
-      vertexPosition[1] + (position[1] - vertexPosition[1]) * t,
-      vertexPosition[2] + (position[2] - vertexPosition[2]) * t
-    ],
-    uv: [
-      startUv[0] + (endUv[0] - startUv[0]) * t,
-      startUv[1] + (endUv[1] - startUv[1]) * t
-    ]
-  };
-}
-
-interface EndpointBevel {
-  readonly vertex: number;
-  readonly faceReplacements: Map<number, readonly [MeshCornerSpec, MeshCornerSpec]>;
-}
-
-/**
- * Build the corner cut at one endpoint of a selected edge.
- *
- * The selected edge is excluded from the corner cycle. Every other incident
- * edge receives one offset point. The face outside the two selected-edge faces
- * replaces the endpoint with both points. This is the topology Blender
- * produces for a one-edge bevel at a valence-three corner: the original
- * endpoint is removed and the adjacent face becomes a pentagon.
- */
-function buildEndpointBevel(
-  mesh: HalfEdgeMesh,
-  vertex: number,
-  selectedEdge: number,
-  knownEdges: ReadonlyMap<number, MeshCornerSpec>,
-  firstFace: number,
-  secondFace: number,
-  amount: number
-): EndpointBevel {
-  const vertexPosition = mesh.getVertexPosition(vertex);
-  const outgoing = outgoingHalfEdges(mesh, vertex);
-  const points = new Map<number, MeshCornerSpec>(knownEdges);
-  const otherEdges: number[] = [];
-  const edgeLengths = new Map<number, number>();
-  for (const halfEdge of outgoing) {
-    const edge = mesh.heEdge[halfEdge];
-    if (edge === selectedEdge) {
-      continue;
-    }
-    const next = mesh.heOrigin[mesh.heNext[halfEdge]];
-    const position = mesh.getVertexPosition(next);
-    const length = Math.hypot(
-      position[0] - vertexPosition[0],
-      position[1] - vertexPosition[1],
-      position[2] - vertexPosition[2]
-    );
-    edgeLengths.set(edge, length);
-    otherEdges.push(edge);
-  }
-  if (otherEdges.length !== 2) {
-    // Valence-three endpoints are the verified Blender topology: the two
-    // neighboring faces absorb the endpoint directly. Higher-valence
-    // endpoints need a general miter solver and are rejected rather than
-    // emitting an unverified corner fan.
-    throw new Error(
-      'Bevel currently requires three incident edges at each endpoint.'
-    );
-  }
-  const distance = Math.min(
-    amount,
-    Math.min(...edgeLengths.values()) * 0.45
-  );
-  for (const halfEdge of outgoing) {
-    const edge = mesh.heEdge[halfEdge];
-    if (edge === selectedEdge || points.has(edge)) {
-      continue;
-    }
-    points.set(
-      edge,
-      endpointPoint(mesh, halfEdge, vertexPosition, distance)
-    );
-  }
-
-  const otherFaces: number[] = [];
-  const faceReplacements = new Map<
-    number,
-    readonly [MeshCornerSpec, MeshCornerSpec]
-  >();
-  for (let face = 0; face < mesh.faceCount; face += 1) {
-    if (face === firstFace || face === secondFace) {
-      continue;
-    }
-    const corners = faceCorners(mesh, face);
-    const index = corners.findIndex((corner) => corner.vertex === vertex);
-    if (index < 0) {
-      continue;
-    }
-    const previous = corners[(index - 1 + corners.length) % corners.length];
-    const incomingEdge = mesh.heEdge[previous.halfEdge];
-    const outgoingEdge = mesh.heEdge[corners[index].halfEdge];
-    const incoming = points.get(incomingEdge);
-    const outgoingPoint = points.get(outgoingEdge);
-    if (!incoming || !outgoingPoint) {
-      throw new Error('Bevel could not resolve an endpoint face.');
-    }
-    otherFaces.push(face);
-    faceReplacements.set(face, [incoming, outgoingPoint]);
-  }
-  if (otherFaces.length === 0) {
-    throw new Error('Bevel cannot close an endpoint without adjacent faces.');
-  }
-
-  return { vertex, faceReplacements };
-}
-
-/**
- * Bevel one interior manifold edge by a world-space amount.
- *
- * This implementation matches Blender's one-segment edge bevel at
- * valence-three endpoints: both adjacent faces retract, the remaining face at
- * each endpoint absorbs the endpoint into its two edge points, and the
- * original endpoint vertices disappear. Higher-valence endpoints need a
- * general miter solver and are rejected.
- */
+/** Result of one single-edge bevel operation. */
 export function bevelEdge(
   mesh: HalfEdgeMesh,
   edge: number,
   amount: number
 ): BevelEdgeResult {
-  if (!Number.isInteger(edge) || edge < 0 || edge >= mesh.edgeCount) {
-    throw new RangeError(`Edge ${edge} is outside the mesh.`);
+  const result = bevelEdges(mesh, [edge], amount);
+  return { mesh: result.mesh, chamferFace: result.faces[0] };
+}
+
+/** Result of a generalized one-segment edge bevel. */
+export interface BevelEdgesResult {
+  readonly mesh: HalfEdgeMesh;
+  /** New chamfer and vertex-cap faces, in deterministic order. */
+  readonly faces: readonly number[];
+}
+
+interface CornerPlan {
+  readonly face: number;
+  readonly vertex: number;
+  readonly previous: FaceCorner;
+  readonly next: FaceCorner;
+  readonly previousEdge: number;
+  readonly nextEdge: number;
+  readonly previousSelected: boolean;
+  readonly nextSelected: boolean;
+  readonly replacements: readonly MeshCornerSpec[];
+}
+
+function positionKey(position: Vec3): string {
+  return `${Math.fround(position[0])}|${Math.fround(position[1])}|${Math.fround(
+    position[2]
+  )}`;
+}
+
+function averagePosition(points: readonly Vec3[]): Vec3 {
+  const result: Vec3 = [0, 0, 0];
+  for (const point of points) {
+    result[0] += point[0];
+    result[1] += point[1];
+    result[2] += point[2];
   }
+  const scaleValue = 1 / Math.max(1, points.length);
+  return [result[0] * scaleValue, result[1] * scaleValue, result[2] * scaleValue];
+}
+
+/** Whether every face fan around a vertex is closed and manifold. */
+function isClosedVertex(mesh: HalfEdgeMesh, vertex: number): boolean {
+  const start = mesh.vertexOut[vertex];
+  if (start < 0) {
+    return false;
+  }
+  let current = start;
+  let steps = 0;
+  do {
+    if (mesh.heFace[current] < 0) {
+      return false;
+    }
+    let previous = current;
+    while (mesh.heNext[previous] !== current) {
+      previous = mesh.heNext[previous];
+    }
+    const twin = mesh.heTwin[previous];
+    if (twin < 0 || mesh.heFace[twin] < 0) {
+      return false;
+    }
+    current = twin;
+    steps += 1;
+  } while (current !== start && steps <= mesh.halfEdgeCount);
+  return current === start;
+}
+
+/**
+ * Bevel a connected or disconnected set of interior manifold edges.
+ *
+ * The construction is a one-segment chamfer. Every selected edge receives an
+ * offset segment in each adjacent face. At a beveled vertex, each incident
+ * face replaces its corner with points along the face edges (or one inward
+ * intersection when both corner edges are selected); the remaining ring
+ * becomes a cap polygon. This handles arbitrary vertex valence and shared
+ * bevel endpoints without triangular fans or an external geometry kernel.
+ */
+export function bevelEdges(
+  mesh: HalfEdgeMesh,
+  indices: readonly number[],
+  amount: number
+): BevelEdgesResult {
   if (!Number.isFinite(amount) || amount <= 0) {
     throw new Error('Bevel amount must be a positive finite number.');
   }
-  const firstHalfEdge = mesh.edgeHalfEdge[edge];
-  const secondHalfEdge = mesh.heTwin[firstHalfEdge];
-  const firstFace = mesh.heFace[firstHalfEdge];
-  const secondFace = mesh.heFace[secondHalfEdge];
-  if (firstFace < 0 || secondFace < 0) {
-    throw new Error('Bevel requires an interior edge with two adjacent faces.');
+  const selected = new Set(indices);
+  if (selected.size === 0) {
+    throw new Error('Select at least one edge to bevel.');
   }
-  if (firstFace === secondFace) {
-    throw new Error('Bevel requires two distinct adjacent faces.');
+  const beveledVertices = new Set<number>();
+  const selectedHalfEdges = new Map<number, number>();
+  for (const edge of selected) {
+    if (!Number.isInteger(edge) || edge < 0 || edge >= mesh.edgeCount) {
+      throw new RangeError(`Edge ${edge} is outside the mesh.`);
+    }
+    const halfEdge = mesh.edgeHalfEdge[edge];
+    const twin = mesh.heTwin[halfEdge];
+    const first = mesh.heFace[halfEdge];
+    const second = twin >= 0 ? mesh.heFace[twin] : -1;
+    if (twin < 0 || first < 0 || second < 0) {
+      throw new Error('Bevel requires interior manifold edges.');
+    }
+    if (first === second) {
+      throw new Error('Bevel requires two distinct adjacent faces.');
+    }
+    const start = mesh.heOrigin[halfEdge];
+    const end = mesh.heOrigin[mesh.heNext[halfEdge]];
+    if (!isClosedVertex(mesh, start) || !isClosedVertex(mesh, end)) {
+      throw new Error('Bevel cannot run into an open boundary.');
+    }
+    selectedHalfEdges.set(edge, halfEdge);
+    beveledVertices.add(start);
+    beveledVertices.add(end);
   }
 
-  const first = faceCorners(mesh, firstFace);
-  const firstIndex = first.findIndex(
-    (corner) => corner.halfEdge === firstHalfEdge
-  );
-  if (firstIndex < 0) {
-    throw new Error('The bevel edge is not part of its first face.');
-  }
-  const firstStart = first[firstIndex];
-  const firstEnd = first[(firstIndex + 1) % first.length];
-  const firstPrevious = first[(firstIndex - 1 + first.length) % first.length];
-  const firstPreviousHalfEdge = firstPrevious.halfEdge;
-
-  const second = faceCorners(mesh, secondFace);
-  const secondIndex = second.findIndex(
-    (corner) => corner.halfEdge === secondHalfEdge
-  );
-  if (secondIndex < 0) {
-    throw new Error('The bevel edge is not part of its second face.');
-  }
-  const secondStart = second[secondIndex];
-  const secondEnd = second[(secondIndex + 1) % second.length];
-  const secondPrevious = second[(secondIndex - 1 + second.length) % second.length];
-  const secondPreviousHalfEdge = secondPrevious.halfEdge;
-
-  const firstOffsets = offsetEdgeInFace(
-    mesh,
-    firstFace,
-    firstHalfEdge,
-    amount
-  );
-  const secondOffsets = offsetEdgeInFace(
-    mesh,
-    secondFace,
-    secondHalfEdge,
-    amount
-  );
-
-  const firstStartSpec = detach(firstOffsets.atStart);
-  const firstEndSpec = detach(firstOffsets.atEnd);
-  const secondStartSpec = detach(secondOffsets.atStart);
-  const secondEndSpec = detach(secondOffsets.atEnd);
-
-  const firstEndpoint = buildEndpointBevel(
-    mesh,
-    firstStart.vertex,
-    edge,
-    new Map([
-      [mesh.heEdge[firstPreviousHalfEdge], firstStartSpec],
-      [mesh.heEdge[secondEnd.halfEdge], secondEndSpec]
-    ]),
-    firstFace,
-    secondFace,
-    amount
-  );
-  const secondEndpoint = buildEndpointBevel(
-    mesh,
-    firstEnd.vertex,
-    edge,
-    new Map([
-      [mesh.heEdge[firstEnd.halfEdge], firstEndSpec],
-      [mesh.heEdge[secondPreviousHalfEdge], secondStartSpec]
-    ]),
-    firstFace,
-    secondFace,
-    amount
-  );
-
-  const firstReplacements = new Map<number, MeshCornerSpec>([
-    [firstStart.vertex, firstStartSpec],
-    [firstEnd.vertex, firstEndSpec]
-  ]);
-  const secondReplacements = new Map<number, MeshCornerSpec>([
-    [secondStart.vertex, secondStartSpec],
-    [secondEnd.vertex, secondEndSpec]
-  ]);
-
-  const faces: MeshFaceSpec[] = [];
-  for (let face = 0; face < mesh.faceCount; face += 1) {
-    const corners = faceCorners(mesh, face);
-    const outputs: MeshCornerSpec[] = [];
-    for (const corner of corners) {
-      const replacement =
-        face === firstFace
-          ? firstReplacements.get(corner.vertex)
-          : face === secondFace
-            ? secondReplacements.get(corner.vertex)
-            : undefined;
-      if (replacement) {
-        outputs.push(detach(replacement));
+  // Validate the width against every edge that will be split at a beveled
+  // vertex. Keeping the offset strictly inside each edge avoids degenerate
+  // replacement points and silently clamped geometry.
+  for (const vertex of beveledVertices) {
+    const position = mesh.getVertexPosition(vertex);
+    const outgoing = outgoingHalfEdges(mesh, vertex);
+    for (const halfEdge of outgoing) {
+      const other = mesh.heOrigin[mesh.heNext[halfEdge]];
+      if (other === vertex) {
         continue;
       }
-      const endpoint =
-        corner.vertex === firstEndpoint.vertex
-          ? firstEndpoint
-          : corner.vertex === secondEndpoint.vertex
-            ? secondEndpoint
-            : null;
-      if (endpoint) {
-        const pair = endpoint.faceReplacements.get(face);
-        if (pair) {
-          outputs.push(detach(pair[0]), detach(pair[1]));
-        } else {
-          outputs.push(cornerSpec(corner));
+      const target = mesh.getVertexPosition(other);
+      const length = Math.hypot(
+        target[0] - position[0],
+        target[1] - position[1],
+        target[2] - position[2]
+      );
+      if (length <= 1e-8) {
+        throw new Error('Bevel encountered a zero-length edge.');
+      }
+      if (amount >= length * 0.999) {
+        throw new Error('Bevel amount is too large for the endpoint corner.');
+      }
+    }
+  }
+
+  const pointPositions = new Map<string, Vec3>();
+  const edgePointPosition = (
+    vertex: number,
+    edge: number
+  ): Vec3 => {
+    const key = `${vertex}:${edge}`;
+    const cached = pointPositions.get(key);
+    if (cached) {
+      return cached;
+    }
+    const halfEdge = mesh.edgeHalfEdge[edge];
+    const first = mesh.heOrigin[halfEdge];
+    const second = mesh.heOrigin[mesh.heNext[halfEdge]];
+    const other = first === vertex ? second : first;
+    const position = normalize(
+      subtract(mesh.getVertexPosition(other), mesh.getVertexPosition(vertex))
+    );
+    const point: Vec3 = [
+      mesh.getVertexPosition(vertex)[0] + position[0] * amount,
+      mesh.getVertexPosition(vertex)[1] + position[1] * amount,
+      mesh.getVertexPosition(vertex)[2] + position[2] * amount
+    ];
+    pointPositions.set(key, point);
+    return point;
+  };
+
+  const edgePointSpec = (
+    vertex: number,
+    edge: number,
+    corner: FaceCorner,
+    other: FaceCorner
+  ): MeshCornerSpec => {
+    const from = corner.position;
+    const to = other.position;
+    const length = Math.hypot(to[0] - from[0], to[1] - from[1], to[2] - from[2]);
+    const t = amount / Math.max(length, 1e-9);
+    return {
+      position: [...edgePointPosition(vertex, edge)] as Vec3,
+      uv: lerp(corner.uv, other.uv, t)
+    };
+  };
+
+  const cornerPlans = new Map<string, CornerPlan>();
+  const cornerKey = (face: number, vertex: number): string => `${face}:${vertex}`;
+  const facePlans = new Map<number, FaceCorner[]>();
+  const faceNormals = new Map<number, Vec3>();
+  for (let face = 0; face < mesh.faceCount; face += 1) {
+    const corners = faceCorners(mesh, face);
+    facePlans.set(face, corners);
+    faceNormals.set(face, faceNormal(corners));
+  }
+
+  for (const [face, corners] of facePlans) {
+    for (let index = 0; index < corners.length; index += 1) {
+      const corner = corners[index];
+      if (!beveledVertices.has(corner.vertex)) {
+        continue;
+      }
+      const previous = corners[(index - 1 + corners.length) % corners.length];
+      const next = corners[(index + 1) % corners.length];
+      const previousEdge = mesh.heEdge[previous.halfEdge];
+      const nextEdge = mesh.heEdge[corner.halfEdge];
+      const previousSelected = selected.has(previousEdge);
+      const nextSelected = selected.has(nextEdge);
+      let replacements: MeshCornerSpec[];
+      if (!previousSelected && !nextSelected) {
+        // A beveled vertex trims every face corner touching it, even when this
+        // particular face has no selected edge of its own.
+        replacements = [
+          edgePointSpec(corner.vertex, previousEdge, corner, previous),
+          edgePointSpec(corner.vertex, nextEdge, corner, next)
+        ];
+      } else if (previousSelected && nextSelected) {
+        const normal = faceNormals.get(face) as Vec3;
+        const center = averagePosition(corners.map((item) => item.position));
+        const inward = (from: Vec3, to: Vec3): Vec3 => {
+          const tangent = normalize(subtract(to, from));
+          const candidate = cross(normal, tangent);
+          return dot(candidate, subtract(center, from)) >= 0
+            ? candidate
+            : scale(candidate, -1);
+        };
+        const previousInward = inward(corner.position, previous.position);
+        const nextInward = inward(corner.position, next.position);
+        const a = add(
+          corner.position,
+          scale(nextInward, amount)
+        );
+        const b = add(
+          corner.position,
+          scale(previousInward, amount)
+        );
+        const nextDirection = normalize(subtract(next.position, corner.position));
+        const previousDirection = normalize(
+          subtract(previous.position, corner.position)
+        );
+        const denominator = dot(cross(nextDirection, previousDirection), normal);
+        if (Math.abs(denominator) <= 1e-9) {
+          throw new Error('Bevel cannot resolve a collinear face corner.');
+        }
+        const t = dot(cross(subtract(b, a), previousDirection), normal) / denominator;
+        const point = add(a, scale(nextDirection, t));
+        const offset = subtract(point, corner.position);
+        const bDot = dot(nextDirection, previousDirection);
+        const d = dot(offset, nextDirection);
+        const e = dot(offset, previousDirection);
+        const determinant = 1 - bDot * bDot;
+        if (Math.abs(determinant) <= 1e-9) {
+          throw new Error('Bevel cannot resolve a collinear face corner.');
+        }
+        const alpha = (d - bDot * e) / determinant;
+        const beta = (e - bDot * d) / determinant;
+        replacements = [
+          {
+            position: point,
+            uv: [
+              corner.uv[0] +
+                alpha * (next.uv[0] - corner.uv[0]) +
+                beta * (previous.uv[0] - corner.uv[0]),
+              corner.uv[1] +
+                alpha * (next.uv[1] - corner.uv[1]) +
+                beta * (previous.uv[1] - corner.uv[1])
+            ]
+          }
+        ];
+      } else if (previousSelected) {
+        replacements = [
+          edgePointSpec(corner.vertex, nextEdge, corner, next)
+        ];
+      } else {
+        replacements = [
+          edgePointSpec(corner.vertex, previousEdge, corner, previous)
+        ];
+      }
+      cornerPlans.set(cornerKey(face, corner.vertex), {
+        face,
+        vertex: corner.vertex,
+        previous,
+        next,
+        previousEdge,
+        nextEdge,
+        previousSelected,
+        nextSelected,
+        replacements
+      });
+    }
+  }
+
+  const replacementFor = (
+    face: number,
+    vertex: number
+  ): MeshCornerSpec => {
+    const plan = cornerPlans.get(cornerKey(face, vertex));
+    if (!plan || plan.replacements.length !== 1) {
+      throw new Error('Bevel could not resolve an edge endpoint.');
+    }
+    return detach(plan.replacements[0]);
+  };
+
+  const faces: MeshFaceSpec[] = [];
+  const newFaces: number[] = [];
+  for (let face = 0; face < mesh.faceCount; face += 1) {
+    const corners = facePlans.get(face) as FaceCorner[];
+    const outputs: MeshCornerSpec[] = [];
+    for (const corner of corners) {
+      const plan = cornerPlans.get(cornerKey(face, corner.vertex));
+      if (plan) {
+        for (const replacement of plan.replacements) {
+          outputs.push(detach(replacement));
         }
       } else {
         outputs.push(cornerSpec(corner));
@@ -476,14 +454,16 @@ export function bevelEdge(
     const deduped: MeshCornerSpec[] = [];
     for (const output of outputs) {
       const previous = deduped[deduped.length - 1];
-      if (
-        !previous ||
-        previous.position[0] !== output.position[0] ||
-        previous.position[1] !== output.position[1] ||
-        previous.position[2] !== output.position[2]
-      ) {
+      if (!previous || positionKey(previous.position) !== positionKey(output.position)) {
         deduped.push(output);
       }
+    }
+    if (
+      deduped.length > 1 &&
+      positionKey(deduped[0].position) ===
+        positionKey(deduped[deduped.length - 1].position)
+    ) {
+      deduped.pop();
     }
     if (deduped.length < 3) {
       throw new Error('Bevel would collapse an adjacent face.');
@@ -491,11 +471,83 @@ export function bevelEdge(
     faces.push({ corners: deduped, material: mesh.faceMaterial[face] });
   }
 
-  const chamferFace = faces.length;
-  faces.push({
-    material: mesh.faceMaterial[firstFace],
-    corners: [firstEndSpec, firstStartSpec, secondEndSpec, secondStartSpec]
-  });
+  // One chamfer quad per selected edge. The endpoints are the single offset
+  // points contributed by each adjacent face at the edge's two endpoints.
+  for (const edge of selected) {
+    const halfEdge = selectedHalfEdges.get(edge);
+    if (halfEdge === undefined) {
+      continue;
+    }
+    const twin = mesh.heTwin[halfEdge];
+    const firstFace = mesh.heFace[halfEdge];
+    const secondFace = mesh.heFace[twin];
+    const start = mesh.heOrigin[halfEdge];
+    const end = mesh.heOrigin[mesh.heNext[halfEdge]];
+    const firstStart = replacementFor(firstFace, start);
+    const firstEnd = replacementFor(firstFace, end);
+    const secondStart = replacementFor(secondFace, end);
+    const secondEnd = replacementFor(secondFace, start);
+    newFaces.push(faces.length);
+    faces.push({
+      material: mesh.faceMaterial[firstFace],
+      corners: [firstEnd, firstStart, secondEnd, secondStart]
+    });
+  }
+
+  // Cap the remaining ring around each beveled vertex. With one or two unique
+  // points the neighboring chamfers already share that edge, so no face is
+  // needed; three or more points form a corner polygon.
+  for (const vertex of beveledVertices) {
+    const outgoing = outgoingHalfEdges(mesh, vertex);
+    const points: MeshCornerSpec[] = [];
+    const seen = new Set<string>();
+    let material = 0;
+    let first = true;
+    for (const halfEdge of outgoing) {
+      const face = mesh.heFace[halfEdge];
+      if (first) {
+        material = mesh.faceMaterial[face];
+        first = false;
+      }
+      const plan = cornerPlans.get(cornerKey(face, vertex));
+      if (!plan) {
+        continue;
+      }
+      for (const replacement of plan.replacements) {
+        const key = positionKey(replacement.position);
+        if (!seen.has(key)) {
+          seen.add(key);
+          points.push(detach(replacement));
+        }
+      }
+    }
+    if (points.length < 3) {
+      continue;
+    }
+    let normal: Vec3 = [0, 0, 0];
+    for (let index = 0; index < points.length; index += 1) {
+      const a = points[index].position;
+      const b = points[(index + 1) % points.length].position;
+      normal[0] += (a[1] - b[1]) * (a[2] + b[2]);
+      normal[1] += (a[2] - b[2]) * (a[0] + b[0]);
+      normal[2] += (a[0] - b[0]) * (a[1] + b[1]);
+    }
+    const expected: Vec3 = [0, 0, 0];
+    for (const halfEdge of outgoing) {
+      const faceNormalValue = faceNormals.get(mesh.heFace[halfEdge]);
+      if (faceNormalValue) {
+        expected[0] += faceNormalValue[0];
+        expected[1] += faceNormalValue[1];
+        expected[2] += faceNormalValue[2];
+      }
+    }
+    if (dot(normal, expected) < 0) {
+      points.reverse();
+    }
+    newFaces.push(faces.length);
+    faces.push({ corners: points, material });
+  }
+
   const result = HalfEdgeMesh.fromPolygons(faces);
-  return { mesh: result, chamferFace };
+  return { mesh: result, faces: newFaces };
 }

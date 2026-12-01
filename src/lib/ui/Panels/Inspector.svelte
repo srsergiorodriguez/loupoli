@@ -381,9 +381,9 @@
       return 'Fill closes any rim; Grid Fill uses quads; Tri Fill triangulates; Bridge joins two loops.';
     }
     if (mode === 'vertex') {
-      return 'Merge or transform the selected vertices.';
+      return 'Merge, dissolve, or transform the selected vertices.';
     }
-    return 'Extrude or transform the selected faces.';
+    return 'Extrude, inset, or dissolve the selected faces.';
   });
   const transformMeta = $derived(
     activeTransform === null
@@ -2568,7 +2568,7 @@
 
       {#if selectionCount > 0}
         {#if canEdit3d &&
-          ((session.snapshot.selectionMode === 'vertex' && selectionCount >= 2) ||
+          ((session.snapshot.selectionMode === 'vertex' && selectionCount >= 1) ||
             (session.snapshot.selectionMode === 'face' && selectionCount > 0))}
           <div class="selection-group">
             <span class="selection-group-label">
@@ -2576,11 +2576,20 @@
             </span>
             <ActionRow>
               {#if session.snapshot.selectionMode === 'vertex'}
-                <ActionButton
-                  label="Merge"
-                  icon="merge"
-                  onActivate={() => session.mergeSelectedVertices()}
-                />
+                {#if selectionCount >= 2}
+                  <ActionButton
+                    label="Merge"
+                    icon="merge"
+                    onActivate={() => session.mergeSelectedVertices()}
+                  />
+                {/if}
+                {#if canEditTopology}
+                  <ActionButton
+                    label="Dissolve"
+                    icon="dissolve"
+                    onActivate={() => session.dissolveSelection()}
+                  />
+                {/if}
               {:else}
                 <ActionButton
                   label="Extrude"
@@ -2594,14 +2603,19 @@
                     onActivate={() => session.insetSelectedFace()}
                   />
                 {/if}
+                {#if canEditTopology && selectionCount >= 2}
+                  <ActionButton
+                    label="Dissolve"
+                    icon="dissolve"
+                    onActivate={() => session.dissolveSelection()}
+                  />
+                {/if}
               {/if}
             </ActionRow>
           </div>
         {/if}
 
-        {#if canEdit3d &&
-          session.snapshot.selectionMode === 'edge' &&
-          (selectionCount === 1 || session.snapshot.selectedBoundaryEdges > 0)}
+        {#if canEdit3d && session.snapshot.selectionMode === 'edge' && selectionCount > 0}
           <div class="selection-group">
             <span class="selection-group-label">Edges</span>
             <ActionRow>
@@ -2640,10 +2654,17 @@
                   onActivate={() => session.bridgeSelectedEdges()}
                 />
               {/if}
+              {#if canEditTopology}
+                <ActionButton
+                  label="Dissolve"
+                  icon="dissolve"
+                  onActivate={() => session.dissolveSelection()}
+                />
+              {/if}
             </ActionRow>
             <p class="hint">
-              Fill closes any rim; Grid Fill makes quads on a four-sided rim;
-              Tri Fill triangulates; Bridge joins two loops.
+              Fill modes close rims; Dissolve merges faces across edges; Bridge
+              joins two loops.
             </p>
           </div>
         {/if}

@@ -38,7 +38,7 @@
       return `${action.label} — select an edge loop first`;
     }
     if (action.kind === 'bevel' && !available(action.kind)) {
-      return `${action.label} — select an interior edge with valence-three endpoints`;
+      return `${action.label} — select interior edges with closed endpoints`;
     }
     if (
       action.kind === 'extrude' &&
@@ -110,7 +110,7 @@
     </div>
     {#if session.snapshot.selectionMode === 'edge'}
       {#if session.snapshot.selectedElements.length > 1}
-        <p class="action-hint">Select one edge to bevel. Select an edge loop for Loop Slide.</p>
+        <p class="action-hint">Select interior edges to bevel. Select an edge loop for Loop Slide.</p>
       {:else if !session.snapshot.loopSlideAvailable}
         <p class="action-hint">Select an edge loop to enable Loop Slide.</p>
       {/if}
