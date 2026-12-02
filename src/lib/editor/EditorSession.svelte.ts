@@ -141,6 +141,14 @@ const INITIAL_SNAPSHOT: EditorSnapshot = {
   bevelAvailable: false,
   bevelSegments: 1,
   bevelProfile: 0.5,
+  meshActions: {
+    extrude: { available: false, reason: 'Select a mesh object first.' },
+    inset: { available: false, reason: 'Select a mesh object first.' },
+    bevel: { available: false, reason: 'Select a mesh object first.' },
+    'loop-cut': { available: false, reason: 'Select a mesh object first.' },
+    'loop-slide': { available: false, reason: 'Select a mesh object first.' },
+    subdivide: { available: false, reason: 'Select a mesh object first.' }
+  },
   extrudeEdgesAvailable: false,
   timelineVisible: false,
   modifiers: [],

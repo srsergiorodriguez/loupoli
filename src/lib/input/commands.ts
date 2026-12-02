@@ -1,4 +1,6 @@
 import { MOD_KEY, shortcut, type ShortcutId } from './shortcuts';
+import type { IconName } from '../ui/Icons/types';
+import type { MeshActionKind } from '../editor/types';
 
 /** The region or editor that owns a command. */
 export type CommandScope = 'global' | 'active' | '3d' | 'uv' | 'paint' | 'shell';
@@ -73,6 +75,7 @@ export interface CommandDefinition {
   readonly scope: CommandScope;
   readonly shortcut?: ShortcutId;
   readonly presentation: 'icon' | 'text' | 'icon-text';
+  readonly icon?: IconName;
   readonly bindings?: readonly KeyBinding[];
 }
 
@@ -82,7 +85,7 @@ const definitions: Record<CommandId, Omit<CommandDefinition, 'id'>> = {
   'file.new': { label: 'New project', scope: 'global', shortcut: 'newProject', presentation: 'icon', bindings: [{ key: 'n', mod: true }] },
   'file.open': { label: 'Open project', scope: 'global', shortcut: 'open', presentation: 'icon', bindings: [{ key: 'o', mod: true }] },
   'file.save': { label: 'Save project', scope: 'global', shortcut: 'save', presentation: 'icon', bindings: [{ key: 's', mod: true }] },
-  'edit.duplicate': { label: 'Duplicate object', scope: 'active', shortcut: 'duplicate', presentation: 'icon', bindings: [{ key: 'd', mod: true }] },
+  'edit.duplicate': { label: 'Duplicate object', scope: 'active', shortcut: 'duplicate', presentation: 'icon', icon: 'copy', bindings: [{ key: 'd', mod: true }] },
   'view.sidebar': { label: 'Toggle sidebar', scope: 'shell', presentation: 'icon' },
   'selection.vertex': { label: 'Vertex', scope: 'active', shortcut: 'vertexMode', presentation: 'text', bindings: [{ key: '1' }] },
   'selection.edge': { label: 'Edge', scope: 'active', shortcut: 'edgeMode', presentation: 'text', bindings: [{ key: '2' }] },
@@ -94,27 +97,27 @@ const definitions: Record<CommandId, Omit<CommandDefinition, 'id'>> = {
   'selection.all': { label: 'All', scope: 'active', shortcut: 'selectAll', presentation: 'text', bindings: [{ key: 'a', mod: true }] },
   'selection.none': { label: 'None', scope: 'active', shortcut: 'selectNone', presentation: 'text', bindings: [{ key: 'a', alt: true }] },
   'selection.toggle': { label: 'Multi', scope: 'active', presentation: 'text' },
-  'tool.select': { label: 'Select', scope: 'active', presentation: 'icon' },
-  'tool.lasso': { label: 'Lasso', scope: 'active', presentation: 'icon' },
-  'tool.knife': { label: 'Knife', scope: 'active', presentation: 'icon' },
-  'tool.move': { label: 'Move', scope: 'active', shortcut: 'move', presentation: 'icon', bindings: [{ key: 'g' }] },
-  'tool.rotate': { label: 'Rotate', scope: 'active', shortcut: 'rotate', presentation: 'icon', bindings: [{ key: 'r' }] },
-  'tool.scale': { label: 'Scale', scope: 'active', shortcut: 'scale', presentation: 'icon', bindings: [{ key: 's' }] },
-  'view.frame': { label: 'Frame', scope: 'active', shortcut: 'frame', presentation: 'icon', bindings: [{ key: 'f', shift: false }] },
-  'view.home': { label: 'Home', scope: 'active', shortcut: 'home', presentation: 'icon', bindings: [{ key: 'home' }] },
-  'edit.delete': { label: 'Delete selection', scope: 'active', shortcut: 'delete', presentation: 'icon-text', bindings: [{ key: 'delete' }, { key: 'backspace' }] },
+  'tool.select': { label: 'Select', scope: 'active', presentation: 'icon', icon: 'cursor' },
+  'tool.lasso': { label: 'Lasso', scope: 'active', presentation: 'icon', icon: 'lasso' },
+  'tool.knife': { label: 'Knife', scope: 'active', presentation: 'icon', icon: 'knife' },
+  'tool.move': { label: 'Move', scope: 'active', shortcut: 'move', presentation: 'icon', icon: 'move', bindings: [{ key: 'g' }] },
+  'tool.rotate': { label: 'Rotate', scope: 'active', shortcut: 'rotate', presentation: 'icon', icon: 'rotate', bindings: [{ key: 'r' }] },
+  'tool.scale': { label: 'Scale', scope: 'active', shortcut: 'scale', presentation: 'icon', icon: 'scale', bindings: [{ key: 's' }] },
+  'view.frame': { label: 'Frame', scope: 'active', shortcut: 'frame', presentation: 'icon', icon: 'frame', bindings: [{ key: 'f', shift: false }] },
+  'view.home': { label: 'Home', scope: 'active', shortcut: 'home', presentation: 'icon', icon: 'home', bindings: [{ key: 'home' }] },
+  'edit.delete': { label: 'Delete selection', scope: 'active', shortcut: 'delete', presentation: 'icon-text', icon: 'trash', bindings: [{ key: 'delete' }, { key: 'backspace' }] },
   'transform.axisX': { label: 'X axis lock', scope: '3d', presentation: 'text', bindings: [{ key: 'x' }] },
   'transform.axisY': { label: 'Y axis lock', scope: '3d', presentation: 'text', bindings: [{ key: 'y' }] },
   'transform.axisZ': { label: 'Z axis lock', scope: '3d', presentation: 'text', bindings: [{ key: 'z' }] },
   'snap.toggle': { label: 'Toggle grid snap', scope: '3d', shortcut: 'snap', presentation: 'text', bindings: [{ key: 'tab', shift: true }] },
-  'view.projection': { label: 'Toggle orthographic view', scope: '3d', shortcut: 'projection', presentation: 'icon', bindings: [{ key: 'o' }] },
-  'mesh.extrude': { label: 'Extrude', scope: '3d', shortcut: 'extrude', presentation: 'icon-text', bindings: [{ key: 'e' }] },
-  'mesh.inset': { label: 'Inset', scope: '3d', shortcut: 'inset', presentation: 'icon-text', bindings: [{ key: 'i' }] },
-  'mesh.bevel': { label: 'Bevel', scope: '3d', presentation: 'icon-text' },
-  'mesh.loopCut': { label: 'Loop Cut', scope: '3d', shortcut: 'loopCut', presentation: 'icon-text', bindings: [{ key: 'l', shift: false }] },
-  'mesh.loopSlide': { label: 'Loop Slide', scope: '3d', shortcut: 'loopSlide', presentation: 'icon-text', bindings: [{ key: 'l', shift: true }] },
-  'mesh.subdivide': { label: 'Subdivide', scope: '3d', presentation: 'icon-text' },
-  'mesh.fill': { label: 'Fill', scope: '3d', shortcut: 'fillFace', presentation: 'icon-text', bindings: [{ key: 'f', shift: true }] },
+  'view.projection': { label: 'Toggle orthographic view', scope: '3d', shortcut: 'projection', presentation: 'icon', icon: 'projection-orthographic', bindings: [{ key: 'o' }] },
+  'mesh.extrude': { label: 'Extrude', scope: '3d', shortcut: 'extrude', presentation: 'icon-text', icon: 'extrude', bindings: [{ key: 'e' }] },
+  'mesh.inset': { label: 'Inset', scope: '3d', shortcut: 'inset', presentation: 'icon-text', icon: 'inset', bindings: [{ key: 'i' }] },
+  'mesh.bevel': { label: 'Bevel', scope: '3d', presentation: 'icon-text', icon: 'bevel' },
+  'mesh.loopCut': { label: 'Loop Cut', scope: '3d', shortcut: 'loopCut', presentation: 'icon-text', icon: 'loop-cut', bindings: [{ key: 'l', shift: false }] },
+  'mesh.loopSlide': { label: 'Loop Slide', scope: '3d', shortcut: 'loopSlide', presentation: 'icon-text', icon: 'loop-slide', bindings: [{ key: 'l', shift: true }] },
+  'mesh.subdivide': { label: 'Subdivide', scope: '3d', presentation: 'icon-text', icon: 'subdivide' },
+  'mesh.fill': { label: 'Fill', scope: '3d', shortcut: 'fillFace', presentation: 'icon-text', icon: 'face-fill', bindings: [{ key: 'f', shift: true }] },
   'uv.axisU': { label: 'U axis lock', scope: 'uv', presentation: 'text', bindings: [{ key: 'u' }] },
   'uv.axisV': { label: 'V axis lock', scope: 'uv', presentation: 'text', bindings: [{ key: 'v' }] },
   'uv.fine': { label: 'Fine', scope: 'uv', presentation: 'text' },
@@ -128,6 +131,16 @@ const definitions: Record<CommandId, Omit<CommandDefinition, 'id'>> = {
   'paint.ellipse': { label: 'Ellipse', scope: 'paint', presentation: 'icon', bindings: [{ key: 'o' }] },
   'paint.gradient': { label: 'Gradient', scope: 'paint', presentation: 'icon', bindings: [{ key: 'g' }] },
   'paint.fill': { label: 'Fill', scope: 'paint', presentation: 'icon', bindings: [{ key: 'f' }] }
+};
+
+/** Canonical mapping from mesh action kind to its registered command. */
+export const MESH_ACTION_COMMANDS: Readonly<Record<MeshActionKind, CommandId>> = {
+  extrude: 'mesh.extrude',
+  inset: 'mesh.inset',
+  bevel: 'mesh.bevel',
+  'loop-cut': 'mesh.loopCut',
+  'loop-slide': 'mesh.loopSlide',
+  subdivide: 'mesh.subdivide'
 };
 
 /** Look up one command definition. */

@@ -71,9 +71,9 @@
   {:else if name === 'camera'}
     <path d="M4 7.5h3l1.4-2h7.2L17 7.5h3v10H4z" />
     <circle cx="12" cy="12.5" r="3.2" />
-  {:else if name === 'orthographic'}
-    <rect x="4.5" y="8.5" width="10.5" height="10.5" rx="1.2" />
-    <path d="M9 4.5h10.5V15M9 4.5 4.5 9M19.5 4.5 15 9" />
+  {:else if name === 'projection-orthographic'}
+    <path d="M12 2.5 21 7.6v8.8L12 21.5 3 16.4V7.6L12 2.5Z" fill="currentColor" fill-opacity=".16" />
+    <path d="M3 7.6 12 12l9-4.4M12 12v9.5" />
   {:else if name === 'sun'}
     <circle cx="12" cy="12" r="3.2" />
     <path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M18.7 5.3l-1.6 1.6M6.9 17.1l-1.6 1.6" />
@@ -99,6 +99,8 @@
   {:else if name === 'open'}
     <path d="M3 7.5V6a1.5 1.5 0 0 1 1.5-1.5H9l2 2h7.5A1.5 1.5 0 0 1 20 8v1.5" />
     <path d="M3 9h18l-2.3 9H5.3L3 9Z" />
+  {:else if name === 'transfer'}
+    <path d="M4 8h14M14 4l4 4-4 4M20 16H6M10 12l-4 4 4 4" />
   {:else if name === 'save'}
     <path d="M5 4h12l2 2v14H5V4Z" />
     <path d="M8 4v6h8V4M8 20v-6h8v6" />
@@ -141,15 +143,17 @@
   {:else if name === 'inset'}
     <path d="M3 3h18v18H3V3ZM8 8h8v8H8V8Z" />
   {:else if name === 'loop-cut'}
-    <path d="M4 12a8 8 0 1 1 16 0a8 8 0 0 1-16 0Z" />
-    <path d="M4 12h16M12 4v16" />
+    <path d="M12 3 20 7.5v9L12 21 4 16.5v-9L12 3Z" fill="currentColor" fill-opacity=".08" />
+    <path d="m4 7.5 8 4.5 8-4.5M12 12v9" />
+    <path d="M4 12 12 16.5 20 12" stroke-width="2.8" />
+  {:else if name === 'loop-slide'}
+    <path d="M12 3 20 7.5v9L12 21 4 16.5v-9L12 3Z" fill="currentColor" fill-opacity=".08" />
+    <path d="m4 7.5 8 4.5 8-4.5M12 12v9" />
+    <path d="M4 12 12 16.5 20 12" stroke-width="2.5" />
+    <path d="M5.5 14.5 3 12M3 12l3-.6M18.5 14.5 21 12M21 12l-3-.6" />
   {:else if name === 'subdivide'}
     <rect x="4" y="4" width="16" height="16" rx="1.5" />
     <path d="M12 4v16M4 12h16M8 8h8v8H8z" stroke-dasharray="2 1.5" />
-  {:else if name === 'loop-slide'}
-    <ellipse cx="12" cy="9.5" rx="7.5" ry="4.5" />
-    <path d="M7 15.2c1.5 1.1 3.1 1.7 5 1.7s3.5-.6 5-1.7" opacity=".55" />
-    <path d="M5 19h14M5 19l2.4-2M5 19l2.4 2M19 19l-2.4-2M19 19l-2.4 2" />
   {:else if name === 'selection-vertex'}
     <path d="M5 5h8.6L19 10.4V19H5V5Z" />
     <rect x="7.2" y="7.2" width="4.2" height="4.2" rx=".6" fill="currentColor" stroke="none" />
@@ -246,8 +250,9 @@
     <path d="M19.2 12.8c1.1 1.5.3 3.4-1.7 4.4-2.8 1.4-7.5 1.2-10.4-.5-2.2-1.3-2.6-3.5-.9-5.1 1.8-1.7 5.5-2.2 8.4-1.2 2.3.8 3.6 2.3 3.2 3.8-.3 1.2-1.8 2.1-3.6 2.1-1.8 0-3.3-.9-3.6-2.1" stroke-dasharray="2.5 2.5" />
     <path d="m14.5 15.8 4.8 4.7" />
   {:else if name === 'knife'}
-    <path d="m4 20 3.2-1.1 10.9-10.9a2.1 2.1 0 0 0-3-3L4.2 15.9 4 20Z" />
-    <path d="m13.8 7.2 3 3" />
+    <circle cx="6" cy="7" r="2.2" />
+    <circle cx="6" cy="17" r="2.2" />
+    <path d="M8 8.4 20 19M8 15.6 20 5" />
   {:else if name === 'brush'}
     <path d="M5 19c2.6-.3 3.8-2.1 5.4-3.7L20 5.7a1.4 1.4 0 0 0-2-2l-9.6 9.6C6.8 14.9 5 16.1 5 19Z" />
     <path d="M5 19c2.6.2 4.2-1.4 5.4-3.7" />
@@ -278,9 +283,41 @@
     <path d="m14.5 4.5 5 5M13 6l5 5M4 20l3.2-.8 8.3-8.3-2.4-2.4L4.8 16.8 4 20Z" />
     <path d="m11.1 7.5 5.4 5.4" />
   {:else if name === 'bevel'}
-    <path d="M4 4h10l6 6v10H4V4Z" />
-    <path d="M14 4v6h6" />
-    <path d="M4 14h6v6" />
+    <path d="M9 4h11v11l-5 5H4V9l5-5Z" fill="currentColor" fill-opacity=".32" />
+    <path d="M9 4 4 9M20 15l-5 5" opacity=".55" />
+  {:else if name === 'link'}
+    <path d="M9.5 14.5 14.5 9.5" />
+    <path d="M7.5 16.5 5.8 18.2a3.6 3.6 0 0 1-5.1-5.1L3.4 10a3.6 3.6 0 0 1 5.1 0" />
+    <path d="m16.5 7.5 1.7-1.7a3.6 3.6 0 0 1 5.1 5.1L20.6 14a3.6 3.6 0 0 1-5.1 0" />
+  {:else if name === 'link-off'}
+    <path d="M9.5 14.5 14.5 9.5M4 4l16 16" />
+    <path d="M7.5 16.5 5.8 18.2a3.6 3.6 0 0 1-5.1-5.1L3.4 10a3.6 3.6 0 0 1 5.1 0" />
+    <path d="m16.5 7.5 1.7-1.7a3.6 3.6 0 0 1 5.1 5.1L20.6 14a3.6 3.6 0 0 1-5.1 0" />
+  {:else if name === 'stack-edit'}
+    <path d="m12 3 8 4.5-8 4.5-8-4.5L12 3Z" />
+    <path d="m4 12 8 4.5 4-2.2M4 16.5 12 21l3-1.7" />
+    <path d="m18.5 14.5 2.5 2.5-4.5 4.5H14v-2.5l4.5-4.5Z" />
+  {:else if name === 'ungroup'}
+    <path d="M3.5 6.5h6l1.6 2H20.5v11H3.5v-13Z" />
+    <path d="M12 12h6M15.5 9.5 18 12l-2.5 2.5" />
+  {:else if name === 'folder-plus'}
+    <path d="M3.5 6.5h6l1.6 2H20.5v11H3.5v-13Z" />
+    <path d="M12 12v4M10 14h4" />
+  {:else if name === 'layers'}
+    <path d="m12 4 8 4-8 4-8-4 8-4Z" />
+    <path d="m4 12 8 4 8-4M4 16l8 4 8-4" />
+  {:else if name === 'scatter'}
+    <circle cx="6" cy="7" r="1.4" fill="currentColor" stroke="none" />
+    <circle cx="12" cy="5.5" r="1.4" fill="currentColor" stroke="none" />
+    <circle cx="18" cy="8" r="1.4" fill="currentColor" stroke="none" />
+    <circle cx="8" cy="13" r="1.4" fill="currentColor" stroke="none" />
+    <circle cx="15" cy="12" r="1.4" fill="currentColor" stroke="none" />
+    <circle cx="5.5" cy="18.5" r="1.4" fill="currentColor" stroke="none" />
+    <circle cx="12.5" cy="18" r="1.4" fill="currentColor" stroke="none" />
+    <circle cx="18.5" cy="17" r="1.4" fill="currentColor" stroke="none" />
+  {:else if name === 'multi-object'}
+    <rect x="4" y="4" width="11" height="11" rx="1.2" />
+    <rect x="9" y="9" width="11" height="11" rx="1.2" />
   {:else if name === 'more'}
     <circle cx="5" cy="12" r="1.6" fill="currentColor" />
     <circle cx="12" cy="12" r="1.6" fill="currentColor" />

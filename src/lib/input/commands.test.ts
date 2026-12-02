@@ -4,10 +4,19 @@ import {
   commandForKeyboardEvent,
   commandShortcutReference,
   commandTooltipFor,
+  MESH_ACTION_COMMANDS,
   type CommandId
 } from './commands';
 
 describe('command registry', () => {
+  it('maps every primary mesh action to registered command metadata and an icon', () => {
+    for (const [kind, id] of Object.entries(MESH_ACTION_COMMANDS)) {
+      expect(command(id).label.length).toBeGreaterThan(0);
+      expect(command(id).icon, kind).toBeTruthy();
+    }
+    expect(MESH_ACTION_COMMANDS.bevel).toBe('mesh.bevel');
+  });
+
   it('assigns labels, scopes, and shortcuts', () => {
     expect(command('tool.move').label).toBe('Move');
     expect(command('tool.move').scope).toBe('active');

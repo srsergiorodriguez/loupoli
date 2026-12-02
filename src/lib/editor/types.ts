@@ -84,6 +84,12 @@ export const MESH_ACTIONS = [
 
 export type MeshActionKind = (typeof MESH_ACTIONS)[number];
 
+/** Availability and disabled explanation for one mesh command. */
+export interface MeshActionAvailability {
+  readonly available: boolean;
+  readonly reason: string | null;
+}
+
 /** Armed or dragging state for a one-shot mesh action. */
 export interface MeshActionSnapshot {
   readonly kind: MeshActionKind;
@@ -438,6 +444,7 @@ export interface EditorSnapshot {
   readonly bevelAvailable: boolean;
   readonly bevelSegments: number;
   readonly bevelProfile: number;
+  readonly meshActions: Readonly<Record<MeshActionKind, MeshActionAvailability>>;
   readonly extrudeEdgesAvailable: boolean;
   readonly timelineVisible: boolean;
   readonly modifiers: readonly Modifier[];

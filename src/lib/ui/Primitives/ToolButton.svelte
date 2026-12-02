@@ -11,7 +11,7 @@
   /** Props for a tool-rail action with an optional pressed state. */
   interface Props {
     label?: string;
-    icon: IconName;
+    icon?: IconName;
     command?: CommandId;
     shortcut?: string;
     onActivate: () => void;
@@ -21,7 +21,7 @@
 
   let {
     label = '',
-    icon,
+    icon = undefined,
     command: commandId = undefined,
     shortcut = '',
     onActivate,
@@ -31,6 +31,7 @@
 
   const definition = $derived(commandId ? commandDefinition(commandId) : null);
   const resolvedLabel = $derived(label || definition?.label || '');
+  const resolvedIcon = $derived(icon || definition?.icon || 'cursor');
   const resolvedShortcut = $derived(
     shortcut ||
       (definition?.shortcut
@@ -57,7 +58,7 @@
   data-tooltip-placement={tooltipPlacement}
   onclick={onActivate}
 >
-  <span class="tool-icon"><Icon name={icon} size={19} /></span>
+  <span class="tool-icon"><Icon name={resolvedIcon} size={20} /></span>
 </button>
 
 <style>

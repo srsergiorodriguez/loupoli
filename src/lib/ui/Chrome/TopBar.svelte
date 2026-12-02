@@ -3,6 +3,7 @@
   import InfoModal from '../Help/InfoModal.svelte';
   import IconButton from '../Primitives/IconButton.svelte';
   import ActionMenu from '../Primitives/ActionMenu.svelte';
+  import ProjectIoMenu from './ProjectIoMenu.svelte';
   import SegmentedControl from '../Primitives/SegmentedControl.svelte';
   import { shortcut } from '../../input/shortcuts';
   import type { EditorSession } from '../../editor/EditorSession.svelte';
@@ -147,6 +148,7 @@
         : 'Download a project copy'}
       shortcut={shortcut('save').display}
     />
+    <ProjectIoMenu {session} />
     {#if workspace === 'light' || workspace === 'render'}
       <span class="divider divider--actions" aria-hidden="true"></span>
       <IconButton

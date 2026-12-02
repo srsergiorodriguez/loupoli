@@ -26,13 +26,13 @@ These are implementation constraints, not style suggestions. A change that viola
 Every command has exactly one visible home. Contextual behavior changes the target, not the location of the control.
 
 - Selection modes and combination: Selection Bar.
-- Pointer tools: Tool Rail. ActionDock is hidden in Animate; Model shows topology actions, while UV shows only the **Seams** toggle.
+- Pointer tools: Tool Rail. Knife is Model-only. ActionDock is Model-only and contains exactly four primary topology commands: Extrude, Inset, Bevel, Loop Cut.
 - Paint uses a fixed two-row toolbar: icon tool strip, then brush preview/quick controls. The Paint toolbar contains drawing tools only, including Clone stamp. Face, Island, Rectangle, and Lasso are selection modes owned by the Selection Bar, never paint-tool buttons. Detailed brush options and the Clone Stamp source status/Clear source action live in the Brush Inspector; Clone source is never a Paint-toolbar or footer action. Tool changes must not resize the canvas.
 - Inspector sections are filtered and ordered by the shared workspace capability policy. Never hardcode workspace checks inside a section; require a capability and let the Inspector shell order the visible sections. Hidden sections keep their open state.
 - Edge-loop selection is a sticky toggle shown only in 3D Edge mode; it expands an edge pick through the connected quad loop, following an open boundary and stopping at poles or non-quad junctions.
 - UV-only operations: UV Toolbar.
-- Document actions: Application Bar.
-- Topology one-shots: Action Dock (Model; not Animate). The UV Action Dock owns only the selected-edge **Seams** toggle; Model seam marking stays in Selection → Edges.
+- Document actions: Application Bar, including project import/export.
+- Primary topology one-shots: Action Dock (Model only). Secondary topology commands, bevel parameters, and seam marking live in the Selection Inspector’s **Topology** section. Seams are marked on 3D edge selections in Model; the UV pane never owns a seam-marking command. UV owns seam visualization and UV editing only.
 
 Do not add a duplicate button to a pane because it is convenient. Shared primitives (`InspectorSection`, `SegmentedControl`, `NumberField`, `Vector3Field`, `ToolButton`, `IconButton`) cover repeated structures.
 
@@ -56,7 +56,7 @@ Paint selection is a session-only texture-space mask built inside the active obj
 
 ## 4. One disclosure
 
-Every Inspector Section uses `InspectorSection` (`<details>/<summary>`). No custom collapsible headers. First-run defaults: Scene open; every other section closed. Persist one section-state object.
+Every Inspector Section uses `InspectorSection` (`<details>/<summary>`). No custom collapsible headers. First-run defaults: Scene, Object, and Selection open; workspace panels such as Brush and Texture open where applicable; Topology starts closed. Persist one section-state object.
 
 ## 5. One numeric control
 
@@ -119,7 +119,7 @@ Snapping is global session state. Its compact status-bar control opens a single 
 
 Project **Display units** live once in **Settings & information → General** (`m`, `cm`, `mm`). Internal geometry is always meters; all user-facing length fields, dimensions, snap labels, and action amounts convert at the presentation boundary. Import/export units are explicit and default to meters. Transform shows **Dimensions** as a read-only row; do not fake an editable size control. There is no unit toggle in the status bar, the Scene Inspector, or a pane. OBJ import asks for source units; GLB is always meters. Background autosave is also a General setting; its top-bar label remains status-only.
 
-Subdivide opens a focused cuts/smoothness dialog from the ActionDock; it is not a persistent Inspector section. Topology actions live in the Selection Inspector: **Fill**, **Grid Fill**, **Tri Fill**, **Bridge**, and **Dissolve** in Edge mode; **Merge** and **Dissolve** in Vertex mode; **Extrude**, **Inset**, and **Dissolve** in Face mode. **Bevel** remains a variable-width ActionDock action and accepts multiple selected interior edges or a face selection; face mode bevels every unique edge included in the selected faces. Do not add these actions to the Paint toolbar or viewport HUD; Shift+F is the keyboard path for n-gon Fill.
+The Action Dock owns the four primary topology commands only: **Extrude**, **Inset**, **Bevel**, and **Loop Cut**. The Selection Inspector's **Topology** section owns the secondary commands: **Fill**, **Grid Fill**, **Tri Fill**, **Bridge**, **Loop Slide**, **Subdivide**, and **Dissolve** in Edge mode; **Merge**, **Subdivide**, and **Dissolve** in Vertex mode; **Subdivide** and **Dissolve** in Face mode. Bevel Segments/Profile are parameters under Topology, not a second Bevel command. Subdivide opens its focused cuts/smoothness dialog from Topology. Seam marking belongs to the Topology section's **Marks** group for 3D edge selections in Model. Do not add these actions to the Paint toolbar, UV pane, or viewport HUD; Shift+F is the keyboard path for n-gon Fill.
 
 ## 9. Shared UI contracts
 
@@ -167,7 +167,7 @@ These are mandatory reuse rules. A new surface that duplicates one of these patt
 - Use `DangerAction` for every destructive action. It requires a visible label and renders last/end-aligned; do not hand-build destructive rows.
 - Use `CreateRow` for selector + Add creation rows, with an optional trailing action snippet.
 - Use `CompactAction` only where a dense row genuinely owns its actions. Timeline lanes use the full row as the track selector; key and delete actions for the selected lane belong in Track / key, so iPad lanes stay at 44 px instead of expanding around per-row controls.
-- Model Action Dock commands must be registered in `commands.ts`; use their label, shortcut, and presentation metadata for tooltips and `aria-keyshortcuts` instead of a parallel action table. The UV **Seams** action is a direct localized seam command, not an armable topology action.
+- Model Action Dock commands must be registered in `commands.ts`; use their label, shortcut, icon, and presentation metadata for tooltips and `aria-keyshortcuts` instead of a parallel action table. Action availability and disabled reasons come from the editor snapshot, not component-local selection checks. The dock is a 2×2 grid of the four primary commands and does not repeat secondary topology actions.
 - Use `ActionRow` for grouped commands. Do not create per-section action layouts or button skins.
 - `ActionButton` and `IconButton` set `aria-pressed` only when `active`/`pressed` is explicitly provided; set it only for toggle actions.
 - `ModalDialog` owns the footer layout: action snippets provide `ActionButton`s in secondary-to-primary order. Do not add per-dialog footer wrappers; the confirm action uses `variant="primary"` and sits last.
@@ -177,7 +177,8 @@ These are mandatory reuse rules. A new surface that duplicates one of these patt
 
 | Region | Create above list | Context actions below list | Destructive |
 |---|---|---|---|
-| Scene | primitive select + Add + Reference | Multi, Group, Join/Ungroup | Delete object, last/right |
+| Scene | primitive select + Add + Reference; outliner multi-object toggle | — | — |
+| Object | active object/group identity and source state | Duplicate + Object… menu (linked copy, make unique, scatter, grouping, instancing, join, merge textures) | Delete object, last/right |
 | Texture assets | New, import/duplicate overflow | Assign/Unassign, filter, alpha | Delete texture in overflow |
 | Texture layers | Add layer | selection properties | Delete layer, last/right |
 | Clip | — | clip name, FPS, range, loop, interpolation | — |

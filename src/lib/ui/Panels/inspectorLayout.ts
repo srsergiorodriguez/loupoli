@@ -7,6 +7,7 @@ import {
 /** Stable IDs for the Inspector's independently rendered sections. */
 export type InspectorSectionId =
   | 'scene'
+  | 'object'
   | 'clip'
   | 'transform'
   | 'light'
@@ -17,6 +18,7 @@ export type InspectorSectionId =
   | 'track'
   | 'render'
   | 'selection'
+  | 'topology'
   | 'mesh'
   | 'modifiers'
   | 'brush'
@@ -36,6 +38,7 @@ export interface InspectorSectionDefinition {
 
 export const INSPECTOR_SECTIONS: readonly InspectorSectionDefinition[] = [
   { id: 'scene', order: 10, defaultOpen: true },
+  { id: 'object', order: 12, defaultOpen: true },
   { id: 'clip', requires: 'editAnimation', order: 20, defaultOpen: true },
   { id: 'light', requires: 'bakeLighting', order: 15, defaultOpen: true },
   { id: 'environment', requires: 'editEnvironment', order: 16, defaultOpen: false },
@@ -48,6 +51,7 @@ export const INSPECTOR_SECTIONS: readonly InspectorSectionDefinition[] = [
   { id: 'effects', requires: 'editCamera', order: 24, defaultOpen: true },
   { id: 'transform', requires: 'edit3d', order: 26, defaultOpen: false },
   { id: 'selection', requires: 'select3d', order: 28, defaultOpen: true },
+  { id: 'topology', requires: 'editTopology', order: 29, defaultOpen: false },
   { id: 'mesh', requires: 'editTopology', order: 30, defaultOpen: false },
   { id: 'modifiers', requires: 'editTopology', order: 40, defaultOpen: false },
   { id: 'brush', requires: 'paintTexture', order: 70, defaultOpen: true },

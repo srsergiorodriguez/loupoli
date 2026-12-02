@@ -9,7 +9,7 @@ describe('workspace capabilities', () => {
   it('grants selection but not mesh editing in UV', () => {
     expect(workspaceCan('uv', 'select3d')).toBe(true);
     expect(workspaceCan('uv', 'edit3d')).toBe(false);
-    expect(workspaceCan('uv', 'seamAuthoring')).toBe(true);
+    expect(workspaceCan('uv', 'seamAuthoring')).toBe(false);
   });
 
   it('shows annotations in every 3D workspace except the clean camera view', () => {
@@ -32,6 +32,7 @@ describe('inspector layout', () => {
   it('keeps brush and texture adjacent in Paint after selection', () => {
     expect(inspectorSectionsFor('paint')).toEqual([
       'scene',
+      'object',
       'selection',
       'brush',
       'texture'
@@ -41,6 +42,7 @@ describe('inspector layout', () => {
   it('keeps selection for UV seams and hides 3D editing sections', () => {
     expect(inspectorSectionsFor('uv')).toEqual([
       'scene',
+      'object',
       'selection',
       'pixel'
     ]);
@@ -51,16 +53,24 @@ describe('inspector layout', () => {
     expect(workspaceCan('light', 'bakeLighting')).toBe(true);
     expect(workspaceCan('light', 'edit3d')).toBe(false);
     expect(workspaceCan('light', 'editTopology')).toBe(false);
-    expect(inspectorSectionsFor('light')).toEqual(['scene', 'light', 'environment']);
+    expect(inspectorSectionsFor('light')).toEqual([
+      'scene',
+      'object',
+      'light',
+      'environment'
+    ]);
   });
 
   it('exposes the full modeling order only in Model', () => {
     expect(workspaceCan('model', 'editTopology')).toBe(true);
+    expect(workspaceCan('model', 'seamAuthoring')).toBe(true);
     expect(workspaceCan('model', 'editLook')).toBe(true);
     expect(inspectorSectionsFor('model')).toEqual([
       'scene',
+      'object',
       'transform',
       'selection',
+      'topology',
       'mesh',
       'modifiers'
     ]);
@@ -71,6 +81,7 @@ describe('inspector layout', () => {
     expect(workspaceCan('render', 'edit3d')).toBe(false);
     expect(inspectorSectionsFor('render')).toEqual([
       'scene',
+      'object',
       'environment',
       'camera',
       'camera-animation',
@@ -86,6 +97,7 @@ describe('inspector layout', () => {
     expect(workspaceCan('animation', 'editLook')).toBe(false);
     expect(inspectorSectionsFor('animation')).toEqual([
       'scene',
+      'object',
       'clip',
       'animation',
       'track',
@@ -98,11 +110,13 @@ describe('inspector layout', () => {
   it('opens Scene, Selection, Brush, and Texture by default', () => {
     const defaults = defaultInspectorOpen();
     expect(defaults.scene).toBe(true);
+    expect(defaults.object).toBe(true);
     expect(defaults.selection).toBe(true);
     expect(defaults.brush).toBe(true);
     expect(defaults.texture).toBe(true);
     expect(defaults.clip).toBe(true);
     expect(defaults.animation).toBe(true);
     expect(defaults.modulators).toBe(false);
+    expect(defaults.topology).toBe(false);
   });
 });

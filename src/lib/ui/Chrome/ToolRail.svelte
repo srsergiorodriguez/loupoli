@@ -60,42 +60,38 @@
   <div class="tool-group">
     <ToolButton
       command="tool.select"
-      icon="cursor"
       active={session.snapshot.transformMode === 'select' && !session.snapshot.lassoMode}
       onActivate={selectTool}
     />
     <ToolButton
       command="tool.lasso"
-      icon="lasso"
       active={session.snapshot.lassoMode}
       onActivate={toggleLasso}
     />
-    <ToolButton
-      command="tool.knife"
-      icon="knife"
-      active={session.snapshot.knifeMode}
-      onActivate={toggleKnife}
-    />
+    {#if session.snapshot.workspace === 'model'}
+      <ToolButton
+        command="tool.knife"
+          active={session.snapshot.knifeMode}
+        onActivate={toggleKnife}
+      />
+    {/if}
   </div>
   {#if session.can('edit3d')}
     <span class="rail-divider" aria-hidden="true"></span>
     <div class="tool-group">
       <ToolButton
         command="tool.move"
-        icon="move"
-        active={session.snapshot.transformMode === 'translate'}
+          active={session.snapshot.transformMode === 'translate'}
         onActivate={() => chooseTransform('translate')}
       />
       <ToolButton
         command="tool.rotate"
-        icon="rotate"
-        active={session.snapshot.transformMode === 'rotate'}
+          active={session.snapshot.transformMode === 'rotate'}
         onActivate={() => chooseTransform('rotate')}
       />
       <ToolButton
         command="tool.scale"
-        icon="scale"
-        active={session.snapshot.transformMode === 'scale'}
+          active={session.snapshot.transformMode === 'scale'}
         onActivate={() => chooseTransform('scale')}
       />
     </div>

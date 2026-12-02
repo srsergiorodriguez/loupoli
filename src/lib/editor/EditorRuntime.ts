@@ -423,6 +423,7 @@ import {
   type ProjectionPreview,
   type ModalTransformKind,
   type ModalTransformSnapshot,
+  type MeshActionAvailability,
   type MeshActionKind,
   type MeshActionSnapshot,
   type UvAxisLock,
@@ -1334,6 +1335,7 @@ export class EditorRuntime {
       bevelAvailable: this.canBevelSelection(),
       bevelSegments: this.bevelSegments,
       bevelProfile: this.bevelProfile,
+      meshActions: this.meshActionAvailability(),
       extrudeEdgesAvailable: this.canExtrudeEdges(),
       timelineVisible: this.timelineVisible,
       boundaryEdges: mesh?.boundaryEdgeCount ?? 0,
@@ -3330,6 +3332,10 @@ export class EditorRuntime {
   ): void {
     if (workspace !== this.workspace) {
       this.workspacePaneHidden = false;
+    }
+    if (workspace !== 'model') {
+      this.knifeMode = false;
+      this.knifeLine = null;
     }
     const currentPane = this.uvOpen
       ? 'editor'
@@ -13842,6 +13848,39 @@ export class EditorRuntime {
       }
     }
     return true;
+  }
+
+  private meshActionAvailability(): Record<MeshActionKind, MeshActionAvailability> {
+    const node = this.getActiveNode();
+    const state = (kind: MeshActionKind, reason: string): MeshActionAvailability => {
+      if (!node || this.getActiveGroup() !== null) {
+        return { available: false, reason: 'Select a mesh object first.' };
+      }
+      const available = this.actionAvailable(kind, node);
+      return { available, reason: available ? null : reason };
+    };
+    const count = this.selection.count;
+    return {
+      extrude: state(
+        'extrude',
+        this.selection.mode === 'edge'
+          ? 'Select a face or boundary edge to extrude.'
+          : 'Select one or more faces to extrude.'
+      ),
+      inset: state('inset', 'Select one or more faces to inset.'),
+      bevel: state(
+        'bevel',
+        'Select interior manifold edges or faces with valid endpoints.'
+      ),
+      'loop-cut': state(
+        'loop-cut',
+        this.selection.mode === 'edge' && count > 0
+          ? 'Loop Cut cannot run on this edge selection.'
+          : 'Select an edge or edge loop.'
+      ),
+      'loop-slide': state('loop-slide', 'Select an edge loop.'),
+      subdivide: state('subdivide', 'Select a mesh object.')
+    };
   }
 
   private actionAvailable(kind: MeshActionKind, _node: MeshNode): boolean {

@@ -58,7 +58,8 @@ export const DOCUMENTATION: readonly DocumentationPage[] = [
           'Pivot: Median or Object origin (shown with an element selection)',
           'Shift+Tab: toggle grid snapping',
           'E / I / L: extrude, inset, or loop cut; E works on faces or boundary edges',
-          'Action Dock: Bevel selected interior edges or all edges of selected faces by dragging or typing an exact width; Subdivide opens cuts and smoothness options for selected edges or all edges',
+          'Action Dock: Extrude, Inset, Bevel, Loop Cut',
+          'Inspector → Topology: Fill, Grid Fill, Tri Fill, Bridge, Loop Slide, Subdivide, Dissolve, Merge, Bevel Segments/Profile, seam marks, Delete elements',
           'Scale center circle: drag outward/inward to scale all axes uniformly',
           'Shift+F: fill the open boundary loop touched by the selected edge',
           'Grid Fill: build a quad grid inside a four-sided boundary with equal opposite sides',
@@ -71,13 +72,13 @@ export const DOCUMENTATION: readonly DocumentationPage[] = [
       {
         heading: 'Group instances',
         paragraphs: [
-          'Select a group and use Scene → Group instance to create a source-linked assembly instance. The instance group owns only its transform; its children are read live from the source group. Editing source child geometry, modifiers, materials, visibility, transforms, or group membership updates every instance. The source group is hidden automatically when the first instance is created and is treated as a template; Edit source reveals and selects it.',
+          'Select a group and use Object → Object… → Group instance to create a source-linked assembly instance. The instance group owns only its transform; its children are read live from the source group. Editing source child geometry, modifiers, materials, visibility, transforms, or group membership updates every instance. The source group is hidden automatically when the first instance is created and is treated as a template; Edit source reveals and selects it.',
           'Group instances intentionally do not expose child rows in the outliner. Select the instance group to transform it, or Edit source to change the assembly. A source group cannot be ungrouped while instances reference it. Nested group instances and per-instance child overrides are not implemented yet.'
         ],
         controls: [
-          'Scene → Group instance: create a source-linked group instance from the selected group',
-          'Scene → Edit source: select and reveal the authored source group',
-          'Scene → Ungroup: remove an instance group; source ungroup is blocked while instances exist',
+          'Object → Object… → Group instance: create a source-linked group instance from the selected group',
+          'Object → Object… → Edit source: select and reveal the authored source group',
+          'Object → Object… → Ungroup: remove an instance group; source ungroup is blocked while instances exist',
           'Group instance transform: move, rotate, or scale the whole assembly',
           'OBJ/GLB scene export expands instance children using the source geometry'
         ]
@@ -85,13 +86,13 @@ export const DOCUMENTATION: readonly DocumentationPage[] = [
       {
         heading: 'Linked copies and scatter',
         paragraphs: [
-          'A linked copy shares its editable base mesh with the other members of its link group. Editing vertices, UVs, seams, or topology on any member updates the others, while object transforms, names, modifiers, and texture bindings remain independent. Use Scene → Linked copy to add one; use Make unique when a copy should diverge. Deleting any copy keeps the remaining group intact, and undo restores the link.',
+          'A linked copy shares its editable base mesh with the other members of its link group. Editing vertices, UVs, seams, or topology on any member updates the others, while object transforms, names, modifiers, and texture bindings remain independent. Use Object → Object… → Linked copy to add one; use Make unique when a copy should diverge. Deleting any copy keeps the remaining group intact, and undo restores the link.',
           'Scatter places linked copies of one or more prototype objects on the evaluated vertices of an emitter. A displaced Grid is therefore a valid scattering surface. The dialog controls maximum instances, seed, jitter, uniform scale range, surface alignment, and random yaw. If the emitter has fewer vertices than the maximum, every vertex receives one copy; otherwise the seed selects a deterministic subset. Up to 64 copies are created per operation. Editing a prototype updates all of its scattered copies; each copy still has its own transform and can be made unique. Scatter uses the prototype mesh in its local coordinates, so its source object transform is not baked into each copy; remove shape keys and Mesh Motion from prototypes before scattering. Compatible surfaces render as GPU instances with per-instance tint; group prototypes and arbitrary per-instance material overrides are not implemented yet.'
         ],
         controls: [
-          'Scene → Linked copy: add a copy sharing the active mesh topology',
-          'Scene → Make unique: detach the active linked copy with a cloned mesh',
-          'Scene → Scatter: choose an emitter, one or more prototypes, placement count, seed, jitter, scale range, alignment, yaw variation, tint, and color variation',
+          'Object → Object… → Linked copy: add a copy sharing the active mesh topology',
+          'Object → Object… → Make unique: detach the active linked copy with a cloned mesh',
+          'Object → Object… → Scatter…: choose an emitter, one or more prototypes, placement count, seed, jitter, scale range, alignment, yaw variation, tint, and color variation',
           'Linked outliner objects show a stack glyph and Linked · count; transforms remain independent',
           'Scatter uses evaluated vertices, so Noise Displace and other geometry modifiers affect placement',
           'Scatter → Tint / Color variation: set the per-instance tint range; compatible surfaces use GPU instances'
@@ -100,7 +101,7 @@ export const DOCUMENTATION: readonly DocumentationPage[] = [
       {
         heading: 'Knife',
         paragraphs: [
-          'Knife is a Tool Rail mode. Drag a straight line across the viewport; the screen line and the camera define a plane, and every face of the active mesh crossed by that plane is split into two faces. Intersection UVs and materials are interpolated, and seams on crossed edges split with them. A short line or a plane that misses the mesh is rejected. Knife is one undoable replacement and cuts the whole active mesh; it is unavailable while shape keys or Mesh Motion own the topology.'
+          'Knife is a Model-only Tool Rail mode. Drag a straight line across the viewport; the screen line and the camera define a plane, and every face of the active mesh crossed by that plane is split into two faces. Intersection UVs and materials are interpolated, and seams on crossed edges split with them. A short line or a plane that misses the mesh is rejected. Knife is one undoable replacement and cuts the whole active mesh; it is unavailable while shape keys or Mesh Motion own the topology.'
         ],
         controls: [
           'Tool Rail → Knife: drag a cut line across the mesh',
@@ -136,7 +137,7 @@ export const DOCUMENTATION: readonly DocumentationPage[] = [
       {
         heading: 'Screenshot notes',
         paragraphs: [
-          'The screenshot shows the sample character on a separate grid plane. Vertex mode is active, and the white handles mark selectable vertices across the mesh. The Scene outliner lists the ground and the character as separate objects. The ActionDock is visible, with no topology operation armed.'
+          'The screenshot shows the sample character on a separate grid plane. Vertex mode is active, and the white handles mark selectable vertices across the mesh. The Scene outliner lists the ground and the character as separate objects. The Model Action Dock is visible with its four primary actions, with no operation armed.'
         ]
       }
     ]
@@ -160,7 +161,7 @@ export const DOCUMENTATION: readonly DocumentationPage[] = [
         ],
         controls: [
           'Vertex / Edge / Face / Island icons: UV selection mode; 1 / 2 / 3 are the keyboard shortcuts',
-          'Seam: mark or clear a chart boundary',
+          'Seam marks are authored in Model → Topology → Marks on selected 3D edges',
           'Unwrap: build charts from selected faces, or all charts when no face is selected',
           'Project from view: project selected faces through the current 3D camera into 0–1',
           'Pin / Unpin: hold one or two UV corners during unwrap',
@@ -177,7 +178,7 @@ export const DOCUMENTATION: readonly DocumentationPage[] = [
         ],
         controls: [
           'Stack / Mirror stack: copy an island layout directly or with reflected correspondence',
-          'Seams: toggle UV seams on the selected UV edges from the UV Action Dock',
+          'Model → Topology → Marks → Toggle seam: mark the selected 3D mesh edges as UV seams; the UV workspace consumes those seams',
           'G / R / S: move, rotate, or scale UV corners',
           'U / V: lock the U or V axis',
           'Shift: fine transform precision',

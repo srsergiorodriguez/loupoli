@@ -42,7 +42,7 @@
   data-tooltip-placement={tooltipPlacement}
   onclick={() => onActivate?.()}
 >
-  <Icon name={icon} size={18} />
+  <Icon name={icon} size={19} />
 </button>
 
 <style>

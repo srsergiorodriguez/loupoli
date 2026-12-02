@@ -445,6 +445,8 @@ Components live under `src/lib/ui/` and are built in Svelte 5 rune syntax. Each 
 
 ### 6.1 Component inventory
 
+Command icons are part of the central command metadata; Tool Rail and Action Dock consume those icons instead of keeping local mirrors. View projection uses a whole-cube glyph for orthographic and a camera glyph for perspective. Knife uses the shared cutting/scissors glyph. Topology actions use distinct operation diagrams rather than a shared cube silhouette.
+
 Implemented component files and local patterns:
 
 | Component / pattern | Phase | Purpose | Notes |
@@ -456,7 +458,7 @@ Implemented component files and local patterns:
 | `OrientationGizmo` | 1–3 | Interactive camera orientation | Drag-to-orbit; tap axis to snap, center to frame |
 | `ShadingControl` | 1 | Five viewport modes | Labels on wide desktop, 44px icon-only buttons on touch |
 | `SelectionModeControl` | 2 | Vertex/Edge/Face mode switch | 44px targets, active state not color-only |
-| `ActionDock` | 3 | One-shot mesh actions | Bottom-left 3×2 grid, 64×44 minimum targets, contextual disabled states |
+| `ActionDock` | 3 | Four primary one-shot mesh actions | Bottom-left 2×2 grid, 64×44 minimum targets, one shared runtime availability map, no hint block |
 | `ActionHud` | 2 | Action readout | Bottom-center raised pill; drag/exact/release hints |
 | `SliderField`, `SelectField`, `ColorField`, `ActionButton` | 2 | Shared inspector controls | Range with visible value, labeled select, color field, shared control-height action (44px touch) |
 | `Vector3Field` / field rhythm | 2 | Shared field rows | One vector group per row, 4 px label gap, 6 px row/section rhythm, 12 px section padding, 96 px inline-label column, 3-decimal spatial values |
@@ -488,7 +490,7 @@ Implemented component files and local patterns:
 | `.loupoli-panel` surface | 1 | Floating glass surface | Flat nested sections; no nested blur |
 | `.section` / `.section-head` | 1–3 | Inspector section layout | Shared local pattern; non-collapsible sections use `.section-head` |
 | Disclosure sections | 2 | Every Inspector section | One `InspectorSection` native `<details>/<summary>`; Scene open, others closed; persisted state |
-| Selection actions | 3–4 | Extrude, inset, loop cut, seam, merge, bridge, delete | Compact chips; destructive action separated; seam uses `--accent-warning` |
+| Selection actions | 3–4 | Topology: fill, bridge, loop slide, subdivide, merge, dissolve, seam marks | Compact chips in Inspector → Topology; destructive action separated; Action Dock owns the four primary actions |
 | `Object multi-select` | 3 | Shift/Cmd-click and sticky toggle; join | Compact action beside Group/Delete; 44px rows/actions |
 | Selection history | 2 | 3D and UV element sets | Lightweight undo command; never serialized or journaled |
 | Inspector sections | 2 | One `InspectorSection`; Scene open, others closed | Native details; no sidebar X |
@@ -521,8 +523,8 @@ Feature-local composites still own their internal markup where reuse is not yet 
 #### Action sizing hierarchy
 
 - **Primary:** 44px minimum height; full-width only for decisive actions such as Add.
-- **Tool rail:** 52px rail on desktop; 44px+ touch targets in the bottom dock (measured 64×52 in the iPad toolrail).
-- **ActionDock:** 64px minimum width, 44px minimum height; 3×2 grid.
+- **Tool rail:** 52px rail on desktop; 44px+ touch targets in the bottom dock (measured 64×52 in the iPad toolrail). Knife is Model-only; UV and Animate show only pointer tools they support.
+- **ActionDock:** 64px minimum width, 44px minimum height; 2×2 grid of Extrude, Inset, Bevel, Loop Cut. Secondary topology commands live in Inspector → Topology.
 - **Inspector controls:** 32px visual on desktop, 44px touch. Inputs, selects, action buttons, and outliner rows share the same height.
 - **HUDs:** non-interactive; minimum height `--control-h`, pointer-events none.
 

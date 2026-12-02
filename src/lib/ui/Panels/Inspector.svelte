@@ -24,17 +24,13 @@
   import CreateRow from '../Primitives/CreateRow.svelte';
   import DangerAction from '../Primitives/DangerAction.svelte';
   import ActionMenu from '../Primitives/ActionMenu.svelte';
-  import ExportModelDialog from './ExportModelDialog.svelte';
-  import type { ModelExportFormat } from '../../io/exportOptions';
-  import ExportObjFramesDialog from './ExportObjFramesDialog.svelte';
   import ModulatorPanel from '../Animation/ModulatorPanel.svelte';
   import RenderEffectsPanel from '../Render/RenderEffectsPanel.svelte';
   import NewTextureDialog from './NewTextureDialog.svelte';
   import ImageImportDialog from './ImageImportDialog.svelte';
-  import ObjImportDialog from './ObjImportDialog.svelte';
-  import type { ObjExportScope } from '../../io/obj';
   import InlineNameField from '../Primitives/InlineNameField.svelte';
   import ScatterDialog from './ScatterDialog.svelte';
+  import SubdivideDialog from './SubdivideDialog.svelte';
   import OutlinerRow from '../Primitives/OutlinerRow.svelte';
   import {
     defaultInspectorOpen,
@@ -45,7 +41,6 @@
   import type { EditorSession } from '../../editor/EditorSession.svelte';
   import type { TextureEffect } from '../../texture/effects';
   import { formatAnimationDuration } from '../../animation/formatDuration';
-  import type { LengthUnit } from '../../units/units';
   import {
     type AnimationTrackSummary,
     type AxisLock,
@@ -130,6 +125,23 @@
   const scatterNodes = $derived(nodes.filter((node) => !node.reference));
   const scatterCapable = $derived(scatterNodes.length >= 2);
   let scatterOpen = $state(false);
+  let subdivideOpen = $state(false);
+  let subdivideCuts = $state(1);
+  let subdivideSmoothness = $state(0);
+  const subdivideSummary = $derived.by(() => {
+    const snapshot = session.snapshot;
+    const count = snapshot.selectedElements.length;
+    if (count === 0) {
+      return 'No element selection: every edge on the active mesh will be split.';
+    }
+    if (snapshot.selectionMode === 'face') {
+      return `Every edge included in ${count} selected face${count === 1 ? '' : 's'} will be split. Adjacent faces absorb the cuts as n-gons.`;
+    }
+    if (snapshot.selectionMode === 'edge') {
+      return `${count} selected edge${count === 1 ? '' : 's'} will be split; adjacent faces absorb the cuts as n-gons.`;
+    }
+    return `Edges incident to ${count} selected vertex${count === 1 ? '' : 'es'} will be split.`;
+  });
   let scatterEmitterId = $state<string | null>(null);
   let scatterPrototypeIds = $state<readonly string[]>([]);
 
@@ -389,13 +401,17 @@
       }
       if (mode === 'edge') {
         return session.snapshot.workspace === 'model'
-          ? 'Fill modes close the boundary; Loop Cut is here. Bevel is in the Action Dock.'
-          : 'Fill, Loop Cut, and Bevel are available in the Model workspace.';
+          ? 'Extrude, Bevel, and Loop Cut are in the Action Dock. Fill, Loop Slide, and seams are in Topology.'
+          : 'Edge topology actions are available in Model.';
       }
       if (mode === 'face') {
-        return 'Use Extrude or Inset below.';
+        return session.snapshot.workspace === 'model'
+          ? 'Extrude, Inset, and Bevel are in the Action Dock. Secondary operations are in Topology.'
+          : 'Face topology actions are available in Model.';
       }
-      return 'Drag the handle or edit its position below.';
+      return session.snapshot.workspace === 'model'
+        ? 'Merge and Dissolve live in Topology.'
+        : 'Vertex topology actions are available in Model.';
     }
     if (!session.can('edit3d')) {
       return 'Shared with the 3D viewport.';
@@ -446,7 +462,6 @@
     )
   );
   const canEdit3d = $derived(session.can('edit3d'));
-  const canEditTopology = $derived(session.can('editTopology'));
   const canSeam = $derived(session.can('seamAuthoring'));
 
   const paintCloneSource = $derived(session.snapshot.paintCloneSource);
@@ -513,83 +528,7 @@
     value: kind,
     label: MODIFIER_LABELS[kind]
   }));
-  let exportDialogFormat = $state<ModelExportFormat | null>(null);
-  let objFramesOpen = $state(false);
   let newTextureOpen = $state(false);
-  let objFramesScope = $state<ObjExportScope>('scene');
-  let objFramesClipId = $state('');
-  let objFramesMode = $state<'step' | 'keyed'>('step');
-  let objFramesStart = $state(0);
-  let objFramesEnd = $state(48);
-  let objFramesStep = $state(1);
-  let objFramesIncludeTexture = $state(true);
-  let objFramesUnifyTextures = $state(false);
-  let objFramesAtlasSize = $state<import('../../io/exportOptions').TextureAtlasSize>('auto');
-  let objFramesObjUnit = $state<LengthUnit>('m');
-  const objFramesHasTexture = $derived(
-    objFramesScope === 'active'
-      ? activeNode?.textureId != null
-      : nodes.some((node) => node.textureId != null)
-  );
-  const objFramesCount = $derived.by(() => {
-    if (objFramesMode === 'keyed') {
-      return -1;
-    }
-    if (objFramesEnd < objFramesStart) {
-      return 0;
-    }
-    return (
-      Math.floor(
-        (objFramesEnd - objFramesStart) / Math.max(1, objFramesStep)
-      ) + 1
-    );
-  });
-
-  function openObjFramesExport(): void {
-    const clip =
-      animationClips.find(
-        (item) => item.id === session.snapshot.animationClipId
-      ) ?? animationClips[0];
-    if (!clip) {
-      return;
-    }
-    objFramesScope = activeNode ? 'active' : 'scene';
-    objFramesClipId = clip.id;
-    objFramesStart = clip.startFrame;
-    objFramesEnd = clip.endFrame;
-    objFramesMode = 'step';
-    objFramesStep = 1;
-    objFramesIncludeTexture = true;
-    objFramesUnifyTextures = false;
-    objFramesAtlasSize = 'auto';
-    objFramesObjUnit = 'm';
-    objFramesOpen = true;
-  }
-
-  function changeObjFramesClip(clipId: string): void {
-    objFramesClipId = clipId;
-    const clip = animationClips.find((item) => item.id === clipId);
-    if (clip) {
-      objFramesStart = clip.startFrame;
-      objFramesEnd = clip.endFrame;
-    }
-  }
-
-  async function submitObjFramesExport(): Promise<void> {
-    await session.exportObjFrames({
-      clipId: objFramesClipId,
-      scope: objFramesScope,
-      startFrame: objFramesStart,
-      endFrame: objFramesEnd,
-      step: objFramesStep,
-      keyedOnly: objFramesMode === 'keyed',
-      includeTextures: objFramesIncludeTexture,
-      unifyTextures: objFramesUnifyTextures,
-      atlasSize: objFramesAtlasSize,
-      objUnit: objFramesObjUnit
-    });
-    objFramesOpen = false;
-  }
 
   const SECTION_STORAGE_KEY = 'loupoli:inspector:sections:v4';
   let sections = $state<Record<SectionKey, boolean>>({ ...SECTION_DEFAULTS });
@@ -788,6 +727,89 @@
 
   function deleteObject(): void {
     session.deleteActiveNode();
+  }
+
+  function objectMenuOptions(): Array<{
+    label: string;
+    icon?: IconName;
+    disabled?: boolean;
+    destructive?: boolean;
+    separatorBefore?: boolean;
+    onSelect: () => void;
+  }> {
+    const options: Array<{
+      label: string;
+      icon?: IconName;
+      disabled?: boolean;
+      destructive?: boolean;
+      separatorBefore?: boolean;
+      onSelect: () => void;
+    }> = [];
+    if (activeReference) {
+      return options;
+    }
+    if (activeGroupId !== null) {
+      if (activeGroup?.sourceGroupId) {
+        options.push({
+          label: 'Edit source',
+          icon: 'stack-edit',
+          onSelect: () => session.editGroupInstanceSource()
+        });
+      } else {
+        options.push({
+          label: 'Group instance',
+          icon: 'stack',
+          onSelect: () => session.createGroupInstance()
+        });
+      }
+      options.push({
+        label: 'Ungroup',
+        icon: 'ungroup',
+        separatorBefore: true,
+        onSelect: () => session.ungroupActiveGroup()
+      });
+    } else if (activeNodeId !== null) {
+      options.push({
+        label: 'Linked copy',
+        icon: 'link',
+        onSelect: () => session.duplicateLinkedActiveNode()
+      });
+      options.push({
+        label: 'Scatter…',
+        icon: 'scatter',
+        disabled: !scatterCapable,
+        onSelect: openScatter
+      });
+      if (activeNodeLinked) {
+        options.push({
+          label: 'Make unique',
+          icon: 'link-off',
+          separatorBefore: true,
+          onSelect: () => session.makeActiveNodeUnique()
+        });
+      }
+      if (selectedNodeIds.length > 0) {
+        options.push({
+          label: 'Group selection',
+          icon: 'folder-plus',
+          separatorBefore: true,
+          onSelect: () => session.groupSelectedNodes()
+        });
+      }
+      if (selectedNodeIds.length > 1) {
+        options.push({
+          label: 'Join',
+          icon: 'merge',
+          onSelect: () => session.joinSelectedNodes()
+        });
+        options.push({
+          label: 'Merge textures…',
+          icon: 'layers',
+          onSelect: () => void session.mergeSelectedTextures()
+        });
+      }
+    }
+    return options;
   }
 
   function addReferenceImage(event: Event): void {
@@ -1022,6 +1044,20 @@
         </CreateRow>
       {/if}
 
+      {#if canEdit3d && (nodes.length > 0 || groups.length > 0)}
+        <ActionRow>
+          <ActionButton
+            label="Multi-object"
+            icon="multi-object"
+            active={session.snapshot.additiveNodeSelection}
+            onActivate={() =>
+              session.setAdditiveNodeSelection(
+                !session.snapshot.additiveNodeSelection
+              )}
+          />
+        </ActionRow>
+      {/if}
+
       <div class="object-list">
         {#each groups as group (group.id)}
           <OutlinerRow
@@ -1054,6 +1090,16 @@
         {/each}
       </div>
 
+    </InspectorSection>
+{/snippet}
+
+    {#snippet objectSection()}
+<InspectorSection
+      title="Object"
+      meta={activeItemKind}
+      open={sections.object}
+      onToggle={(open) => setSection('object', open)}
+    >
       {#if activeGroup || activeNode}
         <div class="selected-name-row">
           <InlineNameField
@@ -1063,6 +1109,8 @@
           />
           <span class="texture-kind">{activeItemKind}</span>
         </div>
+      {:else}
+        <p class="empty-state">Select an object or group in the outliner.</p>
       {/if}
 
       {#if activeReference}
@@ -1101,138 +1149,36 @@
         </div>
       {/if}
 
-      <ActionRow>
-        <ActionMenu
-          label="Import / Export"
-          icon="open"
-          align="end"
-          menuTitle="Model interchange"
-          disabled={session.snapshot.fileBusy}
-          options={[
-            {
-              label: 'Import OBJ',
-              icon: 'open',
-              disabled: session.snapshot.fileBusy,
-              onSelect: () => void session.importObj()
-            },
-            {
-              label: 'Import GLB',
-              icon: 'open',
-              disabled: session.snapshot.fileBusy,
-              onSelect: () => void session.importGlb()
-            },
-            {
-              label: 'Export OBJ…',
-              icon: 'save',
-              separatorBefore: true,
-              disabled: session.snapshot.fileBusy || nodes.length === 0,
-              onSelect: () => (exportDialogFormat = 'obj')
-            },
-            {
-              label: 'Export OBJ frames…',
-              icon: 'save',
-              disabled: session.snapshot.fileBusy || nodes.length === 0,
-              onSelect: openObjFramesExport
-            },
-            {
-              label: 'Export GLB…',
-              icon: 'save',
-              disabled: session.snapshot.fileBusy || nodes.length === 0,
-              onSelect: () => (exportDialogFormat = 'glb')
-            }
-          ]}
-        />
-      </ActionRow>
-
-
-      {#if canEdit3d && (nodes.length > 0 || groups.length > 0)}
+      {#if canEdit3d && (activeGroup || activeNode)}
         <ActionRow>
-          <ActionButton
-            label="Multi"
-            icon="plus"
-            active={session.snapshot.additiveNodeSelection}
-            onActivate={() =>
-              session.setAdditiveNodeSelection(
-                !session.snapshot.additiveNodeSelection
-              )}
-          />
-          {#if selectedNodeIds.length > 0 && activeGroupId === null}
-            <ActionButton
-              label="Group"
-              icon="folder"
-              onActivate={() => session.groupSelectedNodes()}
-            />
-          {/if}
-          {#if selectedNodeIds.length > 1 && activeGroupId === null}
-            <ActionButton
-              label="Merge textures"
-              icon="stack"
-              onActivate={() => void session.mergeSelectedTextures()}
-            />
-            <ActionButton
-              label="Join"
-              icon="merge"
-              onActivate={() => session.joinSelectedNodes()}
-            />
-          {/if}
-          {#if activeGroupId !== null}
-            {#if activeGroup?.sourceGroupId}
-              <ActionButton
-                label="Edit source"
-                icon="stack"
-                onActivate={() => session.editGroupInstanceSource()}
-              />
-            {:else}
-              <ActionButton
-                label="Group instance"
-                icon="stack"
-                onActivate={() => session.createGroupInstance()}
-              />
-            {/if}
-            <ActionButton
-              label="Ungroup"
-              icon="folder"
-              onActivate={() => session.ungroupActiveGroup()}
-            />
-          {:else if activeNodeId !== null}
+          {#if activeGroupId === null && activeNodeId !== null && !activeReference}
             <ActionButton
               label="Duplicate"
               icon="copy"
               onActivate={() => session.duplicateActiveNode()}
             />
-            <ActionButton
-              label="Linked copy"
-              icon="stack"
-              onActivate={() => session.duplicateLinkedActiveNode()}
+          {/if}
+          {#if objectMenuOptions().length > 0}
+            <ActionMenu
+              label="Object…"
+              icon="more"
+              menuTitle="Object actions"
+              align="start"
+              options={objectMenuOptions()}
             />
-            <ActionButton
-              label="Scatter"
-              icon="grid"
-              disabled={!scatterCapable}
-              onActivate={openScatter}
-            />
-            {#if activeNodeLinked}
-              <ActionButton
-                label="Make unique"
-                icon="copy"
-                onActivate={() => session.makeActiveNodeUnique()}
-              />
-            {/if}
           {/if}
         </ActionRow>
         {#if activeGroupId !== null && activeGroup?.sourceGroupId}
           <p class="hint">
             This instance renders {activeGroup.sourceGroupName ?? 'its source'} live.
-            Edit the source to change child geometry, modifiers, and membership;
-            transforms apply to this instance only.
+            Edit the source to change child geometry, modifiers, and membership.
+          </p>
+        {:else if activeGroupId === null && activeNodeLinked}
+          <p class="hint">
+            Editable topology is shared across {activeLinkGroupSize} linked copies.
           </p>
         {/if}
         {#if activeGroupId === null && activeNodeId !== null}
-          {#if activeNodeLinked}
-            <p class="hint">
-              Editable topology is shared across {activeLinkGroupSize} linked copies. Transforms, names, modifiers, and textures stay independent.
-            </p>
-          {/if}
           <DangerAction label="Delete object" onActivate={deleteObject} />
         {/if}
       {/if}
@@ -2622,79 +2568,87 @@
 
       {/if}
 
-      {#if selectionCount > 0}
-        {#if canEdit3d &&
-          ((session.snapshot.selectionMode === 'vertex' && selectionCount >= 1) ||
-            (session.snapshot.selectionMode === 'face' && selectionCount > 0))}
+    </InspectorSection>
+{/snippet}
+
+
+    {#snippet topologySection()}
+<InspectorSection
+      title="Topology"
+      meta={selectionCount > 0 ? `${modeLabel} · ${selectionCount}` : modeLabel}
+      open={sections.topology}
+      onToggle={(open) => setSection('topology', open)}
+    >
+      {#if activeNodeId === null}
+        <p class="empty-state">Select a mesh object to edit its topology.</p>
+      {:else if selectionCount === 0}
+        <p class="hint">
+          Select {modePlural} in the viewport. Primary commands live in the Action Dock.
+        </p>
+        <ActionRow>
+          <ActionButton
+            label="Subdivide all edges"
+            icon="subdivide"
+            onActivate={() => (subdivideOpen = true)}
+          />
+        </ActionRow>
+      {:else}
+        {#if session.snapshot.selectionMode === 'vertex'}
           <div class="selection-group">
-            <span class="selection-group-label">
-              {session.snapshot.selectionMode === 'vertex' ? 'Vertices' : 'Faces'}
-            </span>
+            <span class="selection-group-label">Vertices</span>
             <ActionRow>
-              {#if session.snapshot.selectionMode === 'vertex'}
-                {#if selectionCount >= 2}
-                  <ActionButton
-                    label="Merge"
-                    icon="merge"
-                    onActivate={() => session.mergeSelectedVertices()}
-                  />
-                {/if}
-                {#if canEditTopology}
-                  <ActionButton
-                    label="Dissolve"
-                    icon="dissolve"
-                    onActivate={() => session.dissolveSelection()}
-                  />
-                {/if}
-              {:else}
+              {#if selectionCount >= 2}
                 <ActionButton
-                  label="Extrude"
-                  icon="extrude"
-                  onActivate={() => session.extrudeSelectedFaces()}
+                  label="Merge"
+                  icon="merge"
+                  onActivate={() => session.mergeSelectedVertices()}
                 />
-                <ActionButton
-                  label="Inset"
-                  icon="inset"
-                  onActivate={() => session.insetSelectedFace()}
-                />
-                {#if canEditTopology && selectionCount >= 2}
-                  <ActionButton
-                    label="Dissolve"
-                    icon="dissolve"
-                    onActivate={() => session.dissolveSelection()}
-                  />
-                {/if}
               {/if}
+              <ActionButton
+                label="Dissolve"
+                icon="dissolve"
+                onActivate={() => session.dissolveSelection()}
+              />
+              <ActionButton
+                label="Subdivide"
+                icon="subdivide"
+                onActivate={() => (subdivideOpen = true)}
+              />
             </ActionRow>
           </div>
-        {/if}
-
-        {#if canEdit3d && session.snapshot.selectionMode === 'edge' && selectionCount > 0}
+        {:else if session.snapshot.selectionMode === 'face'}
+          <div class="selection-group">
+            <span class="selection-group-label">Faces</span>
+            <ActionRow>
+              {#if selectionCount >= 2}
+                <ActionButton
+                  label="Dissolve"
+                  icon="dissolve"
+                  onActivate={() => session.dissolveSelection()}
+                />
+              {/if}
+              <ActionButton
+                label="Subdivide"
+                icon="subdivide"
+                onActivate={() => (subdivideOpen = true)}
+              />
+            </ActionRow>
+          </div>
+        {:else if session.snapshot.selectionMode === 'edge'}
           <div class="selection-group">
             <span class="selection-group-label">Edges</span>
             <ActionRow>
-              {#if selectionCount === 1}
-                <ActionButton
-                  label="Loop Cut"
-                  icon="loop-cut"
-                  onActivate={() => session.loopCut()}
-                />
-              {/if}
-              {#if canEditTopology && session.snapshot.selectedBoundaryEdges > 0}
+              {#if session.snapshot.selectedBoundaryEdges > 0}
                 <ActionButton
                   label="Fill"
                   icon="face-fill"
                   onActivate={() => session.fillSelectedBoundaryLoops()}
                 />
-              {/if}
-              {#if canEditTopology && session.snapshot.selectedBoundaryEdges > 0}
                 <ActionButton
                   label="Grid Fill"
                   icon="grid"
                   onActivate={() => session.gridFillSelectedBoundaryLoop()}
                 />
-              {/if}
-              {#if canEditTopology && session.snapshot.selectedBoundaryEdges > 0}
                 <ActionButton
                   label="Tri Fill"
                   icon="triangulate"
@@ -2708,95 +2662,89 @@
                   onActivate={() => session.bridgeSelectedEdges()}
                 />
               {/if}
-              {#if canEditTopology}
-                <ActionButton
-                  label="Dissolve"
-                  icon="dissolve"
-                  onActivate={() => session.dissolveSelection()}
-                />
-              {/if}
+              <ActionButton
+                label="Loop Slide"
+                icon="loop-slide"
+                disabled={!session.snapshot.loopSlideAvailable}
+                onActivate={() => session.armAction('loop-slide')}
+              />
+              <ActionButton
+                label="Dissolve"
+                icon="dissolve"
+                onActivate={() => session.dissolveSelection()}
+              />
+              <ActionButton
+                label="Subdivide"
+                icon="subdivide"
+                onActivate={() => (subdivideOpen = true)}
+              />
             </ActionRow>
-            <p class="hint">
-              Fill modes close rims; Dissolve merges faces across edges; Bridge
-              joins two loops.
-            </p>
           </div>
-        {/if}
 
-        {#if canEdit3d && session.snapshot.selectionMode === 'edge' && selectionCount === 1}
-          <div class="selection-group">
-            <span class="selection-group-label">Bevel</span>
-            <div class="bevel-fields">
-              <label class="bevel-field">
-                <span>Segments</span>
-                <NumberField
-                  label="Bevel segments"
-                  value={session.snapshot.bevelSegments}
-                  step={1}
-                  precision={0}
-                  min={1}
-                  max={16}
-                  framed
-                  onCommit={(value) => session.setBevelSegments(value)}
-                />
-              </label>
-              <label class="bevel-field">
-                <span>Profile</span>
-                <NumberField
-                  label="Bevel profile"
-                  value={session.snapshot.bevelProfile}
-                  step={0.05}
-                  precision={2}
-                  min={0}
-                  max={1}
-                  framed
-                  onCommit={(value) => session.setBevelProfile(value)}
-                />
-              </label>
+          {#if selectionCount === 1}
+            <div class="selection-group">
+              <span class="selection-group-label">Bevel options</span>
+              <div class="bevel-fields">
+                <label class="bevel-field">
+                  <span>Segments</span>
+                  <NumberField
+                    label="Bevel segments"
+                    value={session.snapshot.bevelSegments}
+                    step={1}
+                    precision={0}
+                    min={1}
+                    max={16}
+                    framed
+                    onCommit={(value) => session.setBevelSegments(value)}
+                  />
+                </label>
+                <label class="bevel-field">
+                  <span>Profile</span>
+                  <NumberField
+                    label="Bevel profile"
+                    value={session.snapshot.bevelProfile}
+                    step={0.05}
+                    precision={2}
+                    min={0}
+                    max={1}
+                    framed
+                    onCommit={(value) => session.setBevelProfile(value)}
+                  />
+                </label>
+              </div>
             </div>
-            <p class="hint">
-              Segments and profile apply when exactly one edge is selected.
-              Multi-edge and face bevels remain a single chamfer.
-            </p>
-          </div>
-        {/if}
+          {/if}
 
-        {#if canSeam &&
-          activeNodeId !== null &&
-          ((session.snapshot.selectionMode === 'edge' && selectionCount > 0) ||
-            session.snapshot.seamCount > 0)}
-          <div class="selection-group">
-            <span class="selection-group-label">UV seams</span>
-            <ActionRow>
-              {#if session.snapshot.selectionMode === 'edge' && selectionCount > 0}
+          {#if canSeam && (selectionCount > 0 || session.snapshot.seamCount > 0)}
+            <div class="selection-group">
+              <span class="selection-group-label">Marks</span>
+              <ActionRow>
                 <ActionButton
                   label="Toggle seam"
                   icon="seam"
                   onActivate={() => session.toggleSelectedSeams()}
                 />
-              {/if}
+                {#if session.snapshot.seamCount > 0}
+                  <ActionButton
+                    label="Clear seams"
+                    icon="seam"
+                    onActivate={() => session.clearAllSeams()}
+                  />
+                {/if}
+              </ActionRow>
               {#if session.snapshot.seamCount > 0}
-                <ActionButton
-                  label="Clear seams"
-                  icon="seam"
-                  onActivate={() => session.clearAllSeams()}
-                />
+                <p class="hint">
+                  {plural(session.snapshot.seamCount, 'seam')} on this mesh.
+                </p>
               {/if}
-            </ActionRow>
-            {#if session.snapshot.seamCount > 0}
-              <p class="hint">
-                {plural(session.snapshot.seamCount, 'seam')} on this mesh.
-              </p>
-            {/if}
-          </div>
+            </div>
+          {/if}
         {/if}
 
-        {#if canEdit3d}
-          <DangerAction
-            label={`Delete ${selectionCount === 1 ? modeLabel.toLowerCase() : modePlural}`}
-            onActivate={() => session.deleteSelection()}
-          />
-        {/if}
+        <DangerAction
+          label={`Delete ${selectionCount === 1 ? modeLabel.toLowerCase() : modePlural}`}
+          onActivate={() => session.deleteSelection()}
+        />
       {/if}
     </InspectorSection>
 {/snippet}
@@ -3955,6 +3903,7 @@
       {#key session.snapshot.workspace}
         {#each visibleSections as section (section)}
           {#if section === 'scene'}{@render sceneSection()}
+          {:else if section === 'object'}{@render objectSection()}
           {:else if section === 'clip'}{@render clipSection()}
           {:else if section === 'animation'}{@render animationSection()}
           {:else if section === 'track'}{@render trackSection()}
@@ -3967,6 +3916,7 @@
           {:else if section === 'environment'}{@render environmentSection()}
           {:else if section === 'transform'}{@render transformSection()}
           {:else if section === 'selection'}{@render selectionSection()}
+          {:else if section === 'topology'}{@render topologySection()}
           {:else if section === 'mesh'}{@render meshSection()}
           {:else if section === 'modifiers'}{@render modifiersSection()}
           {:else if section === 'brush'}{@render brushSection()}
@@ -3977,12 +3927,18 @@
       {/key}
   </div>
 
-  {#if session.snapshot.pendingObjImport}
-    <ObjImportDialog
-      fileName={session.snapshot.pendingObjImport.name}
-      busy={session.snapshot.fileBusy}
-      onCancel={() => session.cancelObjImport()}
-      onImport={(unit) => void session.confirmObjImport(unit)}
+  {#if subdivideOpen}
+    <SubdivideDialog
+      summary={subdivideSummary}
+      initialCuts={subdivideCuts}
+      initialSmoothness={subdivideSmoothness}
+      onCancel={() => (subdivideOpen = false)}
+      onApply={(cuts, smoothness) => {
+        subdivideCuts = cuts;
+        subdivideSmoothness = smoothness;
+        subdivideOpen = false;
+        session.subdivide(cuts, smoothness);
+      }}
     />
   {/if}
   {#if newTextureOpen}
@@ -4011,55 +3967,6 @@
           );
         }
       }}
-    />
-  {/if}
-  {#if exportDialogFormat !== null}
-    <ExportModelDialog
-      initialFormat={exportDialogFormat}
-      hasActive={activeNode !== null}
-      selectedCount={selectedNodeIds.length}
-      hasTexture={nodes.some((node) => node.textureId != null)}
-      clips={animationClips}
-      activeClipId={session.snapshot.animationClipId}
-      projectFps={session.snapshot.animationFps}
-      busy={session.snapshot.fileBusy}
-      onClose={() => (exportDialogFormat = null)}
-      onExport={(options) => {
-        exportDialogFormat = null;
-        void session.exportModel(options);
-      }}
-    />
-  {/if}
-  {#if objFramesOpen}
-    <ExportObjFramesDialog
-      scope={objFramesScope}
-      clipId={objFramesClipId}
-      clips={animationClips}
-      mode={objFramesMode}
-      startFrame={objFramesStart}
-      endFrame={objFramesEnd}
-      step={objFramesStep}
-      frameCount={objFramesCount}
-      includeTexture={objFramesIncludeTexture}
-      unifyTextures={objFramesUnifyTextures}
-      atlasSize={objFramesAtlasSize}
-      objUnit={objFramesObjUnit}
-      hasTexture={objFramesHasTexture}
-      hasActive={activeNode !== null}
-      hasSelected={selectedNodeIds.length > 0}
-      busy={session.snapshot.fileBusy}
-      onScopeChange={(scope) => (objFramesScope = scope)}
-      onClipChange={changeObjFramesClip}
-      onModeChange={(mode) => (objFramesMode = mode)}
-      onStartFrameChange={(frame) => (objFramesStart = frame)}
-      onEndFrameChange={(frame) => (objFramesEnd = frame)}
-      onStepChange={(step) => (objFramesStep = step)}
-      onIncludeTextureChange={(value) => (objFramesIncludeTexture = value)}
-      onUnifyTexturesChange={(value) => (objFramesUnifyTextures = value)}
-      onAtlasSizeChange={(value) => (objFramesAtlasSize = value)}
-      onObjUnitChange={(unit) => (objFramesObjUnit = unit)}
-      onCancel={() => (objFramesOpen = false)}
-      onExport={() => void submitObjFramesExport()}
     />
   {/if}
 </aside>
