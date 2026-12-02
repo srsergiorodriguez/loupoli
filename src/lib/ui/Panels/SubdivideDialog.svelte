@@ -68,8 +68,8 @@
   </div>
   <p class="hint">
     Cuts split every selected edge into equal segments. Smoothness bends the new
-    points toward the surrounding curvature while original corners stay fixed.
-    Open boundaries remain straight.
+    points outward along the surrounding curvature while original corners stay
+    fixed. Open boundaries remain straight.
   </p>
   <p class="hint">
     Quads receive a full grid. Triangles and n-gons use quad-based rings, and

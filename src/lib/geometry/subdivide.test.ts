@@ -111,6 +111,85 @@ describe('subdivideMesh', () => {
     }
   });
 
+  it('bends smooth cut points outward instead of collapsing inward', () => {
+    const cube = createCubeMesh(2);
+    const linear = subdivideMeshDetailed(cube, {
+      cuts: 1,
+      smoothness: 0
+    }).mesh;
+    const smooth = subdivideMeshDetailed(cube, {
+      cuts: 1,
+      smoothness: 1
+    }).mesh;
+    const maxAbs = (mesh: typeof linear): number => {
+      let value = 0;
+      for (let vertex = 0; vertex < mesh.vertexCount; vertex += 1) {
+        const position = mesh.getVertexPosition(vertex);
+        value = Math.max(
+          value,
+          Math.abs(position[0]),
+          Math.abs(position[1]),
+          Math.abs(position[2])
+        );
+      }
+      return value;
+    };
+    expect(maxAbs(linear)).toBeCloseTo(1, 6);
+    expect(maxAbs(smooth)).toBeGreaterThan(1.4);
+    const twoCuts = subdivideMeshDetailed(cube, {
+      cuts: 2,
+      smoothness: 1
+    }).mesh;
+    expect(() => twoCuts.validate()).not.toThrow();
+    expect(maxAbs(twoCuts)).toBeGreaterThan(1.3);
+    for (let vertex = 0; vertex < cube.vertexCount; vertex += 1) {
+      const source = cube.getVertexPosition(vertex);
+      let found = false;
+      for (let candidate = 0; candidate < smooth.vertexCount; candidate += 1) {
+        const position = smooth.getVertexPosition(candidate);
+        if (
+          Math.abs(position[0] - source[0]) < 1e-6 &&
+          Math.abs(position[1] - source[1]) < 1e-6 &&
+          Math.abs(position[2] - source[2]) < 1e-6
+        ) {
+          found = true;
+          break;
+        }
+      }
+      expect(found).toBe(true);
+    }
+  });
+
+  it('does not deform a flat face when smoothness is applied', () => {
+    const quad = HalfEdgeMesh.fromPolygons([
+      {
+        material: 0,
+        corners: [
+          { position: [0, 0, 0], uv: [0, 0] },
+          { position: [1, 0, 0], uv: [1, 0] },
+          { position: [1, 1, 0], uv: [1, 1] },
+          { position: [0, 1, 0], uv: [0, 1] }
+        ]
+      }
+    ]);
+    const linear = subdivideMeshDetailed(quad, {
+      cuts: 1,
+      smoothness: 0
+    }).mesh;
+    const smooth = subdivideMeshDetailed(quad, {
+      cuts: 1,
+      smoothness: 1
+    }).mesh;
+    expect(smooth.vertexCount).toBe(linear.vertexCount);
+    for (let vertex = 0; vertex < smooth.vertexCount; vertex += 1) {
+      const a = smooth.getVertexPosition(vertex);
+      const b = linear.getVertexPosition(vertex);
+      expect(a[0]).toBeCloseTo(b[0], 6);
+      expect(a[1]).toBeCloseTo(b[1], 6);
+      expect(a[2]).toBeCloseTo(b[2], 6);
+    }
+  });
+
   it('smooths new points without moving original corners', () => {
     const cube = createCubeMesh(1);
     const linear = subdivideMeshDetailed(cube, {
