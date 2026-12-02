@@ -770,6 +770,27 @@ export class ViewportRenderer {
   }
 
   /** Switch the viewport between perspective and orthographic projection. */
+  /** World-space ray through a client-space viewport point. */
+  screenRay(
+    clientX: number,
+    clientY: number
+  ): { origin: Vector3; direction: Vector3 } {
+    const rect = this.canvas.getBoundingClientRect();
+    const width = Math.max(1, rect.width);
+    const height = Math.max(1, rect.height);
+    this.raycaster.setFromCamera(
+      new Vector2(
+        ((clientX - rect.left) / width) * 2 - 1,
+        -((clientY - rect.top) / height) * 2 + 1
+      ),
+      this.cameraRig.camera
+    );
+    return {
+      origin: this.raycaster.ray.origin.clone(),
+      direction: this.raycaster.ray.direction.clone()
+    };
+  }
+
   setProjectionMode(mode: ProjectionMode): void {
     if (this.cameraRig.mode === mode) {
       return;

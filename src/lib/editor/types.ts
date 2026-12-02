@@ -328,6 +328,8 @@ export interface EditorSnapshot {
   readonly transformMode: TransformMode;
   readonly lassoMode: boolean;
   readonly lassoPath: readonly (readonly [number, number])[];
+  readonly knifeMode: boolean;
+  readonly knifeLine: readonly (readonly [number, number])[] | null;
   readonly snapEnabled: boolean;
   readonly geometrySnapEnabled: boolean;
   readonly geometrySnapTarget: GeometrySnapTarget;
@@ -434,6 +436,8 @@ export interface EditorSnapshot {
   readonly actionState: MeshActionSnapshot | null;
   readonly loopSlideAvailable: boolean;
   readonly bevelAvailable: boolean;
+  readonly bevelSegments: number;
+  readonly bevelProfile: number;
   readonly extrudeEdgesAvailable: boolean;
   readonly timelineVisible: boolean;
   readonly modifiers: readonly Modifier[];

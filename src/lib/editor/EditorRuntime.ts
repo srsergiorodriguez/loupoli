@@ -42,7 +42,8 @@ import {
   collectEdgeLoops,
   edgeLoopSlidePlan,
   type EdgeLoopSlidePlan,
-  insetSelectedFace,
+  insetSelectedFaces,
+  knifeFacesByPlane,
   loopCutFromEdge,
   mergeSelectedVertices
 } from '../geometry/topology';
@@ -625,6 +626,8 @@ interface ActionDrag {
   readonly dragY: number;
   readonly dragLength: number;
   readonly slide: LoopSlideDrag | null;
+  readonly bevelSegments: number;
+  readonly bevelProfile: number;
   numeric: string;
   value: number;
 }
@@ -745,9 +748,13 @@ export class EditorRuntime {
   private transformMode: TransformMode = 'select';
   private lassoMode = false;
   private lassoPath: [number, number][] = [];
+  private knifeMode = false;
+  private knifeLine: [[number, number], [number, number]] | null = null;
   private transformOrientation: TransformOrientation = 'global';
   private modalTransform: ModalTransform | null = null;
   private armedAction: MeshActionKind | null = null;
+  private bevelSegments = 1;
+  private bevelProfile = 0.5;
   private actionDrag: ActionDrag | null = null;
   private lastLoopCut: LastLoopCut | null = null;
   private snapEnabled = false;
@@ -1110,7 +1117,7 @@ export class EditorRuntime {
       isActionAdjusting: () =>
         this.actionDrag !== null && this.actionDrag.pointerId === null,
       actionKey: (key) => this.handleActionKey(key),
-      isLassoMode: () => this.lassoMode,
+      isLassoMode: () => this.lassoMode || this.knifeMode,
       resetView: () => this.resetView(),
       selectAll: () => this.selectAll(),
       selectNone: () => this.clearSelectionActive(),
@@ -1208,6 +1215,13 @@ export class EditorRuntime {
       transformMode: this.transformMode,
       lassoMode: this.lassoMode,
       lassoPath: this.lassoPath.map((point) => [point[0], point[1]] as const),
+      knifeMode: this.knifeMode,
+      knifeLine: this.knifeLine
+        ? [
+            [this.knifeLine[0][0], this.knifeLine[0][1]] as const,
+            [this.knifeLine[1][0], this.knifeLine[1][1]] as const
+          ]
+        : null,
       snapEnabled: this.snapEnabled,
       geometrySnapEnabled: this.geometrySnapEnabled,
       geometrySnapTarget: this.geometrySnapTarget,
@@ -1318,6 +1332,8 @@ export class EditorRuntime {
       actionState: this.actionSnapshot(),
       loopSlideAvailable: this.activeLoopSlidePlan() !== null,
       bevelAvailable: this.canBevelSelection(),
+      bevelSegments: this.bevelSegments,
+      bevelProfile: this.bevelProfile,
       extrudeEdgesAvailable: this.canExtrudeEdges(),
       timelineVisible: this.timelineVisible,
       boundaryEdges: mesh?.boundaryEdgeCount ?? 0,
@@ -2520,6 +2536,24 @@ export class EditorRuntime {
     this.publish();
   }
 
+  /** Set the number of strips for a future single-edge bevel. */
+  setBevelSegments(segments: number): void {
+    this.bevelSegments = Math.max(
+      1,
+      Math.min(16, Math.round(Number.isFinite(segments) ? segments : 1))
+    );
+    this.publish();
+  }
+
+  /** Set the rounded cross-section profile for a future bevel. */
+  setBevelProfile(profile: number): void {
+    this.bevelProfile = Math.max(
+      0,
+      Math.min(1, Number.isFinite(profile) ? profile : 0.5)
+    );
+    this.publish();
+  }
+
   setShadingMode(mode: ShadingMode): void {
     // Choosing a non-texture path makes the PS1 shader unreachable. Leaving
     // the toggle on would lie about the viewport, so exit the look first.
@@ -2840,7 +2874,84 @@ export class EditorRuntime {
   }
 
   /** Enable the explicit screen-space lasso selection tool. */
+  private applyKnife(
+    start: readonly [number, number],
+    end: readonly [number, number]
+  ): void {
+    const node = this.getActiveNode();
+    if (!node || node.reference) {
+      return;
+    }
+    if (Math.hypot(end[0] - start[0], end[1] - start[1]) < 4) {
+      this.projectError = 'Knife line is too short.';
+      this.publish();
+      return;
+    }
+    if (node.shapeKeys.length > 0 || node.motionTracked) {
+      this.projectError = 'Knife cannot change topology while shape keys or Mesh Motion are present.';
+      this.publish();
+      return;
+    }
+    try {
+      const first = this.renderer.screenRay(start[0], start[1]);
+      const second = this.renderer.screenRay(end[0], end[1]);
+      const ax = first.origin.x + first.direction.x;
+      const ay = first.origin.y + first.direction.y;
+      const az = first.origin.z + first.direction.z;
+      const bx = second.origin.x + second.direction.x;
+      const by = second.origin.y + second.direction.y;
+      const bz = second.origin.z + second.direction.z;
+      const along: Vec3 = [bx - ax, by - ay, bz - az];
+      const toward: Vec3 = [
+        -first.direction.x,
+        -first.direction.y,
+        -first.direction.z
+      ];
+      const normal: Vec3 = [
+        along[1] * toward[2] - along[2] * toward[1],
+        along[2] * toward[0] - along[0] * toward[2],
+        along[0] * toward[1] - along[1] * toward[0]
+      ];
+      if (Math.hypot(normal[0], normal[1], normal[2]) <= 1e-9) {
+        throw new Error('Knife line is degenerate from this view.');
+      }
+      const after = knifeFacesByPlane(
+        node.mesh,
+        [ax, ay, az],
+        normal
+      );
+      const command = new ReplaceMeshCommand(
+        node,
+        node.mesh,
+        after,
+        'Knife cut'
+      );
+      this.selection.clear();
+      this.history.execute(command);
+      this.projectError = null;
+    } catch (error) {
+      this.projectError = this.errorMessage(error);
+      this.publish();
+    }
+  }
+
+  /** Arm the two-point screen-space knife tool. */
+  setKnifeMode(enabled: boolean): void {
+    if (enabled) {
+      this.lassoMode = false;
+      this.lassoPath = [];
+      this.transformMode = 'select';
+    }
+    this.knifeMode = enabled;
+    this.knifeLine = null;
+    this.publish();
+  }
+
   setLassoMode(enabled: boolean): void {
+    if (enabled) {
+      this.knifeMode = false;
+      this.knifeLine = null;
+    }
     if (this.lassoMode === enabled) {
       return;
     }
@@ -2855,6 +2966,17 @@ export class EditorRuntime {
 
   private beginLasso(x: number, y: number): boolean {
     const node = this.getActiveNode();
+    if (this.knifeMode) {
+      if (!node || node.reference) {
+        return false;
+      }
+      this.knifeLine = [
+        [x, y],
+        [x, y]
+      ];
+      this.publish();
+      return true;
+    }
     if (!this.lassoMode || !node || node.reference) {
       return false;
     }
@@ -2865,6 +2987,14 @@ export class EditorRuntime {
   }
 
   private moveLasso(x: number, y: number): void {
+    if (this.knifeMode) {
+      if (!this.knifeLine) {
+        return;
+      }
+      this.knifeLine = [this.knifeLine[0], [x, y]];
+      this.publish();
+      return;
+    }
     if (this.lassoPath.length === 0 || this.lassoPath.length > 512) {
       return;
     }
@@ -2876,6 +3006,15 @@ export class EditorRuntime {
   }
 
   private endLasso(x: number, y: number): void {
+    if (this.knifeMode) {
+      const line = this.knifeLine;
+      this.knifeLine = null;
+      if (!line) {
+        return;
+      }
+      this.applyKnife(line[0], [x, y]);
+      return;
+    }
     if (this.lassoPath.length === 0) {
       return;
     }
@@ -2922,6 +3061,11 @@ export class EditorRuntime {
   }
 
   private cancelLasso(): void {
+    if (this.knifeMode) {
+      this.knifeLine = null;
+      this.publish();
+      return;
+    }
     if (this.lassoPath.length === 0) {
       return;
     }
@@ -13434,24 +13578,20 @@ export class EditorRuntime {
     }
   }
 
-  /** Inset the single selected face toward its centroid. */
+  /** Inset each selected face independently toward its own centroid. */
   insetSelectedFace(): void {
     const node = this.getActiveNode();
-    if (
-      !node ||
-      this.selection.mode !== 'face' ||
-      this.selection.count !== 1
-    ) {
+    if (!node || this.selection.mode !== 'face' || this.selection.count === 0) {
       return;
     }
-    const [face] = this.selection.values();
+    const faces = this.selection.values();
     try {
-      const after = insetSelectedFace(node.mesh, face);
+      const after = insetSelectedFaces(node.mesh, faces, 0.2);
       const command = new ReplaceMeshCommand(
         node,
         node.mesh,
         after,
-        'Inset face'
+        faces.length === 1 ? 'Inset face' : `Inset ${faces.length} faces`
       );
       this.selection.clear();
       this.history.execute(command);
@@ -13722,7 +13862,7 @@ export class EditorRuntime {
         return this.selection.count > 0;
       }
       if (kind === 'inset') {
-        return this.selection.count === 1;
+        return this.selection.count > 0;
       }
       return false;
     }
@@ -13816,13 +13956,13 @@ export class EditorRuntime {
         return false;
       }
     } else if (kind === 'inset') {
-      if (this.selection.mode !== 'face' || this.selection.count !== 1) {
+      if (this.selection.mode !== 'face' || this.selection.count === 0) {
         this.armedAction = null;
         this.publish();
         return false;
       }
       selection = this.selection.values();
-      faceIndex = selection[0];
+      faceIndex = selection[0] ?? null;
     } else if (kind === 'bevel') {
       const targets = this.bevelTargetEdges(node);
       if (targets.length === 0) {
@@ -13893,6 +14033,8 @@ export class EditorRuntime {
       dragY: direction.y,
       dragLength: direction.length,
       slide,
+      bevelSegments: selection.length === 1 ? this.bevelSegments : 1,
+      bevelProfile: this.bevelProfile,
       numeric: '',
       value
     };
@@ -13927,13 +14069,22 @@ export class EditorRuntime {
         : extrudeSelectedFaces(drag.before, drag.selection, value);
     }
     if (drag.kind === 'inset') {
-      if (drag.faceIndex === null) {
-        throw new Error('Inset requires one face.');
+      const faces =
+        drag.selection.length > 0
+          ? drag.selection
+          : drag.faceIndex === null
+            ? []
+            : [drag.faceIndex];
+      if (faces.length === 0) {
+        throw new Error('Inset requires a face selection.');
       }
-      return insetSelectedFace(drag.before, drag.faceIndex, value);
+      return insetSelectedFaces(drag.before, faces, value);
     }
     if (drag.kind === 'bevel') {
-      return bevelEdges(drag.before, drag.selection, value).mesh;
+      return bevelEdges(drag.before, drag.selection, value, {
+        segments: drag.bevelSegments,
+        profile: drag.bevelProfile
+      }).mesh;
     }
     if (drag.kind === 'loop-cut') {
       if (drag.edgeIndex === null) {
@@ -14403,7 +14554,10 @@ export class EditorRuntime {
         : null;
     const bevelFaces =
       drag.kind === 'bevel'
-        ? bevelEdges(drag.before, drag.selection, drag.value).faces
+        ? bevelEdges(drag.before, drag.selection, drag.value, {
+            segments: drag.bevelSegments,
+            profile: drag.bevelProfile
+          }).faces
         : null;
     this.selection.clear();
     const loopTransition: ReplaceMeshLoopTransition | null =

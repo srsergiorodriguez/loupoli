@@ -11,6 +11,8 @@ import {
   gridFillBoundaryLoop,
   triangulatedFillBoundaryLoops,
   insetSelectedFace,
+  insetSelectedFaces,
+  knifeFacesByPlane,
   loopCutFromEdge,
   mergeSelectedVertices
 } from './topology';
@@ -508,6 +510,36 @@ describe('destructive element deletion', () => {
     const cube = createCubeMesh(1);
     const start = cube.faceHalfEdge[0];
     cube.setEdgeSeam(cube.heEdge[start], true);
+    const faceVertices = (face: number): Set<number> => {
+      const result = new Set<number>();
+      const start = cube.faceHalfEdge[face];
+      let halfEdge = start;
+      do {
+        result.add(cube.heOrigin[halfEdge]);
+        halfEdge = cube.heNext[halfEdge];
+      } while (halfEdge !== start);
+      return result;
+    };
+    let nonAdjacent: [number, number] | null = null;
+    let adjacent: [number, number] | null = null;
+    for (let a = 0; a < cube.faceCount; a += 1) {
+      for (let b = a + 1; b < cube.faceCount; b += 1) {
+        const shared = [...faceVertices(a)].some((vertex) =>
+          faceVertices(b).has(vertex)
+        );
+        if (shared && !adjacent) adjacent = [a, b];
+        if (!shared && !nonAdjacent) nonAdjacent = [a, b];
+      }
+    }
+    expect(nonAdjacent).not.toBeNull();
+    expect(adjacent).not.toBeNull();
+    const individual = insetSelectedFaces(cube, nonAdjacent!, 0.2);
+    individual.validate();
+    expect(individual.faceCount).toBe(cube.faceCount + 8);
+    expect(individual.boundaryEdgeCount).toBe(0);
+    expect(() => insetSelectedFaces(cube, adjacent!, 0.2)).toThrow(
+      /do not share/
+    );
     const result = insetSelectedFace(cube, 0, 0.2);
     expect(
       Array.from({ length: result.edgeCount }, (_, index) =>
@@ -541,6 +573,17 @@ describe('destructive element deletion', () => {
     expect(() => extrudeSelectedEdges(cube, [0], 0.25)).toThrow(
       /boundary edges/
     );
+  });
+
+  it('knifes a mesh with a plane and stays manifold', () => {
+    const cube = createCubeMesh(2);
+    const result = knifeFacesByPlane(cube, [0, 0, 0], [1, 0, 0]);
+    result.validate();
+    expect(result.boundaryEdgeCount).toBe(0);
+    expect(result.faceCount).toBeGreaterThan(cube.faceCount);
+    expect(() =>
+      knifeFacesByPlane(cube, [10, 0, 0], [1, 0, 0])
+    ).toThrow(/does not cross/);
   });
 
   it('insets one face into an inner face and ring', () => {

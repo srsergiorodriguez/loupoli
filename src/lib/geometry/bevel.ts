@@ -135,9 +135,10 @@ function outgoingHalfEdges(mesh: HalfEdgeMesh, vertex: number): number[] {
 export function bevelEdge(
   mesh: HalfEdgeMesh,
   edge: number,
-  amount: number
+  amount: number,
+  options: BevelOptions = {}
 ): BevelEdgeResult {
-  const result = bevelEdges(mesh, [edge], amount);
+  const result = bevelEdges(mesh, [edge], amount, options);
   return { mesh: result.mesh, chamferFace: result.faces[0] };
 }
 
@@ -171,7 +172,21 @@ export function faceBevelEdgeIndices(
   return [...edges].sort((a, b) => a - b);
 }
 
-/** Result of a generalized one-segment edge bevel. */
+/** Bevel cross-section options shared by edge and face bevels. */
+export interface BevelOptions {
+  /** Number of strips across the bevel profile. */
+  readonly segments?: number;
+  /** 0 = flat chamfer, 0.5 = round, 1 = pronounced round. */
+  readonly profile?: number;
+}
+
+/** Default cross-section for callers that only supply a width. */
+export const DEFAULT_BEVEL_OPTIONS: Required<BevelOptions> = {
+  segments: 1,
+  profile: 0.5
+};
+
+/** Result of a generalized edge bevel. */
 export interface BevelEdgesResult {
   readonly mesh: HalfEdgeMesh;
   /** New chamfer and vertex-cap faces, in deterministic order. */
@@ -246,14 +261,26 @@ function isClosedVertex(mesh: HalfEdgeMesh, vertex: number): boolean {
 export function bevelEdges(
   mesh: HalfEdgeMesh,
   indices: readonly number[],
-  amount: number
+  amount: number,
+  options: BevelOptions = {}
 ): BevelEdgesResult {
   if (!Number.isFinite(amount) || amount <= 0) {
     throw new Error('Bevel amount must be a positive finite number.');
   }
+  const segments = Math.max(
+    1,
+    Math.min(32, Math.floor(options.segments ?? DEFAULT_BEVEL_OPTIONS.segments))
+  );
+  const profile = Math.max(
+    0,
+    Math.min(1, options.profile ?? DEFAULT_BEVEL_OPTIONS.profile)
+  );
   const selected = new Set(indices);
   if (selected.size === 0) {
     throw new Error('Select at least one edge to bevel.');
+  }
+  if (segments > 1 && selected.size > 1) {
+    throw new Error('Segmented bevel currently supports one selected edge.');
   }
   const beveledVertices = new Set<number>();
   const selectedHalfEdges = new Map<number, number>();
@@ -347,6 +374,51 @@ export function bevelEdges(
       position: [...edgePointPosition(vertex, edge)] as Vec3,
       uv: lerp(corner.uv, other.uv, t)
     };
+  };
+
+  const arcPoint = (
+    from: MeshCornerSpec,
+    to: MeshCornerSpec,
+    vertexPosition: Vec3,
+    t: number
+  ): MeshCornerSpec => {
+    // A quadratic arc through the beveled vertex rounds the cross-section.
+    // Profile 0 flattens it toward the straight offset chord; 1 over-rounds.
+    const midpoint: Vec3 = [
+      (from.position[0] + to.position[0]) * 0.5,
+      (from.position[1] + to.position[1]) * 0.5,
+      (from.position[2] + to.position[2]) * 0.5
+    ];
+    const control = add(
+      vertexPosition,
+      scale(subtract(midpoint, vertexPosition), 1 - 2 * profile)
+    );
+    const inverse = 1 - t;
+    return {
+      position: [
+        inverse * inverse * from.position[0] +
+          2 * inverse * t * control[0] +
+          t * t * to.position[0],
+        inverse * inverse * from.position[1] +
+          2 * inverse * t * control[1] +
+          t * t * to.position[1],
+        inverse * inverse * from.position[2] +
+          2 * inverse * t * control[2] +
+          t * t * to.position[2]
+      ],
+      uv: lerp(from.uv, to.uv, t)
+    };
+  };
+
+  const buildArc = (
+    from: MeshCornerSpec,
+    to: MeshCornerSpec,
+    vertex: number
+  ): MeshCornerSpec[] => {
+    const vertexPosition = mesh.getVertexPosition(vertex);
+    return Array.from({ length: segments + 1 }, (_, index) =>
+      arcPoint(from, to, vertexPosition, index / segments)
+    );
   };
 
   const cornerPlans = new Map<string, CornerPlan>();
@@ -501,8 +573,58 @@ export function bevelEdges(
     faces.push({ corners: deduped, material: mesh.faceMaterial[face] });
   }
 
-  // One chamfer quad per selected edge. The endpoints are the single offset
-  // points contributed by each adjacent face at the edge's two endpoints.
+  // One strip per bevel segment. Arc points are shared with the vertex cap
+  // so the cross-section has no T-junctions where the strips meet the cap.
+  const startArcs = new Map<number, MeshCornerSpec[]>();
+  const endArcs = new Map<number, MeshCornerSpec[]>();
+  interface CapArc {
+    readonly from: Vec3;
+    readonly to: Vec3;
+    readonly extras: MeshCornerSpec[];
+  }
+  const capArcs = new Map<string, CapArc>();
+  const capAmbiguous = new Set<string>();
+  const capPairs = new Map<number, Set<string>>();
+  const capPairKey = (a: Vec3, b: Vec3): string =>
+    `${positionKey(a)}|${positionKey(b)}`;
+  const addCapPair = (
+    vertex: number,
+    first: MeshCornerSpec,
+    second: MeshCornerSpec,
+    startArc: MeshCornerSpec[],
+    endArc: MeshCornerSpec[],
+    direction: 'start' | 'end'
+  ): void => {
+    const key = capPairKey(first.position, second.position);
+    const from = direction === 'start' ? second.position : first.position;
+    const to = direction === 'start' ? first.position : second.position;
+    const extras =
+      direction === 'start'
+        ? [...startArc.slice(1, -1)].reverse()
+        : endArc.slice(1, -1);
+    if (extras.length === 0) {
+      return;
+    }
+    const existing = capArcs.get(key);
+    if (existing) {
+      if (
+        existing.from[0] !== from[0] ||
+        existing.from[1] !== from[1] ||
+        existing.from[2] !== from[2] ||
+        existing.to[0] !== to[0] ||
+        existing.to[1] !== to[1] ||
+        existing.to[2] !== to[2]
+      ) {
+        capAmbiguous.add(key);
+      }
+      return;
+    }
+    capArcs.set(key, { from, to, extras });
+    const pairs = capPairs.get(vertex) ?? new Set<string>();
+    pairs.add(key);
+    capPairs.set(vertex, pairs);
+  };
+
   const chamferSeamSegments = new Map<number, readonly (readonly [Vec3, Vec3])[]>();
   for (const edge of selected) {
     const halfEdge = selectedHalfEdges.get(edge);
@@ -518,25 +640,61 @@ export function bevelEdges(
     const firstEnd = replacementFor(firstFace, end);
     const secondStart = replacementFor(secondFace, end);
     const secondEnd = replacementFor(secondFace, start);
+    const startArc = buildArc(firstStart, secondEnd, start);
+    const endArc = buildArc(firstEnd, secondStart, end);
+    startArcs.set(edge, startArc);
+    endArcs.set(edge, endArc);
+    addCapPair(start, firstStart, secondEnd, startArc, endArc, 'start');
+    addCapPair(end, firstEnd, secondStart, startArc, endArc, 'end');
+
     if (mesh.isEdgeSeam(edge)) {
       // A beveled seam edge has no single successor. Follow Blender's seam
       // propagation and mark both long chamfer boundaries, keeping the new
-      // chamfer strip in its own UV island instead of guessing one side.
+      // strip in its own UV island instead of guessing one side.
       chamferSeamSegments.set(edge, [
         [firstStart.position, firstEnd.position],
         [secondEnd.position, secondStart.position]
       ]);
     }
-    newFaces.push(faces.length);
-    faces.push({
-      material: mesh.faceMaterial[firstFace],
-      corners: [firstEnd, firstStart, secondEnd, secondStart]
-    });
+    for (let segment = 0; segment < segments; segment += 1) {
+      newFaces.push(faces.length);
+      faces.push({
+        material: mesh.faceMaterial[firstFace],
+        corners: [
+          endArc[segment],
+          startArc[segment],
+          startArc[segment + 1],
+          endArc[segment + 1]
+        ]
+      });
+    }
   }
 
   // Cap the remaining ring around each beveled vertex. With one or two unique
   // points the neighboring chamfers already share that edge, so no face is
   // needed; three or more points form a corner polygon.
+  const directedPositionEdge = (a: Vec3, b: Vec3): string =>
+    `${positionKey(a)}>${positionKey(b)}`;
+  const existingDirectedEdges = new Set<string>();
+  const existingUndirectedUses = new Map<string, number>();
+  const undirectedPositionEdge = (a: Vec3, b: Vec3): string => {
+    const first = positionKey(a);
+    const second = positionKey(b);
+    return first < second ? `${first}|${second}` : `${second}|${first}`;
+  };
+  for (const face of faces) {
+    for (let index = 0; index < face.corners.length; index += 1) {
+      const current = face.corners[index].position;
+      const next = face.corners[(index + 1) % face.corners.length].position;
+      existingDirectedEdges.add(directedPositionEdge(current, next));
+      const undirected = undirectedPositionEdge(current, next);
+      existingUndirectedUses.set(
+        undirected,
+        (existingUndirectedUses.get(undirected) ?? 0) + 1
+      );
+    }
+  }
+  const usedCapPairs = new Set<string>();
   for (const vertex of beveledVertices) {
     const outgoing = outgoingHalfEdges(mesh, vertex);
     const points: MeshCornerSpec[] = [];
@@ -561,29 +719,138 @@ export function bevelEdges(
         }
       }
     }
+    let smallCap = false;
     if (points.length < 3) {
-      continue;
+      if (segments <= 1) {
+        continue;
+      }
+      // A single beveled edge leaves only its two endpoint offsets here, so
+      // the segmented strip ends in a rounded fan closing on the original
+      // vertex. This is the natural tip of a multi-segment chamfer.
+      const owned = capPairs.get(vertex) ?? new Set<string>();
+      if (owned.size === 0) {
+        continue;
+      }
+      const first = points[0];
+      const second = points[1];
+      const forwardKey = capPairKey(first.position, second.position);
+      const reverseKey = capPairKey(second.position, first.position);
+      const pairKey = capArcs.has(forwardKey) ? forwardKey : reverseKey;
+      const arc = capArcs.get(pairKey);
+      if (!arc || capAmbiguous.has(pairKey)) {
+        continue;
+      }
+      usedCapPairs.add(pairKey);
+      const augmentedSmall: MeshCornerSpec[] = [];
+      if (arc.from[0] === first.position[0] && arc.from[1] === first.position[1] && arc.from[2] === first.position[2]) {
+        augmentedSmall.push(first, ...arc.extras, second);
+      } else {
+        augmentedSmall.push(second, ...arc.extras, first);
+      }
+      augmentedSmall.push({
+        position: mesh.getVertexPosition(vertex),
+        uv: [0, 0]
+      });
+      points.splice(0, points.length, ...augmentedSmall);
+      smallCap = true;
+    } else {
+      // Splice the extra arc points into the cap boundary. The cap is assembled
+      // from face replacements, so each selected edge endpoint must correspond
+      // to one consecutive pair in the ring; otherwise the cap would
+      // T-junction.
+      const augmented: MeshCornerSpec[] = [];
+      for (let index = 0; index < points.length; index += 1) {
+        const current = points[index];
+        const next = points[(index + 1) % points.length];
+        augmented.push(current);
+        const key = capPairKey(current.position, next.position);
+        const direct = capArcs.get(key);
+        const reverse = capArcs.get(capPairKey(next.position, current.position));
+        if (capAmbiguous.has(key)) {
+          continue;
+        }
+        if (direct) {
+          const sameFrom =
+            direct.from[0] === current.position[0] &&
+            direct.from[1] === current.position[1] &&
+            direct.from[2] === current.position[2];
+          if (!sameFrom) {
+            throw new Error('Bevel segments cannot orient a shared vertex cap.');
+          }
+          usedCapPairs.add(key);
+          augmented.push(...direct.extras);
+        } else if (reverse) {
+          usedCapPairs.add(capPairKey(next.position, current.position));
+          augmented.push(...[...reverse.extras].reverse());
+        }
+      }
+      if (augmented.length < 3) {
+        continue;
+      }
+      points.splice(0, points.length, ...augmented);
     }
-    let normal: Vec3 = [0, 0, 0];
+    let reversedForAdjacency = false;
     for (let index = 0; index < points.length; index += 1) {
-      const a = points[index].position;
-      const b = points[(index + 1) % points.length].position;
-      normal[0] += (a[1] - b[1]) * (a[2] + b[2]);
-      normal[1] += (a[2] - b[2]) * (a[0] + b[0]);
-      normal[2] += (a[0] - b[0]) * (a[1] + b[1]);
-    }
-    const expected: Vec3 = [0, 0, 0];
-    for (const halfEdge of outgoing) {
-      const faceNormalValue = faceNormals.get(mesh.heFace[halfEdge]);
-      if (faceNormalValue) {
-        expected[0] += faceNormalValue[0];
-        expected[1] += faceNormalValue[1];
-        expected[2] += faceNormalValue[2];
+      if (
+        existingDirectedEdges.has(
+          directedPositionEdge(
+            points[index].position,
+            points[(index + 1) % points.length].position
+          )
+        )
+      ) {
+        reversedForAdjacency = true;
+        break;
       }
     }
-    if (dot(normal, expected) < 0) {
+    if (reversedForAdjacency) {
       points.reverse();
+    } else if (!smallCap) {
+      let normal: Vec3 = [0, 0, 0];
+      for (let index = 0; index < points.length; index += 1) {
+        const a = points[index].position;
+        const b = points[(index + 1) % points.length].position;
+        normal[0] += (a[1] - b[1]) * (a[2] + b[2]);
+        normal[1] += (a[2] - b[2]) * (a[0] + b[0]);
+        normal[2] += (a[0] - b[0]) * (a[1] + b[1]);
+      }
+      const expected: Vec3 = [0, 0, 0];
+      for (const halfEdge of outgoing) {
+        const faceNormalValue = faceNormals.get(mesh.heFace[halfEdge]);
+        if (faceNormalValue) {
+          expected[0] += faceNormalValue[0];
+          expected[1] += faceNormalValue[1];
+          expected[2] += faceNormalValue[2];
+        }
+      }
+      if (dot(normal, expected) < 0) {
+        points.reverse();
+      }
     }
+    if (segments > 1 && !smallCap) {
+      const originalKey = positionKey(mesh.getVertexPosition(vertex));
+      let arcEdges = 0;
+      let fullyCovered = true;
+      for (let index = 0; index < points.length; index += 1) {
+        const from = points[index].position;
+        const to = points[(index + 1) % points.length].position;
+        if (positionKey(from) === originalKey || positionKey(to) === originalKey) {
+          continue;
+        }
+        arcEdges += 1;
+        const uses =
+          existingUndirectedUses.get(undirectedPositionEdge(from, to)) ?? 0;
+        if (uses < 2) {
+          fullyCovered = false;
+        }
+      }
+      // When every arc edge is already shared by two chamfer strips, the
+      // strips close the vertex themselves; a third cap would be non-manifold.
+      if (fullyCovered && arcEdges > 0) {
+        continue;
+      }
+    }
+
     newFaces.push(faces.length);
     faces.push({ corners: points, material });
   }

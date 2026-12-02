@@ -2652,13 +2652,11 @@
                   icon="extrude"
                   onActivate={() => session.extrudeSelectedFaces()}
                 />
-                {#if selectionCount === 1}
-                  <ActionButton
-                    label="Inset"
-                    icon="inset"
-                    onActivate={() => session.insetSelectedFace()}
-                  />
-                {/if}
+                <ActionButton
+                  label="Inset"
+                  icon="inset"
+                  onActivate={() => session.insetSelectedFace()}
+                />
                 {#if canEditTopology && selectionCount >= 2}
                   <ActionButton
                     label="Dissolve"
@@ -2721,6 +2719,44 @@
             <p class="hint">
               Fill modes close rims; Dissolve merges faces across edges; Bridge
               joins two loops.
+            </p>
+          </div>
+        {/if}
+
+        {#if canEdit3d && session.snapshot.selectionMode === 'edge' && selectionCount === 1}
+          <div class="selection-group">
+            <span class="selection-group-label">Bevel</span>
+            <div class="bevel-fields">
+              <label class="bevel-field">
+                <span>Segments</span>
+                <NumberField
+                  label="Bevel segments"
+                  value={session.snapshot.bevelSegments}
+                  step={1}
+                  precision={0}
+                  min={1}
+                  max={16}
+                  framed
+                  onCommit={(value) => session.setBevelSegments(value)}
+                />
+              </label>
+              <label class="bevel-field">
+                <span>Profile</span>
+                <NumberField
+                  label="Bevel profile"
+                  value={session.snapshot.bevelProfile}
+                  step={0.05}
+                  precision={2}
+                  min={0}
+                  max={1}
+                  framed
+                  onCommit={(value) => session.setBevelProfile(value)}
+                />
+              </label>
+            </div>
+            <p class="hint">
+              Segments and profile apply when exactly one edge is selected.
+              Multi-edge and face bevels remain a single chamfer.
             </p>
           </div>
         {/if}
@@ -4458,6 +4494,21 @@
   .selection-group {
     padding-top: var(--space-2);
     border-top: var(--hairline) solid var(--border-subtle);
+  }
+
+  .bevel-fields {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: var(--inspector-row-gap);
+  }
+
+  .bevel-field {
+    display: flex;
+    flex-direction: column;
+    gap: var(--field-label-gap);
+    color: var(--text-tertiary);
+    font-family: var(--font-ui);
+    font-size: var(--text-xs);
   }
 
   .selection-group-label {

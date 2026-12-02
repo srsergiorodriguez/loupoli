@@ -74,6 +74,22 @@ describe('edge bevel', () => {
     expect(volume).toBeLessThan(8);
   });
 
+  it('creates multiple profile segments without invalid topology', () => {
+    const source = createCubeMesh(2);
+    const single = bevelEdges(source, [0], 0.08).mesh;
+    const segmented = bevelEdges(source, [0], 0.08, {
+      segments: 3,
+      profile: 0.5
+    }).mesh;
+    expect(segmented.faceCount).toBe(single.faceCount + 4);
+    expect(segmented.faceCount).toBeGreaterThan(6);
+    const flat = bevelEdges(source, [0], 0.08, {
+      segments: 3,
+      profile: 0
+    }).mesh;
+    expect(flat.faceCount).toBe(segmented.faceCount);
+  });
+
   it('collects every edge included in a face selection', () => {
     const source = createCubeMesh(2);
     const first = faceBevelEdgeIndices(source, [0]);

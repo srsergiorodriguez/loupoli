@@ -393,7 +393,16 @@
         </div>
       {/if}
 
-      {#if session.snapshot.lassoMode && session.snapshot.lassoPath.length > 1}
+      {#if session.snapshot.knifeMode && session.snapshot.knifeLine}
+        <svg class="lasso-overlay" aria-hidden="true">
+          <line
+            x1={session.snapshot.knifeLine[0][0]}
+            y1={session.snapshot.knifeLine[0][1]}
+            x2={session.snapshot.knifeLine[1][0]}
+            y2={session.snapshot.knifeLine[1][1]}
+          />
+        </svg>
+      {:else if session.snapshot.lassoMode && session.snapshot.lassoPath.length > 1}
         <svg class="lasso-overlay" aria-hidden="true">
           <polygon
             points={session.snapshot.lassoPath
@@ -598,6 +607,13 @@
     width: 100%;
     height: 100%;
     pointer-events: none;
+  }
+
+  .lasso-overlay line {
+    stroke: var(--accent-primary);
+    stroke-width: 1.5;
+    stroke-dasharray: 6 4;
+    vector-effect: non-scaling-stroke;
   }
 
   .lasso-overlay polygon {

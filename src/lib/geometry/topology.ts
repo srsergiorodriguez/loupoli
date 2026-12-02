@@ -1451,12 +1451,311 @@ export function extrudeSelectedEdges(
   return result;
 }
 
+/** Cut every face crossed by a plane, preserving UVs, materials, and seams. */
+export function knifeFacesByPlane(
+  mesh: HalfEdgeMesh,
+  planePoint: Vec3,
+  planeNormal: Vec3
+): HalfEdgeMesh {
+  const length = Math.hypot(planeNormal[0], planeNormal[1], planeNormal[2]);
+  if (length <= 1e-9) {
+    throw new Error('Knife plane normal is zero.');
+  }
+  const nx = planeNormal[0] / length;
+  const ny = planeNormal[1] / length;
+  const nz = planeNormal[2] / length;
+  const distance = (point: Vec3): number =>
+    (point[0] - planePoint[0]) * nx +
+    (point[1] - planePoint[1]) * ny +
+    (point[2] - planePoint[2]) * nz;
+  const epsilon = 1e-7;
+
+  interface KnifeCorner {
+    position: Vec3;
+    uv: Vec2;
+    distance: number;
+  }
+  const cornersFor = (face: number): KnifeCorner[] => {
+    const result: KnifeCorner[] = [];
+    const start = mesh.faceHalfEdge[face];
+    let halfEdge = start;
+    do {
+      const vertex = mesh.heOrigin[halfEdge];
+      const offset = vertex * 3;
+      const uvOffset = halfEdge * 2;
+      const position: Vec3 = [
+        mesh.positions[offset],
+        mesh.positions[offset + 1],
+        mesh.positions[offset + 2]
+      ];
+      result.push({
+        position,
+        uv: [mesh.heUv[uvOffset], mesh.heUv[uvOffset + 1]],
+        distance: distance(position)
+      });
+      halfEdge = mesh.heNext[halfEdge];
+    } while (halfEdge !== start);
+    return result;
+  };
+  const clip = (
+    corners: readonly KnifeCorner[],
+    sign: 1 | -1
+  ): MeshCornerSpec[] | null => {
+    const output: MeshCornerSpec[] = [];
+    for (let index = 0; index < corners.length; index += 1) {
+      const current = corners[index];
+      const next = corners[(index + 1) % corners.length];
+      const currentInside = current.distance * sign >= -epsilon;
+      const nextInside = next.distance * sign >= -epsilon;
+      if (currentInside) {
+        output.push({
+          position: [...current.position] as Vec3,
+          uv: [...current.uv] as Vec2
+        });
+      }
+      if (currentInside !== nextInside) {
+        const denominator = current.distance - next.distance;
+        if (Math.abs(denominator) <= 1e-12) {
+          continue;
+        }
+        const t = current.distance / denominator;
+        output.push({
+          position: [
+            current.position[0] + (next.position[0] - current.position[0]) * t,
+            current.position[1] + (next.position[1] - current.position[1]) * t,
+            current.position[2] + (next.position[2] - current.position[2]) * t
+          ],
+          uv: [
+            current.uv[0] + (next.uv[0] - current.uv[0]) * t,
+            current.uv[1] + (next.uv[1] - current.uv[1]) * t
+          ]
+        });
+      }
+    }
+    // Remove consecutive coincident points introduced by a vertex exactly on
+    // the plane; three distinct points are required for a face.
+    const deduped: MeshCornerSpec[] = [];
+    for (const corner of output) {
+      const previous = deduped[deduped.length - 1];
+      if (
+        previous &&
+        Math.hypot(
+          previous.position[0] - corner.position[0],
+          previous.position[1] - corner.position[1],
+          previous.position[2] - corner.position[2]
+        ) <= 1e-9
+      ) {
+        continue;
+      }
+      deduped.push(corner);
+    }
+    if (deduped.length > 1) {
+      const first = deduped[0];
+      const last = deduped[deduped.length - 1];
+      if (
+        Math.hypot(
+          first.position[0] - last.position[0],
+          first.position[1] - last.position[1],
+          first.position[2] - last.position[2]
+        ) <= 1e-9
+      ) {
+        deduped.pop();
+      }
+    }
+    return deduped.length >= 3 ? deduped : null;
+  };
+
+  const faces: MeshFaceSpec[] = [];
+  const baseFaces = meshFaceSpecs(mesh);
+  let splitCount = 0;
+  for (let face = 0; face < mesh.faceCount; face += 1) {
+    const corners = cornersFor(face);
+    let hasPositive = false;
+    let hasNegative = false;
+    for (const corner of corners) {
+      if (corner.distance > epsilon) hasPositive = true;
+      if (corner.distance < -epsilon) hasNegative = true;
+    }
+    if (!hasPositive || !hasNegative) {
+      faces.push(baseFaces[face]);
+      continue;
+    }
+    const positive = clip(corners, 1);
+    const negative = clip(corners, -1);
+    if (!positive || !negative) {
+      faces.push(baseFaces[face]);
+      continue;
+    }
+    splitCount += 1;
+    faces.push({ corners: positive, material: mesh.faceMaterial[face] });
+    faces.push({ corners: negative, material: mesh.faceMaterial[face] });
+  }
+  if (splitCount === 0) {
+    throw new Error('Knife plane does not cross the mesh.');
+  }
+
+  const result = HalfEdgeMesh.fromPolygons(faces);
+  transferSegmentSeams(mesh, result);
+
+  // Seams on edges crossed by the knife survive as two shorter segments.
+  for (let edge = 0; edge < mesh.edgeCount; edge += 1) {
+    if (!mesh.isEdgeSeam(edge)) {
+      continue;
+    }
+    const halfEdge = mesh.edgeHalfEdge[edge];
+    const startVertex = mesh.heOrigin[halfEdge];
+    const endVertex = mesh.heOrigin[mesh.heNext[halfEdge]];
+    const a = mesh.getVertexPosition(startVertex);
+    const b = mesh.getVertexPosition(endVertex);
+    const da = distance(a);
+    const db = distance(b);
+    if ((da > epsilon && db < -epsilon) || (da < -epsilon && db > epsilon)) {
+      const t = da / (da - db);
+      const intersection: Vec3 = [
+        a[0] + (b[0] - a[0]) * t,
+        a[1] + (b[1] - a[1]) * t,
+        a[2] + (b[2] - a[2]) * t
+      ];
+      markSeamByPosition(result, a, intersection);
+      markSeamByPosition(result, intersection, b);
+    } else {
+      markSeamByPosition(result, a, b);
+    }
+  }
+  return result;
+}
+
+/**
+ * Inset selected faces independently toward each face centroid.
+ *
+ * This is the individual variant: no two selected faces may share an edge or
+ * vertex, because independent boundary walls would overlap and become
+ * non-manifold. Region inset remains a separate operation.
+ */
+export function insetSelectedFaces(
+  mesh: HalfEdgeMesh,
+  faces: readonly number[],
+  amount = 0.2
+): HalfEdgeMesh {
+  const selected = [...new Set(faces)].sort((a, b) => a - b);
+  if (selected.length === 0) {
+    throw new Error('Select at least one face to inset.');
+  }
+  if (!Number.isFinite(amount) || amount <= 0 || amount >= 1) {
+    throw new Error('Inset amount must be between 0 and 1.');
+  }
+  const selectedSet = new Set(selected);
+  const usedEdges = new Set<number>();
+  const usedVertices = new Set<number>();
+  for (const face of selected) {
+    if (!Number.isInteger(face) || face < 0 || face >= mesh.faceCount) {
+      throw new RangeError(`Face ${face} is outside the mesh.`);
+    }
+    const start = mesh.faceHalfEdge[face];
+    let halfEdge = start;
+    do {
+      const edge = mesh.heEdge[halfEdge];
+      if (usedEdges.has(edge)) {
+        throw new Error(
+          'Individual inset requires selected faces that do not share an edge.'
+        );
+      }
+      usedEdges.add(edge);
+      const vertex = mesh.heOrigin[halfEdge];
+      if (usedVertices.has(vertex)) {
+        throw new Error(
+          'Individual inset requires selected faces that do not share a vertex.'
+        );
+      }
+      usedVertices.add(vertex);
+      halfEdge = mesh.heNext[halfEdge];
+    } while (halfEdge !== start);
+  }
+
+  const base = meshFaceSpecs(mesh);
+  const resultFaces: MeshFaceSpec[] = [];
+  for (let face = 0; face < mesh.faceCount; face += 1) {
+    if (!selectedSet.has(face)) {
+      resultFaces.push(base[face]);
+    }
+  }
+
+  const seamPairs: Array<readonly [Vec3, Vec3]> = [];
+  for (const face of selected) {
+    const original: MeshCornerSpec[] = [];
+    const sourceEdges: number[] = [];
+    const start = mesh.faceHalfEdge[face];
+    let current = start;
+    let cx = 0;
+    let cy = 0;
+    let cz = 0;
+    let count = 0;
+    do {
+      const vertex = mesh.heOrigin[current];
+      sourceEdges.push(mesh.heEdge[current]);
+      const offset = vertex * 3;
+      const uvOffset = current * 2;
+      const position: Vec3 = [
+        mesh.positions[offset],
+        mesh.positions[offset + 1],
+        mesh.positions[offset + 2]
+      ];
+      original.push({
+        position,
+        uv: [mesh.heUv[uvOffset], mesh.heUv[uvOffset + 1]]
+      });
+      cx += position[0];
+      cy += position[1];
+      cz += position[2];
+      count += 1;
+      current = mesh.heNext[current];
+    } while (current !== start);
+    cx /= count;
+    cy /= count;
+    cz /= count;
+
+    const inner = original.map((corner): MeshCornerSpec => ({
+      position: [
+        corner.position[0] + (cx - corner.position[0]) * amount,
+        corner.position[1] + (cy - corner.position[1]) * amount,
+        corner.position[2] + (cz - corner.position[2]) * amount
+      ],
+      uv: [...corner.uv] as Vec2
+    }));
+    resultFaces.push({ corners: inner, material: mesh.faceMaterial[face] });
+    for (let index = 0; index < original.length; index += 1) {
+      const nextIndex = (index + 1) % original.length;
+      const a = original[index];
+      const b = original[nextIndex];
+      const ai = inner[index];
+      const bi = inner[nextIndex];
+      resultFaces.push({
+        material: mesh.faceMaterial[face],
+        corners: [
+          { position: [...a.position] as Vec3, uv: [...a.uv] as Vec2 },
+          { position: [...b.position] as Vec3, uv: [...b.uv] as Vec2 },
+          { position: [...bi.position] as Vec3, uv: [...b.uv] as Vec2 },
+          { position: [...ai.position] as Vec3, uv: [...a.uv] as Vec2 }
+        ]
+      });
+      if (mesh.isEdgeSeam(sourceEdges[index])) {
+        seamPairs.push([inner[index].position, inner[nextIndex].position]);
+      }
+    }
+  }
+
+  const result = HalfEdgeMesh.fromPolygons(resultFaces);
+  transferSegmentSeams(mesh, result);
+  for (const [a, b] of seamPairs) {
+    markSeamByPosition(result, a, b);
+  }
+  return result;
+}
+
 /**
  * Inset one face by moving its corners toward its centroid.
  *
  * The original face is replaced by an inner face and a ring of side quads.
- * Per-corner UVs and materials are preserved; only one face may be inset
- * because independent adjacent insets would duplicate boundary edges.
  */
 export function insetSelectedFace(
   mesh: HalfEdgeMesh,
@@ -1466,90 +1765,7 @@ export function insetSelectedFace(
   if (!Number.isInteger(face) || face < 0 || face >= mesh.faceCount) {
     throw new RangeError(`Face ${face} is outside the mesh.`);
   }
-  if (!Number.isFinite(amount) || amount <= 0 || amount >= 1) {
-    throw new Error('Inset amount must be between 0 and 1.');
-  }
-
-  const start = mesh.faceHalfEdge[face];
-  const original: MeshCornerSpec[] = [];
-  const sourceEdges: number[] = [];
-  let current = start;
-  let cx = 0;
-  let cy = 0;
-  let cz = 0;
-  let count = 0;
-  do {
-    const vertex = mesh.heOrigin[current];
-    sourceEdges.push(mesh.heEdge[current]);
-    const offset = vertex * 3;
-    const uvOffset = current * 2;
-    const position: Vec3 = [
-      mesh.positions[offset],
-      mesh.positions[offset + 1],
-      mesh.positions[offset + 2]
-    ];
-    original.push({
-      position,
-      uv: [mesh.heUv[uvOffset], mesh.heUv[uvOffset + 1]]
-    });
-    cx += position[0];
-    cy += position[1];
-    cz += position[2];
-    count += 1;
-    current = mesh.heNext[current];
-  } while (current !== start);
-  cx /= count;
-  cy /= count;
-  cz /= count;
-
-  const inner = original.map((corner): MeshCornerSpec => ({
-    position: [
-      corner.position[0] + (cx - corner.position[0]) * amount,
-      corner.position[1] + (cy - corner.position[1]) * amount,
-      corner.position[2] + (cz - corner.position[2]) * amount
-    ],
-    uv: [...corner.uv] as Vec2
-  }));
-
-  const faces: MeshFaceSpec[] = [];
-  const base = meshFaceSpecs(mesh);
-  for (let candidate = 0; candidate < mesh.faceCount; candidate += 1) {
-    if (candidate !== face) {
-      faces.push(base[candidate]);
-    }
-  }
-  faces.push({ corners: inner, material: mesh.faceMaterial[face] });
-
-  for (let index = 0; index < original.length; index += 1) {
-    const nextIndex = (index + 1) % original.length;
-    const a = original[index];
-    const b = original[nextIndex];
-    const ai = inner[index];
-    const bi = inner[nextIndex];
-    faces.push({
-      material: mesh.faceMaterial[face],
-      corners: [
-        { position: [...a.position] as Vec3, uv: [...a.uv] as Vec2 },
-        { position: [...b.position] as Vec3, uv: [...b.uv] as Vec2 },
-        { position: [...bi.position] as Vec3, uv: [...b.uv] as Vec2 },
-        { position: [...ai.position] as Vec3, uv: [...a.uv] as Vec2 }
-      ]
-    });
-  }
-
-  const result = HalfEdgeMesh.fromPolygons(faces);
-  transferSegmentSeams(mesh, result);
-  for (let index = 0; index < original.length; index += 1) {
-    const nextIndex = (index + 1) % original.length;
-    if (mesh.isEdgeSeam(sourceEdges[index])) {
-      markSeamByPosition(
-        result,
-        inner[index].position,
-        inner[nextIndex].position
-      );
-    }
-  }
-  return result;
+  return insetSelectedFaces(mesh, [face], amount);
 }
 
 /** A face corner with its outgoing edge for loop-cut processing. */

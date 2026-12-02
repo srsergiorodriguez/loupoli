@@ -62,6 +62,7 @@ export type IconName =
   | 'volume'
   | 'volume-off'
   | 'lasso'
+  | 'knife'
   | 'home'
   | 'columns'
   | 'rows'

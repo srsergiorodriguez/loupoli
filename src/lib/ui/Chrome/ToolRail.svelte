@@ -15,6 +15,7 @@
     onFocusViewport();
     session.closeInspector();
     session.setLassoMode(false);
+    session.setKnifeMode(false);
     session.setTransformMode('select');
   }
 
@@ -23,9 +24,21 @@
     session.closeInspector();
     const next = !session.snapshot.lassoMode;
     if (next) {
+      session.setKnifeMode(false);
       session.setTransformMode('select');
     }
     session.setLassoMode(next);
+  }
+
+  function toggleKnife(): void {
+    onFocusViewport();
+    session.closeInspector();
+    const next = !session.snapshot.knifeMode;
+    if (next) {
+      session.setLassoMode(false);
+      session.setTransformMode('select');
+    }
+    session.setKnifeMode(next);
   }
 
   function chooseTransform(mode: TransformMode): void {
@@ -35,6 +48,7 @@
     onFocusViewport();
     session.closeInspector();
     session.setLassoMode(false);
+    session.setKnifeMode(false);
     session.setTransformMode(mode);
     session.setUvTransformMode(
       mode === 'translate' ? 'move' : mode === 'rotate' ? 'rotate' : 'scale'
@@ -55,6 +69,12 @@
       icon="lasso"
       active={session.snapshot.lassoMode}
       onActivate={toggleLasso}
+    />
+    <ToolButton
+      command="tool.knife"
+      icon="knife"
+      active={session.snapshot.knifeMode}
+      onActivate={toggleKnife}
     />
   </div>
   {#if session.can('edit3d')}

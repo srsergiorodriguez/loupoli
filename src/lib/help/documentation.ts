@@ -98,6 +98,17 @@ export const DOCUMENTATION: readonly DocumentationPage[] = [
         ]
       },
       {
+        heading: 'Knife',
+        paragraphs: [
+          'Knife is a Tool Rail mode. Drag a straight line across the viewport; the screen line and the camera define a plane, and every face of the active mesh crossed by that plane is split into two faces. Intersection UVs and materials are interpolated, and seams on crossed edges split with them. A short line or a plane that misses the mesh is rejected. Knife is one undoable replacement and cuts the whole active mesh; it is unavailable while shape keys or Mesh Motion own the topology.'
+        ],
+        controls: [
+          'Tool Rail → Knife: drag a cut line across the mesh',
+          'Esc/right-click cancels before release',
+          'Ctrl/Cmd+Z undoes the complete cut'
+        ]
+      },
+      {
         heading: 'Surface shading',
         paragraphs: [
           'Each mesh object has an independent Flat/Smooth shading setting in the Mesh Inspector. Flat preserves hard facets using face normals; Smooth computes area-weighted shared-vertex normals and interpolates them across faces, including non-planar quad patches. Switch shading without changing topology, UVs, or materials. The setting is undoable, autosaved, and persisted per object.'

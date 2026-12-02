@@ -46,6 +46,8 @@ const INITIAL_SNAPSHOT: EditorSnapshot = {
   transformMode: 'select',
   lassoMode: false,
   lassoPath: [],
+  knifeMode: false,
+  knifeLine: null,
   snapEnabled: false,
   geometrySnapEnabled: true,
   geometrySnapTarget: 'auto',
@@ -137,6 +139,8 @@ const INITIAL_SNAPSHOT: EditorSnapshot = {
   actionState: null,
   loopSlideAvailable: false,
   bevelAvailable: false,
+  bevelSegments: 1,
+  bevelProfile: 0.5,
   extrudeEdgesAvailable: false,
   timelineVisible: false,
   modifiers: [],
@@ -332,6 +336,14 @@ export class EditorSession {
     return workspaceCan(this.snapshot.workspace, capability);
   }
 
+  setBevelSegments(segments: number): void {
+    this.runtime?.setBevelSegments(segments);
+  }
+
+  setBevelProfile(profile: number): void {
+    this.runtime?.setBevelProfile(profile);
+  }
+
   setShading(mode: ShadingMode): void {
     this.runtime?.setShadingMode(mode);
   }
@@ -342,6 +354,10 @@ export class EditorSession {
 
   setLassoMode(enabled: boolean): void {
     this.runtime?.setLassoMode(enabled);
+  }
+
+  setKnifeMode(enabled: boolean): void {
+    this.runtime?.setKnifeMode(enabled);
   }
 
   setProjectionMode(mode: 'perspective' | 'orthographic'): void {
