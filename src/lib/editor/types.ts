@@ -210,6 +210,7 @@ export interface ModifierPatch {
   readonly units?: 'world' | 'screen';
   readonly color?: string;
   readonly offset?: number;
+  readonly levels?: number;
 }
 
 /** Screen-space preview for a projected line, shape, or gradient. */
@@ -449,6 +450,7 @@ export interface EditorSnapshot {
   readonly timelineVisible: boolean;
   readonly modifiers: readonly Modifier[];
   readonly modifiersActive: boolean;
+  readonly subdivisionResultView: boolean;
   readonly modifierError: string | null;
   readonly canApplyModifiers: boolean;
   readonly modifierApplyBlockedReason: string | null;

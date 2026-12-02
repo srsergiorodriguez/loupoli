@@ -270,9 +270,9 @@ export class MeshNodeView {
   constructor(
     readonly node: MeshNode,
     private surfaceMaterials: ViewportMaterials,
-    shared: NodeViewSharedMaterials
+    shared: NodeViewSharedMaterials,
+    mesh: HalfEdgeMesh = node.getEvaluatedMesh().mesh
   ) {
-    const mesh = node.getEvaluatedMesh().mesh;
     this.mesh = mesh;
     this.boundMesh = mesh;
     this.surfaceShading = node.surfaceShading;

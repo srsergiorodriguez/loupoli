@@ -40,6 +40,7 @@ import {
 } from 'three';
 import type { Theme } from '../../design/theme';
 import type { MeshNode, NodeTransform, SelectionMode } from '../scene/MeshNode';
+import type { HalfEdgeMesh } from '../geometry/HalfEdgeMesh';
 import type { SceneGroup } from '../scene/SceneGroup';
 import type { LightSummary } from '../scene/SceneLight';
 import type { RenderStillOptions } from './renderSettings';
@@ -77,6 +78,7 @@ import type { OutlineModifier } from '../geometry/modifiers';
 import { LightGizmos } from './LightGizmos';
 import { CameraGizmos } from './CameraGizmos';
 import { CameraOrbitGizmo, type CameraOrbitGuide } from './CameraOrbitGizmo';
+import { SubdivisionGhostView } from './SubdivisionGhostView';
 import { ambientVisibility, bakeNormalSign } from '../lighting/bake';
 import {
   DEFAULT_AMBIENT_OCCLUSION,
@@ -149,6 +151,7 @@ export class ViewportRenderer {
   private fog: FogSettings = { ...DEFAULT_FOG };
   private outlineMaskMaterial!: MeshBasicMaterial;
   private readonly nodeViews = new Map<string, MeshNodeView>();
+  private readonly subdivisionGhosts = new Map<string, SubdivisionGhostView>();
   private readonly scatterBatches = new Map<string, ScatterBatchView>();
   private lastSyncedNodes: readonly MeshNode[] = [];
   private readonly textureMaterials = new Map<
@@ -468,6 +471,47 @@ export class ViewportRenderer {
     this.schedule();
   }
 
+  /** Keep the render-only subdivision ghost in sync with the active cage. */
+  private syncSubdivisionGhost(
+    node: MeshNode,
+    evaluated: HalfEdgeMesh,
+    cageEditing: boolean,
+    parent: Object3D,
+    transform: NodeTransform
+  ): void {
+    let ghost = this.subdivisionGhosts.get(node.id);
+    if (!cageEditing) {
+      if (ghost) {
+        ghost.dispose();
+        this.subdivisionGhosts.delete(node.id);
+      }
+      return;
+    }
+    if (ghost && ghost.mesh !== evaluated) {
+      ghost.dispose();
+      this.subdivisionGhosts.delete(node.id);
+      ghost = undefined;
+    }
+    if (!ghost) {
+      let levels = 1;
+      for (const modifier of node.modifiers) {
+        if (modifier.type === 'subdivision' && modifier.enabled) {
+          levels = Math.max(levels, modifier.levels);
+        }
+      }
+      ghost = new SubdivisionGhostView(evaluated, levels);
+      this.subdivisionGhosts.set(node.id, ghost);
+    }
+    if (ghost.group.parent !== parent) {
+      parent.add(ghost.group);
+    }
+    ghost.group.position.set(...transform.position);
+    ghost.group.rotation.set(...transform.rotation);
+    ghost.group.scale.set(...transform.scale);
+    ghost.group.visible = node.visible;
+    ghost.group.updateMatrixWorld(true);
+  }
+
   /**
    * Reconcile the viewport with the document and session selection.
    *
@@ -485,7 +529,8 @@ export class ViewportRenderer {
     transformMode: TransformMode,
     transformOrientation: TransformOrientation,
     showEditHandles = true,
-    animationPose: ReadonlyMap<string, NodeTransform> = new Map()
+    animationPose: ReadonlyMap<string, NodeTransform> = new Map(),
+    subdivisionCageNodeId: string | null = null
   ): void {
     const incoming = new Set(nodes.map((node) => node.id));
 
@@ -493,6 +538,12 @@ export class ViewportRenderer {
       if (!incoming.has(id)) {
         view.dispose();
         this.nodeViews.delete(id);
+      }
+    }
+    for (const [id, ghost] of this.subdivisionGhosts) {
+      if (!incoming.has(id)) {
+        ghost.dispose();
+        this.subdivisionGhosts.delete(id);
       }
     }
 
@@ -523,13 +574,20 @@ export class ViewportRenderer {
     for (const node of nodes) {
       let view = this.nodeViews.get(node.id);
       const evaluated = node.getEvaluatedMesh();
-      if (view && view.boundMesh !== evaluated.mesh) {
+      const cageEditing = node.id === subdivisionCageNodeId;
+      const displayMesh = cageEditing ? node.mesh : evaluated.mesh;
+      if (view && view.boundMesh !== displayMesh) {
         view.dispose();
         this.nodeViews.delete(node.id);
         view = undefined;
       }
       if (!view) {
-        view = new MeshNodeView(node, this.materials, this.overlayMaterials());
+        view = new MeshNodeView(
+          node,
+          this.materials,
+          this.overlayMaterials(),
+          displayMesh
+        );
         this.nodeViews.set(node.id, view);
         view.setShadingMode(this.currentMode);
         view.setSeamVisible(this.seamOverlayVisible);
@@ -573,7 +631,16 @@ export class ViewportRenderer {
         isActive,
         selectionMode,
         isActive ? selectedElements : [],
-        showEditHandles && !evaluated.modifiersActive && !node.reference
+        showEditHandles &&
+          (cageEditing || !evaluated.modifiersActive) &&
+          !node.reference
+      );
+      this.syncSubdivisionGhost(
+        node,
+        evaluated.mesh,
+        cageEditing && evaluated.error === null,
+        parent,
+        animationPose.get(node.id) ?? node.transform
       );
     }
 
@@ -687,7 +754,37 @@ export class ViewportRenderer {
 
   /** Refresh one node after a direct runtime edit such as a drag preview. */
   refreshNode(nodeId: string, scheduleRender = true): void {
-    this.nodeViews.get(nodeId)?.refreshMesh();
+    const view = this.nodeViews.get(nodeId);
+    view?.refreshMesh();
+    if (view && this.subdivisionGhosts.has(nodeId)) {
+      const ghost = this.subdivisionGhosts.get(nodeId);
+      const parent = view.group.parent;
+      const evaluated = view.node.getEvaluatedMesh();
+      if (evaluated.error) {
+        ghost?.dispose();
+        this.subdivisionGhosts.delete(nodeId);
+      } else if (
+        ghost &&
+        parent &&
+        ghost.mesh !== evaluated.mesh
+      ) {
+        ghost.dispose();
+        this.subdivisionGhosts.delete(nodeId);
+        let levels = 1;
+        for (const modifier of view.node.modifiers) {
+          if (modifier.type === 'subdivision' && modifier.enabled) {
+            levels = Math.max(levels, modifier.levels);
+          }
+        }
+        const next = new SubdivisionGhostView(evaluated.mesh, levels);
+        parent.add(next.group);
+        next.group.position.copy(view.group.position);
+        next.group.quaternion.copy(view.group.quaternion);
+        next.group.scale.copy(view.group.scale);
+        next.group.updateMatrixWorld(true);
+        this.subdivisionGhosts.set(nodeId, next);
+      }
+    }
     if (scheduleRender) {
       this.schedule();
     }
@@ -843,6 +940,12 @@ export class ViewportRenderer {
     const previousOrbit = this.cameraOrbitGizmo.group.visible;
     const previousAnnotations = this.annotations.group.visible;
     const previousSnapMarker = this.snapMarker.visible;
+    const previousGhosts = [...this.subdivisionGhosts.values()].map(
+      (ghost) => ({ ghost, visible: ghost.group.visible })
+    );
+    for (const entry of previousGhosts) {
+      entry.ghost.group.visible = false;
+    }
     const previousClear = this.renderer.getClearColor(new Color());
     const previousClearAlpha = this.renderer.getClearAlpha();
     const views = [...this.nodeViews.values()];
@@ -944,6 +1047,9 @@ export class ViewportRenderer {
       this.cameraOrbitGizmo.group.visible = previousOrbit;
       this.annotations.group.visible = previousAnnotations;
       this.snapMarker.visible = previousSnapMarker;
+      for (const entry of previousGhosts) {
+        entry.ghost.group.visible = entry.visible;
+      }
       for (const view of views) {
         view.setCleanRender(false);
         view.setOutlineResolution(this.viewportCssWidth, this.viewportCssHeight);
@@ -2259,6 +2365,10 @@ export class ViewportRenderer {
       view.dispose();
     }
     this.nodeViews.clear();
+    for (const ghost of this.subdivisionGhosts.values()) {
+      ghost.dispose();
+    }
+    this.subdivisionGhosts.clear();
     for (const batch of this.scatterBatches.values()) {
       batch.dispose();
       this.scene.remove(batch.group);
@@ -2568,6 +2678,9 @@ export class ViewportRenderer {
 
     this.updateGizmo();
     this.updateAmbientOcclusionPreview();
+    for (const ghost of this.subdivisionGhosts.values()) {
+      ghost.updateSilhouette(this.cameraRig.camera);
+    }
     if (this.currentMode === 'texture-wire') {
       for (const view of this.nodeViews.values()) {
         view.updateFrontWire(this.cameraRig.camera);

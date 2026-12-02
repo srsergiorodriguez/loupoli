@@ -153,6 +153,7 @@ const INITIAL_SNAPSHOT: EditorSnapshot = {
   timelineVisible: false,
   modifiers: [],
   modifiersActive: false,
+  subdivisionResultView: false,
   modifierError: null,
   canApplyModifiers: false,
   modifierApplyBlockedReason: null,
@@ -1780,6 +1781,10 @@ export class EditorSession {
 
   ungroupActiveGroup(): void {
     this.runtime?.ungroupActiveGroup();
+  }
+
+  setSubdivisionResultView(value: boolean): void {
+    this.runtime?.setSubdivisionResultView(value);
   }
 
   addModifier(kind: ModifierKind): void {

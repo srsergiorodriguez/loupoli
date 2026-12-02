@@ -903,7 +903,8 @@
       | 'threshold'
       | 'mergeThreshold'
       | 'thickness'
-      | 'offset',
+      | 'offset'
+      | 'levels',
     value: number
   ): void {
     if (!Number.isFinite(value)) {
@@ -2579,7 +2580,11 @@
             <p class="selection-title">
               {selectionCount > 0 ? `${selectionCount} ${modePlural} selected` : 'Modifiers active'}
             </p>
-            <p class="selection-subtitle">Editing the base mesh</p>
+            <p class="selection-subtitle">
+              {session.snapshot.subdivisionResultView
+                ? 'Showing shaded result'
+                : 'Editing the base mesh'}
+            </p>
           </div>
         </div>
 
@@ -3458,6 +3463,33 @@
                             updateModifierColor(modifier.id, value)}
                         />
                       </div>
+                    {:else if modifier.type === 'subdivision'}
+                      <label class="modifier-field">
+                        <span>Levels</span>
+                        <NumberField
+                          value={modifier.levels}
+                          label="Subdivision levels"
+                          step={1}
+                          precision={0}
+                          min={1}
+                          max={2}
+                          framed
+                          onCommit={(value) =>
+                            updateModifierNumber(modifier.id, 'levels', value)}
+                        />
+                      </label>
+                      <Switch
+                        label="Show shaded result"
+                        description="Leave off to edit the base cage with the x-ray subdivision ghost."
+                        checked={session.snapshot.subdivisionResultView}
+                        onChange={(value) =>
+                          session.setSubdivisionResultView(value)}
+                      />
+                      <p class="hint">
+                        The base cage stays editable. The ghost shows the
+                        subdivided wire and silhouette without becoming
+                        selectable.
+                      </p>
                     {:else if modifier.type === 'solidify'}
                       <label class="modifier-field">
                         <span>Thickness</span>

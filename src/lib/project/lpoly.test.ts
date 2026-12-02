@@ -731,6 +731,12 @@ describe('.lpoli', () => {
         type: 'weld',
         enabled: false,
         threshold: 0.02
+      },
+      {
+        id: 'm9',
+        type: 'subdivision',
+        enabled: true,
+        levels: 2
       }
     ]);
     const bytes = encodeLpoly(document, SETTINGS);

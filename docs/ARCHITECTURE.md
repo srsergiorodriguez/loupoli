@@ -392,7 +392,8 @@ Modifier definitions are serializable discriminated unions:
 type ModifierDef =
   | { kind: 'mirror'; id: string; enabled: boolean; axis: 'x' | 'y' | 'z'; weldEpsilon: number }
   | { kind: 'grid-array'; id: string; enabled: boolean; countX: number; countY: number; spacingX: number; spacingY: number; centered: boolean }
-  | { kind: 'radial-array'; id: string; enabled: boolean; count: number; axis: 'x' | 'y' | 'z'; angle: number; radius: number };
+  | { kind: 'radial-array'; id: string; enabled: boolean; count: number; axis: 'x' | 'y' | 'z'; angle: number; radius: number }
+  | { kind: 'subdivision'; id: string; enabled: boolean; levels: 1 | 2 };
 ```
 
 Evaluation order is top-to-bottom, exactly as displayed:
@@ -419,6 +420,22 @@ shape-key mix → modifier 1 → modifier 2 → … → validate → triangulate
 ### Arrays
 
 Grid and radial arrays duplicate complete shells. They do not weld except where explicitly specified. This keeps arrays predictable and avoids accidentally making every copy a continuous mesh. Each copy's UVs and base seam flags are preserved; any required orientation changes are documented per modifier. Seam bits reach evaluated edges through the modifier provenance map so UV-island boundaries remain visible on duplicated output.
+
+### Catmull-Clark subdivision
+
+The simplified subdivision modifier supports two levels. Each level creates face
+points, interior edge points, and updated cage vertices, then replaces every
+n-gon with n quads. Open boundary vertices stay fixed and boundary edge points
+stay at their endpoint midpoint. UVs are subdivided linearly per face, so
+per-corner seams remain split; materials inherit from the source face.
+
+The base cage remains authoritative. In Model, the viewport renders the base
+mesh and a separate non-pickable ghost pass containing an x-ray wireframe plus a
+camera-dependent silhouette of the evaluated result. Picking, transformed
+vertices, and topology commands continue to operate on base indices; generated
+subdivision vertices are not editable. **Show shaded result** temporarily swaps
+the primary view to the evaluated mesh. Ghost geometry is editor-only and is
+excluded from renders and interchange.
 
 ### Element transforms on modifier stacks
 
@@ -817,7 +834,6 @@ These are out of scope unless a future scope decision explicitly opens them:
 - Multiple WebGL contexts or a second Three.js renderer for gizmos/textures.
 - Node/worker-based topology solving. Introduce workers only after profiling, with transferable typed arrays and a clear main-thread mutation boundary.
 - CSG/boolean operations.
-- Subdivision surfaces.
 - PBR materials, shadows, post-processing, and anti-aliasing.
 - Cloud sync, accounts, collaborative editing.
 - Full plugin/modifier scripting API.

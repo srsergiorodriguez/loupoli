@@ -3,6 +3,13 @@ import {
   type MeshCornerSpec,
   type MeshFaceSpec
 } from './HalfEdgeMesh';
+import {
+  MAX_SUBDIVISION_LEVELS,
+  subdivideCatmullClark
+} from './subdivision';
+import { MAX_MODIFIER_FACES } from './modifierLimits';
+
+export { MAX_MODIFIER_FACES } from './modifierLimits';
 
 /** A local object axis used by mirror and radial modifiers. */
 export type ModifierAxis = 'x' | 'y' | 'z';
@@ -95,6 +102,15 @@ export interface NoiseDisplaceModifier {
   readonly seed: number;
 }
 
+/** Simplified Catmull-Clark subdivision surface. */
+export interface SubdivisionModifier {
+  readonly id: string;
+  readonly type: 'subdivision';
+  readonly enabled: boolean;
+  /** Catmull-Clark levels; two is the supported maximum. */
+  readonly levels: 1 | 2;
+}
+
 /** Collapse nearby vertices to one position. */
 export interface WeldModifier {
   readonly id: string;
@@ -113,7 +129,8 @@ export type Modifier =
   | SolidifyModifier
   | DeformModifier
   | NoiseDisplaceModifier
-  | WeldModifier;
+  | WeldModifier
+  | SubdivisionModifier;
 
 /** Modifier types exposed by the stack UI. */
 export const MODIFIER_KINDS = [
@@ -123,6 +140,7 @@ export const MODIFIER_KINDS = [
   'deform',
   'noise-displace',
   'weld',
+  'subdivision',
   'outline',
   'solidify'
 ] as const;
@@ -160,12 +178,10 @@ export const MODIFIER_LABELS: Readonly<Record<ModifierKind, string>> = {
   deform: 'Deform',
   'noise-displace': 'Noise Displace',
   weld: 'Weld',
+  subdivision: 'Subdivision',
   outline: 'Outline',
   solidify: 'Solidify'
 };
-
-/** Hard ceiling on generated faces from a modifier evaluation. */
-export const MAX_MODIFIER_FACES = 100_000;
 
 let modifierIdCounter = 0;
 
@@ -1384,6 +1400,41 @@ const RADIAL_ARRAY_DEFINITION: ModifierDefinition = {
   }
 };
 
+const SUBDIVISION_DEFINITION: ModifierDefinition = {
+  kind: 'subdivision',
+  label: MODIFIER_LABELS.subdivision,
+  category: 'geometry',
+  create: () => ({
+    id: createModifierId(),
+    type: 'subdivision',
+    enabled: true,
+    levels: 1
+  }),
+  validate: (value, id, enabled) => {
+    if (
+      !Number.isInteger(value.levels) ||
+      (value.levels as number) < 1 ||
+      (value.levels as number) > MAX_SUBDIVISION_LEVELS
+    ) {
+      throw new Error(
+        `Subdivision levels must be an integer from 1 to ${MAX_SUBDIVISION_LEVELS}.`
+      );
+    }
+    return {
+      id,
+      type: 'subdivision',
+      enabled,
+      levels: value.levels as 1 | 2
+    };
+  },
+  evaluate: (mesh, provenance, modifier) => {
+    if (modifier.type !== 'subdivision') {
+      throw new Error('Subdivision evaluator received another modifier kind.');
+    }
+    return subdivideCatmullClark(mesh, provenance, modifier.levels);
+  }
+};
+
 const OUTLINE_DEFINITION: ModifierDefinition = {
   kind: 'outline',
   label: MODIFIER_LABELS.outline,
@@ -1563,6 +1614,7 @@ export const MODIFIER_DEFINITIONS: Readonly<
   deform: DEFORM_DEFINITION,
   'noise-displace': NOISE_DISPLACE_DEFINITION,
   weld: WELD_DEFINITION,
+  subdivision: SUBDIVISION_DEFINITION,
   outline: OUTLINE_DEFINITION,
   solidify: SOLIDIFY_DEFINITION
 };
