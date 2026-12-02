@@ -69,6 +69,16 @@ interface ProjectedPoint {
   readonly z: number;
 }
 
+/** Detached surface buffers used by the instanced scatter renderer. */
+export interface SurfaceSnapshot {
+  readonly positions: Float32Array;
+  readonly normals: Float32Array;
+  readonly uvs: Float32Array;
+  readonly colors: Float32Array;
+  readonly revision: number;
+  readonly shading: SurfaceShading;
+}
+
 const PICK_RADIUS_CSS = 16;
 const WIRE_TUBE_RADIUS = 0.012;
 const FRONT_WIRE_TUBE_RADIUS = 0.014;
@@ -194,6 +204,7 @@ export class MeshNodeView {
   private seamVisible = false;
   private shadingMode: ShadingMode = 'unlit';
   private surfaceShading: SurfaceShading = 'flat';
+  private surfaceBatched = false;
   private cornerAo: Float32Array | null = null;
   private cleanRender = false;
   private active = false;
@@ -530,6 +541,37 @@ export class MeshNodeView {
     this.triangleGeometry.getAttribute('normal').needsUpdate = true;
   }
 
+  /** Hide the shaded surface when an instanced batch draws it. */
+  setSurfaceBatched(batched: boolean): void {
+    if (this.surfaceBatched === batched) {
+      return;
+    }
+    this.surfaceBatched = batched;
+    this.setShadingMode(this.shadingMode);
+  }
+
+  /** Revision of the surface buffers used by instancing. */
+  get surfaceRevision(): number {
+    return this.mesh.meshRevision;
+  }
+
+  /** Shading mode represented by the current surface buffers. */
+  get surfaceShadingStyle(): SurfaceShading {
+    return this.surfaceShading;
+  }
+
+  /** Detached surface buffers for creating one shared instanced geometry. */
+  getSurfaceSnapshot(): SurfaceSnapshot {
+    return {
+      positions: this.trianglePositions.slice(),
+      normals: this.triangleNormals.slice(),
+      uvs: this.triangleUvs.slice(),
+      colors: this.triangleColors.slice(),
+      revision: this.mesh.meshRevision,
+      shading: this.surfaceShading
+    };
+  }
+
   /** Set node visibility. */
   setVisible(visible: boolean): void {
     this.group.visible = visible;
@@ -623,7 +665,7 @@ export class MeshNodeView {
     this.shadingMode = mode;
     const isWire = mode === 'wireframe';
     const isTextureWire = mode === 'texture-wire';
-    this.triangleMesh.visible = !isWire;
+    this.triangleMesh.visible = !isWire && !this.surfaceBatched;
     this.wireSegments.visible = isWire;
     this.wireTubeMesh.visible = isWire;
     this.frontWireSegments.visible = isTextureWire;
@@ -688,6 +730,7 @@ export class MeshNodeView {
       this.outlineSettings !== null &&
       this.outlineSettings.enabled &&
       this.referenceMaterial === null &&
+      !this.surfaceBatched &&
       this.shadingMode !== 'wireframe';
     for (const mesh of this.outlineMeshes) {
       mesh.visible = visible;

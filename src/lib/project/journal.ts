@@ -143,6 +143,8 @@ export type JournalPatch =
       readonly textureId: string | null;
       readonly textureOwned: boolean;
       readonly materialPalette: readonly string[];
+      readonly scatterBatchId?: string | null;
+      readonly instanceColor?: string | null;
       readonly modifiers: readonly Modifier[];
       readonly transform: NodeTransform;
     }
@@ -286,6 +288,8 @@ export function applyJournalPatch(
       );
       node.visible = patch.visible;
       node.doubleSided = patch.doubleSided;
+      node.scatterBatchId = patch.scatterBatchId ?? null;
+      node.instanceColor = patch.instanceColor ?? null;
       node.parentId = patch.parentId;
       node.textureOwned = patch.textureOwned;
       node.setModifiers(validateModifiers(patch.modifiers));
@@ -575,6 +579,8 @@ export function journalPatchBytes(patch: JournalPatch): number {
       patch.name.length * 2 +
       patch.linkGroupId.length * 2 +
       patch.modifiers.length * 64 +
+      (patch.scatterBatchId?.length ?? 0) * 2 +
+      (patch.instanceColor?.length ?? 0) * 2 +
       160
     );
   }

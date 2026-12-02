@@ -117,7 +117,12 @@ function createPs1Material(texture: Texture): ShaderMaterial {
       attribute vec3 color;
 
       void main() {
-        vec4 clip = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        vec4 localPosition = vec4(position, 1.0);
+        #ifdef USE_INSTANCING
+          localPosition = instanceMatrix * localPosition;
+        #endif
+        vec4 mvPosition = modelViewMatrix * localPosition;
+        vec4 clip = projectionMatrix * mvPosition;
 
         // Quantize in normalized device coordinates, then reconstruct clip
         // space with the original w. Keeping w untouched preserves clipping and
@@ -130,12 +135,16 @@ function createPs1Material(texture: Texture): ShaderMaterial {
         }
 
         vUv = uv;
-        vColor = color;
+        #ifdef USE_INSTANCING_COLOR
+          vColor = color * instanceColor;
+        #else
+          vColor = color;
+        #endif
         // Dividing these two perspective-correct varyings in the fragment
         // shader cancels perspective correction and yields affine UV mapping.
         vAffineUv = uv * clip.w;
         vAffineW = clip.w;
-        vFogDepth = -(modelViewMatrix * vec4(position, 1.0)).z;
+        vFogDepth = -mvPosition.z;
 
         gl_Position = clip;
       }

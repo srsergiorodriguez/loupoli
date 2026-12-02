@@ -775,6 +775,16 @@ describe('.lpoli', () => {
     expect(Array.from(second)).toEqual(Array.from(bytes));
   });
 
+  it('round-trips scatter batch and instance tint metadata', () => {
+    const document = SceneDocument.createDefault();
+    const node = document.nodes[0];
+    node.scatterBatchId = 'scatter-batch';
+    node.instanceColor = '#ff8844';
+    const decoded = decodeLpoly(encodeLpoly(document, SETTINGS)).document;
+    expect(decoded.nodes[0].scatterBatchId).toBe('scatter-batch');
+    expect(decoded.nodes[0].instanceColor).toBe('#ff8844');
+  });
+
   it('round-trips per-object smooth shading', () => {
     const document = SceneDocument.createDefault();
     document.nodes[0].surfaceShading = 'smooth';

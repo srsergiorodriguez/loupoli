@@ -84,6 +84,10 @@ export class MeshNode {
   linkGroupId: string | null = null;
   /** Runtime-only source node for a derived prefab child view. */
   prefabSourceNodeId: string | null = null;
+  /** Missing for ordinary objects; identifies a scatter render batch. */
+  scatterBatchId: string | null = null;
+  /** Per-instance tint used by the instanced scatter renderer. */
+  instanceColor: string | null = null;
   private renderSource: MeshNode | null = null;
   private linkedPeers = new Set<MeshNode>();
   private shapeWeightOverrides: ReadonlyMap<string, number> | null = null;

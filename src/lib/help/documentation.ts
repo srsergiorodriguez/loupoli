@@ -86,14 +86,15 @@ export const DOCUMENTATION: readonly DocumentationPage[] = [
         heading: 'Linked copies and scatter',
         paragraphs: [
           'A linked copy shares its editable base mesh with the other members of its link group. Editing vertices, UVs, seams, or topology on any member updates the others, while object transforms, names, modifiers, and texture bindings remain independent. Use Scene → Linked copy to add one; use Make unique when a copy should diverge. Deleting any copy keeps the remaining group intact, and undo restores the link.',
-          'Scatter places linked copies of one or more prototype objects on the evaluated vertices of an emitter. A displaced Grid is therefore a valid scattering surface. The dialog controls maximum instances, seed, jitter, uniform scale range, surface alignment, and random yaw. If the emitter has fewer vertices than the maximum, every vertex receives one copy; otherwise the seed selects a deterministic subset. Up to 64 copies are created per operation. Editing a prototype updates all of its scattered copies; each copy still has its own transform and can be made unique. Scatter uses the prototype mesh in its local coordinates, so its source object transform is not baked into each copy; remove shape keys and Mesh Motion from prototypes before scattering. Group prototypes and per-instance color/material overrides are not implemented yet.'
+          'Scatter places linked copies of one or more prototype objects on the evaluated vertices of an emitter. A displaced Grid is therefore a valid scattering surface. The dialog controls maximum instances, seed, jitter, uniform scale range, surface alignment, and random yaw. If the emitter has fewer vertices than the maximum, every vertex receives one copy; otherwise the seed selects a deterministic subset. Up to 64 copies are created per operation. Editing a prototype updates all of its scattered copies; each copy still has its own transform and can be made unique. Scatter uses the prototype mesh in its local coordinates, so its source object transform is not baked into each copy; remove shape keys and Mesh Motion from prototypes before scattering. Compatible surfaces render as GPU instances with per-instance tint; group prototypes and arbitrary per-instance material overrides are not implemented yet.'
         ],
         controls: [
           'Scene → Linked copy: add a copy sharing the active mesh topology',
           'Scene → Make unique: detach the active linked copy with a cloned mesh',
-          'Scene → Scatter: choose an emitter, one or more prototypes, placement count, seed, jitter, scale range, alignment, and yaw variation',
+          'Scene → Scatter: choose an emitter, one or more prototypes, placement count, seed, jitter, scale range, alignment, yaw variation, tint, and color variation',
           'Linked outliner objects show a stack glyph and Linked · count; transforms remain independent',
-          'Scatter uses evaluated vertices, so Noise Displace and other geometry modifiers affect placement'
+          'Scatter uses evaluated vertices, so Noise Displace and other geometry modifiers affect placement',
+          'Scatter → Tint / Color variation: set the per-instance tint range; compatible surfaces use GPU instances'
         ]
       },
       {

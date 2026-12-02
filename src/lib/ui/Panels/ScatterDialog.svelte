@@ -1,6 +1,7 @@
 <script lang="ts">
   import ModalDialog from '../Primitives/ModalDialog.svelte';
   import NumberField from '../Primitives/NumberField.svelte';
+  import ColorField from '../Primitives/ColorField.svelte';
   import SelectField from '../Primitives/SelectField.svelte';
   import Switch from '../Primitives/Switch.svelte';
   import ActionButton from '../Primitives/ActionButton.svelte';
@@ -57,6 +58,8 @@
   let jitter = $state(0.15);
   let randomRotation = $state(true);
   let alignNormals = $state(true);
+  let tintColor = $state('#ffffff');
+  let colorVariation = $state(0);
 
   const prototypes = $derived(
     emitters.filter((node) => node.id !== emitterId)
@@ -84,7 +87,9 @@
       maxScale: Math.max(Math.max(0.01, minScale), maxScale),
       jitter: Math.max(0, jitter),
       randomRotation,
-      alignNormals
+      alignNormals,
+      tintColor,
+      colorVariation
     });
   }
 </script>
@@ -183,6 +188,25 @@
         onCommit={(value) => (maxScale = value)}
       />
     </label>
+    <ColorField
+      label="Tint"
+      value={tintColor}
+      onChange={(value) => (tintColor = value)}
+    />
+    <label class="field">
+      <span>Color variation</span>
+      <NumberField
+        label="Color variation"
+        value={colorVariation * 100}
+        step={5}
+        precision={0}
+        min={0}
+        max={100}
+        unit="%"
+        framed
+        onCommit={(value) => (colorVariation = value / 100)}
+      />
+    </label>
   </div>
 
   <div class="prototypes">
@@ -222,7 +246,8 @@
 
   <p class="hint">
     If the emitter has fewer vertices than Max instances, every vertex receives
-    one copy. Otherwise a deterministic subset is selected by Seed. Up to
+    one copy. Otherwise a deterministic subset is selected by Seed. Tint blends
+    from white toward the chosen color; variation is per-instance. Up to
     {MAX_SCATTER_INSTANCES} copies are created per scatter.
   </p>
 

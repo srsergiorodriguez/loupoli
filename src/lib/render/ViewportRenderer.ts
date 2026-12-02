@@ -9,6 +9,7 @@ import {
   DoubleSide,
   Fog,
   FogExp2,
+  FrontSide,
   Group as ThreeGroup,
   KeepStencilOp,
   LineBasicMaterial,
@@ -27,7 +28,8 @@ import {
   Scene,
   SRGBColorSpace,
   type Ray,
-  type ShaderMaterial,
+  ShaderMaterial,
+  type Material,
   type Texture,
   Vector2,
   Vector3,
@@ -65,6 +67,10 @@ import {
   type ProjectionMode
 } from './CameraRig';
 import { ViewportGrid } from './Grid';
+import {
+  ScatterBatchView,
+  type ScatterBatchInstance
+} from './ScatterBatchView';
 import { MeshNodeView } from './MeshNodeView';
 import type { OutlineModifier } from '../geometry/modifiers';
 import { LightGizmos } from './LightGizmos';
@@ -142,6 +148,8 @@ export class ViewportRenderer {
   private fog: FogSettings = { ...DEFAULT_FOG };
   private outlineMaskMaterial!: MeshBasicMaterial;
   private readonly nodeViews = new Map<string, MeshNodeView>();
+  private readonly scatterBatches = new Map<string, ScatterBatchView>();
+  private lastSyncedNodes: readonly MeshNode[] = [];
   private readonly textureMaterials = new Map<
     string,
     { texture: Texture | null; alphaMode: 'opaque' | 'cutout' | 'blend'; materials: ViewportMaterials }
@@ -567,6 +575,8 @@ export class ViewportRenderer {
         showEditHandles && !evaluated.modifiersActive && !node.reference
       );
     }
+
+    this.syncScatterBatches(nodes, animationPose);
 
     const referencedTextures = new Set(
       nodes
@@ -1224,6 +1234,7 @@ export class ViewportRenderer {
     }
     this.currentMode = mode;
     this.applyShadingMode(mode);
+    this.syncScatterBatches(this.lastSyncedNodes, new Map());
     this.schedule();
   }
 
@@ -1903,6 +1914,173 @@ export class ViewportRenderer {
   }
 
   /** Materials for a node's effective texture, cached per asset. */
+  /**
+   * Batch scatter-node surfaces into GPU instances while their own views keep
+   * wire, picking, and selection overlays. Batches require identical evaluated
+   * geometry, shading, material, and palette so one draw is visually exact.
+   */
+  private syncScatterBatches(
+    nodes: readonly MeshNode[],
+    animationPose: ReadonlyMap<string, NodeTransform>
+  ): void {
+    const groups = new Map<string, MeshNode[]>();
+    for (const node of nodes) {
+      if (
+        node.scatterBatchId === null ||
+        node.reference ||
+        this.nodeViews.get(node.id) === undefined
+      ) {
+        continue;
+      }
+      const list = groups.get(node.scatterBatchId) ?? [];
+      list.push(node);
+      groups.set(node.scatterBatchId, list);
+    }
+
+    const live = new Set<string>();
+    for (const [batchId, batchNodes] of groups) {
+      live.add(batchId);
+      const source = batchNodes[0];
+      const sourceView = this.nodeViews.get(source.id);
+      if (!sourceView) {
+        continue;
+      }
+      const paletteKey = source.materialPalette.join(',');
+      const compatible = batchNodes.every((node) => {
+        const view = this.nodeViews.get(node.id);
+        return (
+          view !== undefined &&
+          view.boundMesh === sourceView.boundMesh &&
+          node.surfaceShading === source.surfaceShading &&
+          node.textureId === source.textureId &&
+          node.doubleSided === source.doubleSided &&
+          node.materialPalette.join(',') === paletteKey
+        );
+      });
+      if (!compatible || this.currentMode === 'wireframe') {
+        for (const node of batchNodes) {
+          this.nodeViews.get(node.id)?.setSurfaceBatched(false);
+        }
+        const stale = this.scatterBatches.get(batchId);
+        if (stale) {
+          stale.dispose();
+          this.scatterBatches.delete(batchId);
+        }
+        continue;
+      }
+
+      let batchView = this.scatterBatches.get(batchId);
+      if (!batchView) {
+        batchView = new ScatterBatchView();
+        this.scatterBatches.set(batchId, batchView);
+        this.scene.add(batchView.group);
+      }
+      const instances: ScatterBatchInstance[] = [];
+      for (const node of batchNodes) {
+        const view = this.nodeViews.get(node.id);
+        if (!view || !node.visible) {
+          continue;
+        }
+        if (
+          node.parentId !== null &&
+          !(this.groupViews.get(node.parentId)?.visible ?? true)
+        ) {
+          continue;
+        }
+        view.group.updateWorldMatrix(true, false);
+        instances.push({
+          id: node.id,
+          matrix: view.group.matrixWorld.clone(),
+          color: node.instanceColor ?? '#ffffff'
+        });
+      }
+      const texture = this.resolveNodeTexture(source);
+      const materialKey = [
+        this.currentMode,
+        source.textureId ?? '',
+        texture?.uuid ?? '',
+        this.resolveNodeAlphaMode(source),
+        source.doubleSided ? 'double' : 'single',
+        source.surfaceShading,
+        paletteKey
+      ].join('|');
+      const active = batchView.sync(
+        sourceView,
+        source,
+        this.currentMode,
+        instances,
+        materialKey,
+        (node, mode) => this.createBatchMaterial(node, mode),
+        (material, node, mode) =>
+          this.configureBatchMaterial(material, node, mode)
+      );
+      for (const node of batchNodes) {
+        this.nodeViews.get(node.id)?.setSurfaceBatched(active);
+      }
+    }
+
+    for (const [batchId, batch] of this.scatterBatches) {
+      if (!live.has(batchId)) {
+        batch.dispose();
+        this.scatterBatches.delete(batchId);
+      }
+    }
+    if (this.currentMode === 'wireframe') {
+      for (const node of nodes) {
+        if (node.scatterBatchId !== null) {
+          this.nodeViews.get(node.id)?.setSurfaceBatched(false);
+        }
+      }
+    }
+    void animationPose;
+  }
+
+  private createBatchMaterial(
+    source: MeshNode,
+    mode: ShadingMode
+  ): Material {
+    const materials = this.materialsForNode(source);
+    const base =
+      mode === 'solid'
+        ? materials.solid
+        : mode === 'lit'
+          ? materials.lit
+          : materials.ps1;
+    const clone = base.clone();
+    clone.side = source.doubleSided ? DoubleSide : FrontSide;
+    return clone;
+  }
+
+  private configureBatchMaterial(
+    material: Material,
+    source: MeshNode,
+    _mode: ShadingMode
+  ): void {
+    if (!(material instanceof ShaderMaterial)) {
+      return;
+    }
+    const base = this.materialsForNode(source).ps1;
+    const target = material.uniforms as unknown as Ps1Uniforms;
+    const sourceUniforms = base.uniforms as unknown as Ps1Uniforms;
+    target.uMap.value = sourceUniforms.uMap.value;
+    (target.uTint.value as Color).copy(sourceUniforms.uTint.value as Color);
+    (target.uSnapResolution.value as Vector2).copy(
+      sourceUniforms.uSnapResolution.value as Vector2
+    );
+    target.uSnapEnabled.value = sourceUniforms.uSnapEnabled.value;
+    target.uAffineEnabled.value = sourceUniforms.uAffineEnabled.value;
+    target.uAlphaCutoff.value = sourceUniforms.uAlphaCutoff.value;
+    target.uAlphaBlend.value = sourceUniforms.uAlphaBlend.value;
+    target.uFogEnabled.value = sourceUniforms.uFogEnabled.value;
+    (target.uFogColor.value as Color).copy(
+      sourceUniforms.uFogColor.value as Color
+    );
+    target.uFogNear.value = sourceUniforms.uFogNear.value;
+    target.uFogFar.value = sourceUniforms.uFogFar.value;
+    target.uFogDensity.value = sourceUniforms.uFogDensity.value;
+    target.uFogMode.value = sourceUniforms.uFogMode.value;
+  }
+
   private materialsForNode(node: MeshNode): ViewportMaterials {
     const id = this.resolveNodeTextureId(node);
     if (id === null) {
@@ -2037,6 +2215,11 @@ export class ViewportRenderer {
       view.dispose();
     }
     this.nodeViews.clear();
+    for (const batch of this.scatterBatches.values()) {
+      batch.dispose();
+      this.scene.remove(batch.group);
+    }
+    this.scatterBatches.clear();
 
     this.scene.remove(this.grid.group);
     this.grid.dispose();

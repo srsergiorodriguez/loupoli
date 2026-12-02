@@ -1,4 +1,5 @@
 import {
+  Color,
   Euler,
   Matrix3,
   Matrix4,
@@ -28,6 +29,10 @@ export interface ScatterOptions {
   readonly jitter: number;
   readonly randomRotation: boolean;
   readonly alignNormals: boolean;
+  /** Target tint mixed from white; ignored when variation is zero. */
+  readonly tintColor: string;
+  /** 0–1 strength of the per-instance tint variation. */
+  readonly colorVariation: number;
 }
 
 interface ScatterGroupPlan {
@@ -182,6 +187,20 @@ export class ScatterInstancesCommand implements EditorCommand {
     const minScale = Math.max(0.01, Math.min(100, options.minScale));
     const maxScale = Math.max(minScale, Math.min(100, options.maxScale));
     const jitter = Math.max(0, Math.min(10, options.jitter));
+    const colorVariation = Math.max(0, Math.min(1, options.colorVariation));
+    const tintColor = /^#[0-9a-fA-F]{6}$/.test(options.tintColor)
+      ? options.tintColor
+      : '#ffffff';
+    const white = new Color('#ffffff');
+    const tint = new Color(tintColor);
+    const tintPalette = Array.from({ length: 5 }, (_, index) =>
+      '#' +
+      white
+        .clone()
+        .lerp(tint, colorVariation * (index / 4))
+        .getHexString()
+    );
+    const batchPrefix = `scatter-${createNodeId()}`;
     const random = makeRandom(seed);
     const evaluated = emitter.getEvaluatedMesh().mesh;
     const countAvailable = evaluated.vertexCount;
@@ -299,6 +318,11 @@ export class ScatterInstancesCommand implements EditorCommand {
       node.transform = cloneTransform(placement.transform);
       node.setModifiers(cloneModifiers(placement.prototype.modifiers));
       node.linkGroupId = plan.groupId;
+      node.scatterBatchId = `${batchPrefix}-${plan.groupId}`;
+      node.instanceColor =
+        colorVariation > 0
+          ? tintPalette[Math.floor(random() * tintPalette.length)]
+          : '#ffffff';
       this.sourceById.set(node.id, placement.prototype.id);
       nodes.push(node);
     }
@@ -363,6 +387,8 @@ export class ScatterInstancesCommand implements EditorCommand {
           textureId: node.textureId,
           textureOwned: node.textureOwned,
           materialPalette: [...node.materialPalette],
+          scatterBatchId: node.scatterBatchId,
+          instanceColor: node.instanceColor,
           modifiers: cloneModifiers(node.modifiers),
           transform: cloneTransform(node.transform)
         });

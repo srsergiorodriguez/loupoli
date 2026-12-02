@@ -246,6 +246,8 @@ Rust also validates magic, version, header lengths, file length, and CRC before 
       "textureId": "texasset-1",
       "materialPalette": ["#c8c2ad"],
       "surfaceShading": "flat",
+      "scatterBatchId": null,
+      "instanceColor": null,
       "linkGroupId": null,
       "transform": {
         "position": [0, 0, 0],
@@ -266,7 +268,7 @@ Rust also validates magic, version, header lengths, file length, and CRC before 
 
 No array offsets are stored. Columns are written in the fixed order below and 4-byte aligned; the decoder reads them sequentially using the counts. This is deterministic and keeps the manifest small.
 
-Each node stores its flat/smooth surface shading as optional manifest metadata; older files default to flat. Linked-copy groups share one editable mesh. The first node in each `linkGroupId` group stores the mesh columns; later members set `meshShared: true` and omit the mesh columns while still storing their own transform, modifiers, texture binding, and shape-key payloads. The decoder reuses the first member's mesh object, so linked copies do not duplicate topology bytes in `.lpoli`.
+Each node stores optional scatter batch metadata and its per-instance tint. Instanced scatter rendering is derived from these fields; topology is still stored per linked node. Each node stores its flat/smooth surface shading as optional manifest metadata; older files default to flat. Linked-copy groups share one editable mesh. The first node in each `linkGroupId` group stores the mesh columns; later members set `meshShared: true` and omit the mesh columns while still storing their own transform, modifiers, texture binding, and shape-key payloads. The decoder reuses the first member's mesh object, so linked copies do not duplicate topology bytes in `.lpoli`.
 
 A group manifest may set `sourceGroupId` to a different authored group id. That group is a **group instance**: it has no child nodes of its own, and the renderer derives its children live from the source group's current children. Source ids are validated on decode; self-references and nested source instances are rejected. The source group's nodes and geometry are stored normally and only once.
 

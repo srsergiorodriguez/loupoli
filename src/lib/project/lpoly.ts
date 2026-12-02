@@ -148,6 +148,8 @@ export interface NodeSnapshot {
   readonly reference?: import('../scene/MeshNode').ReferenceSettings | null;
   readonly doubleSided?: boolean;
   readonly surfaceShading?: import('../scene/MeshNode').SurfaceShading;
+  readonly scatterBatchId?: string | null;
+  readonly instanceColor?: string | null;
   readonly materialPalette?: readonly string[];
   readonly shapeKeys?: readonly {
     readonly id: string;
@@ -189,6 +191,8 @@ interface NodeManifest {
   readonly reference?: import('../scene/MeshNode').ReferenceSettings | null;
   readonly doubleSided?: boolean;
   readonly surfaceShading?: import('../scene/MeshNode').SurfaceShading;
+  readonly scatterBatchId?: string | null;
+  readonly instanceColor?: string | null;
   readonly materialPalette?: readonly string[];
   readonly shapeKeys?: readonly {
     readonly id: string;
@@ -580,6 +584,8 @@ export function snapshotNode(node: MeshNode): NodeSnapshot {
     reference: node.reference,
     doubleSided: node.doubleSided,
     surfaceShading: node.surfaceShading,
+    scatterBatchId: node.scatterBatchId,
+    instanceColor: node.instanceColor,
     materialPalette: node.materialPalette,
     shapeKeys: node.shapeKeys.map((key) => ({
       id: key.id,
@@ -651,6 +657,8 @@ export function restoreNode(snapshot: NodeSnapshot): MeshNode {
   node.doubleSided = snapshot.doubleSided === true;
   node.surfaceShading =
     snapshot.surfaceShading === 'smooth' ? 'smooth' : 'flat';
+  node.scatterBatchId = snapshot.scatterBatchId ?? null;
+  node.instanceColor = snapshot.instanceColor ?? null;
   node.setMaterialPalette(snapshot.materialPalette ?? []);
   node.setShapeKeys(
     (snapshot.shapeKeys ?? []).map((key) => ({
@@ -1784,6 +1792,8 @@ function encodeInternal(
     reference: node.reference,
     doubleSided: node.doubleSided,
     surfaceShading: node.surfaceShading,
+    scatterBatchId: node.scatterBatchId,
+    instanceColor: node.instanceColor,
     materialPalette: node.materialPalette,
     shapeKeys: node.shapeKeys.map((key) => ({
       id: key.id,
@@ -2229,6 +2239,15 @@ export function decodeLpoly(bytes: Uint8Array): DecodedProject {
       (node.surfaceShading !== undefined &&
         node.surfaceShading !== 'flat' &&
         node.surfaceShading !== 'smooth') ||
+      (node.scatterBatchId !== undefined &&
+        node.scatterBatchId !== null &&
+        (typeof node.scatterBatchId !== 'string' ||
+          node.scatterBatchId.length === 0 ||
+          node.scatterBatchId.length > MAX_NAME_LENGTH)) ||
+      (node.instanceColor !== undefined &&
+        node.instanceColor !== null &&
+        (typeof node.instanceColor !== 'string' ||
+          !/^#[0-9a-fA-F]{6}$/.test(node.instanceColor))) ||
       (node.reference !== undefined &&
         node.reference !== null &&
         (typeof node.reference !== 'object' ||
@@ -2306,6 +2325,8 @@ export function decodeLpoly(bytes: Uint8Array): DecodedProject {
     restored.doubleSided = node.doubleSided === true;
     restored.surfaceShading =
       node.surfaceShading === 'smooth' ? 'smooth' : 'flat';
+    restored.scatterBatchId = node.scatterBatchId ?? null;
+    restored.instanceColor = node.instanceColor ?? null;
     restored.transform = transform;
     restored.parentId = node.parentId ?? null;
     restored.textureId = node.textureId ?? null;

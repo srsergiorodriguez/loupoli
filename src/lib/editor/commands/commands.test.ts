@@ -761,7 +761,9 @@ describe('scene commands and journal', () => {
         maxScale: 1.2,
         jitter: 0.1,
         randomRotation: true,
-        alignNormals: true
+        alignNormals: true,
+        tintColor: '#ff4400',
+        colorVariation: 1
       }
     );
     history.execute(command);
@@ -771,7 +773,13 @@ describe('scene commands and journal', () => {
     for (const node of command.nodes) {
       expect(node.linked).toBe(true);
       expect([cube.mesh, cylinder.mesh]).toContain(node.mesh);
+      expect(node.scatterBatchId).not.toBeNull();
+      expect(node.instanceColor).toMatch(/^#[0-9a-f]{6}$/);
     }
+    expect(new Set(command.nodes.map((node) => node.scatterBatchId)).size).toBe(2);
+    expect(
+      command.nodes.some((node) => node.instanceColor !== '#ffffff')
+    ).toBe(true);
     const positions = new Set(
       command.nodes.map((node) => node.transform.position.join(','))
     );
