@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PerspectiveCamera, Vector3 } from 'three';
+import { OrthographicCamera, PerspectiveCamera, Vector3 } from 'three';
 import {
   FinalShadowTracer,
   type FinalCasterGeometry,
@@ -67,6 +67,18 @@ describe('final shadow tracer', () => {
     const mask = tracer.maskFor(light, 1);
     expect(mask.some((value) => value === 0)).toBe(true);
     expect(mask.some((value) => value === 255)).toBe(true);
+  });
+
+  it('traces rays from an orthographic camera', () => {
+    const tracer = new FinalShadowTracer();
+    tracer.setTriangles(floorAndOccluder());
+    const camera = new OrthographicCamera(-4, 4, 4, -4, 0.1, 100);
+    camera.up.set(0, 0, 1);
+    camera.position.set(0, 0, 8);
+    camera.lookAt(0, 0, 0);
+    camera.updateMatrixWorld(true);
+    tracer.computeHits(camera, 16, 16);
+    expect(tracer.cameraDistances.some((value) => value > 0)).toBe(true);
   });
 
   it('returns full visibility when the light does not cast shadows', () => {

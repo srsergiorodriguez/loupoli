@@ -1832,7 +1832,11 @@
                 <Icon name="camera" size={14} />
               </span>
               <span class="object-name">{camera.name}</span>
-              <span class="object-kind">{camera.fov.toFixed(0)}°</span>
+              <span class="object-kind">
+                {camera.projection === 'orthographic'
+                  ? `${(camera.orthoScale ?? 5).toFixed(1)} m ortho`
+                  : `${camera.fov.toFixed(0)}°`}
+              </span>
             </OutlinerRow>
           {/each}
         </div>
@@ -1846,7 +1850,11 @@
               value={activeCamera.name}
               onCommit={(value) => session.updateActiveCamera({ name: value })}
             />
-            <span class="texture-kind">perspective</span>
+            <span class="texture-kind">
+              {activeCamera.projection === 'orthographic'
+                ? 'orthographic'
+                : 'perspective'}
+            </span>
           </div>
           <Vector3LengthField
             label="Position"
@@ -1862,15 +1870,45 @@
             stepMeters={0.01}
             onCommit={(value) => session.updateActiveCamera({ target: value })}
           />
-          <SliderField
-            label="Field of view"
-            value={activeCamera.fov}
-            min={5}
-            max={160}
-            step={1}
-            precision={1}
-            onChange={(value) => session.updateActiveCamera({ fov: value })}
+          <SegmentedControl
+            label="Projection"
+            value={activeCamera.projection ?? 'perspective'}
+            options={[
+              { id: 'perspective', label: 'Perspective', title: 'Perspective camera' },
+              { id: 'orthographic', label: 'Orthographic', title: 'Parallel orthographic camera' }
+            ]}
+            onSelect={(id) =>
+              session.updateActiveCamera({
+                projection:
+                  id === 'orthographic' ? 'orthographic' : 'perspective'
+              })}
           />
+          {#if activeCamera.projection === 'orthographic'}
+            <label class="bevel-field">
+              <span>View height</span>
+              <LengthField
+                label="Orthographic view height"
+                value={activeCamera.orthoScale ?? 5}
+                {lengthUnit}
+                min={0.01}
+                max={1000}
+                stepMeters={0.1}
+                framed
+                onCommit={(value) =>
+                  session.updateActiveCamera({ orthoScale: value })}
+              />
+            </label>
+          {:else}
+            <SliderField
+              label="Field of view"
+              value={activeCamera.fov}
+              min={5}
+              max={160}
+              step={1}
+              precision={1}
+              onChange={(value) => session.updateActiveCamera({ fov: value })}
+            />
+          {/if}
           <ActionRow>
             <ActionButton
               label="Frame"
@@ -2074,11 +2112,26 @@
           />
         {/if}
         {#if activeCamera}
-          <p class="texture-note">Rendering through {activeCamera.name}.</p>
+          <p class="texture-note">
+            Camera output uses {activeCamera.name}. Render view uses the current
+            viewport framing and projection.
+          </p>
         {:else}
-          <p class="texture-note">Add a camera in Camera first.</p>
+          <p class="texture-note">
+            Add a camera for camera output, or render the current view directly.
+          </p>
         {/if}
         <ActionRow align="end">
+          {#if session.snapshot.renderKind === 'still'}
+            <ActionButton
+              label="Render view"
+              icon={session.snapshot.projectionMode === 'orthographic'
+                ? 'projection-orthographic'
+                : 'camera'}
+              disabled={session.snapshot.renderBusy}
+              onActivate={() => session.renderStillFromView()}
+            />
+          {/if}
           <ActionButton
             label={session.snapshot.renderBusy
               ? 'Rendering…'

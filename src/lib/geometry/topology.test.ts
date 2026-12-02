@@ -12,7 +12,7 @@ import {
   triangulatedFillBoundaryLoops,
   insetSelectedFace,
   insetSelectedFaces,
-  knifeFacesByPlane,
+  cutFacesByPlane,
   loopCutFromEdge,
   mergeSelectedVertices
 } from './topology';
@@ -575,14 +575,14 @@ describe('destructive element deletion', () => {
     );
   });
 
-  it('knifes a mesh with a plane and stays manifold', () => {
+  it('cuts a mesh with a plane and stays manifold', () => {
     const cube = createCubeMesh(2);
-    const result = knifeFacesByPlane(cube, [0, 0, 0], [1, 0, 0]);
+    const result = cutFacesByPlane(cube, [0, 0, 0], [1, 0, 0]);
     result.validate();
     expect(result.boundaryEdgeCount).toBe(0);
     expect(result.faceCount).toBeGreaterThan(cube.faceCount);
     expect(() =>
-      knifeFacesByPlane(cube, [10, 0, 0], [1, 0, 0])
+      cutFacesByPlane(cube, [10, 0, 0], [1, 0, 0])
     ).toThrow(/does not cross/);
   });
 

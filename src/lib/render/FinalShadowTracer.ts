@@ -1,5 +1,6 @@
 import {
   Matrix4,
+  OrthographicCamera,
   Vector3,
   type Camera
 } from 'three';
@@ -130,6 +131,12 @@ export class FinalShadowTracer {
     this.inverseProjection.copy(camera.projectionMatrixInverse);
     this.world.copy(camera.matrixWorld);
     const cameraPosition = camera.position;
+    const orthographic = camera instanceof OrthographicCamera;
+    const origin = new Vector3();
+    const viewDirection = new Vector3();
+    if (orthographic) {
+      camera.getWorldDirection(viewDirection);
+    }
     const triangles = this.bvh.triangles;
     const point = new Vector3();
     const normal = new Vector3();
@@ -139,15 +146,24 @@ export class FinalShadowTracer {
       const ndcY = ((y + 0.5) / this.height) * 2 - 1;
       for (let x = 0; x < this.width; x += 1) {
         const ndcX = ((x + 0.5) / this.width) * 2 - 1;
-        this.direction
-          .set(ndcX, ndcY, 1)
-          .applyMatrix4(this.inverseProjection)
-          .normalize()
-          .applyMatrix4(this.world)
-          .sub(cameraPosition)
-          .normalize();
+        if (orthographic) {
+          origin
+            .set(ndcX, ndcY, -1)
+            .applyMatrix4(this.inverseProjection)
+            .applyMatrix4(this.world);
+          this.direction.copy(viewDirection);
+        } else {
+          origin.copy(cameraPosition);
+          this.direction
+            .set(ndcX, ndcY, 1)
+            .applyMatrix4(this.inverseProjection)
+            .normalize()
+            .applyMatrix4(this.world)
+            .sub(cameraPosition)
+            .normalize();
+        }
         const hit = this.nearestOpaqueHit(
-          cameraPosition,
+          origin,
           this.direction,
           Infinity
         );
@@ -157,7 +173,7 @@ export class FinalShadowTracer {
         const index = y * this.width + x;
         const offset = index * 3;
         point
-          .copy(cameraPosition)
+          .copy(origin)
           .addScaledVector(this.direction, hit.distance);
         points[offset] = point.x;
         points[offset + 1] = point.y;

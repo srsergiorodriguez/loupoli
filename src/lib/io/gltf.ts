@@ -13,6 +13,7 @@ import {
   MeshBasicMaterial,
   NumberKeyframeTrack,
   Object3D,
+  OrthographicCamera,
   PerspectiveCamera,
   PointLight,
   Quaternion,
@@ -144,7 +145,7 @@ interface MotionMorphBinding {
 
 interface CameraGlbAnimationContext {
   readonly camera: CameraSnapshot;
-  readonly object: PerspectiveCamera;
+  readonly object: PerspectiveCamera | OrthographicCamera;
 }
 
 interface LightGlbAnimationContext {
@@ -225,7 +226,7 @@ export interface GlbImportResult {
 }
 
 interface GlbCameraBinding {
-  readonly object: PerspectiveCamera;
+  readonly object: PerspectiveCamera | OrthographicCamera;
   readonly snapshot: CameraSnapshot;
 }
 
@@ -266,7 +267,7 @@ export async function importGlb(
   const cameraBindings: GlbCameraBinding[] = [];
   const lightBindings: GlbLightBinding[] = [];
   gltf.scene.traverse((object) => {
-    if (object instanceof PerspectiveCamera) {
+    if (object instanceof PerspectiveCamera || object instanceof OrthographicCamera) {
       const position = new Vector3()
         .setFromMatrixPosition(object.matrixWorld)
         .applyMatrix4(Y_UP_TO_Z_UP);
@@ -283,7 +284,18 @@ export async function importGlb(
         name: normalizeName(object.name, cameras.length),
         position: [position.x, position.y, position.z],
         target: [target.x, target.y, target.z],
-        fov: Math.max(5, Math.min(160, object.fov))
+        fov:
+          object instanceof PerspectiveCamera
+            ? Math.max(5, Math.min(160, object.fov))
+            : 42,
+        projection:
+          object instanceof OrthographicCamera
+            ? 'orthographic'
+            : 'perspective',
+        orthoScale:
+          object instanceof OrthographicCamera
+            ? Math.max(0.01, object.top - object.bottom)
+            : 5
       };
       cameras.push(snapshot);
       cameraBindings.push({ object, snapshot });
@@ -1112,12 +1124,23 @@ export async function exportGlb(
     return name;
   };
   for (const camera of animation?.cameras ?? []) {
-    const object = new PerspectiveCamera(
-      Math.max(5, Math.min(160, camera.fov)),
-      16 / 9,
-      0.01,
-      1000
-    );
+    const halfHeight = Math.max(0.005, (camera.orthoScale ?? 5) * 0.5);
+    const object =
+      camera.projection === 'orthographic'
+        ? new OrthographicCamera(
+            -halfHeight * (16 / 9),
+            halfHeight * (16 / 9),
+            halfHeight,
+            -halfHeight,
+            0.01,
+            1000
+          )
+        : new PerspectiveCamera(
+            Math.max(5, Math.min(160, camera.fov)),
+            16 / 9,
+            0.01,
+            1000
+          );
     object.name = uniqueSceneName(camera.name, 'Camera');
     const position = yUpPoint(camera.position);
     const target = yUpPoint(camera.target);

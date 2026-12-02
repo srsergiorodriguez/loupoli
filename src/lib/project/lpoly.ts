@@ -930,7 +930,15 @@ function validateCamerasManifest(value: unknown): CameraSnapshot[] {
       typeof camera.fov !== 'number' ||
       !Number.isFinite(camera.fov) ||
       camera.fov < 5 ||
-      camera.fov > 160
+      camera.fov > 160 ||
+      (camera.projection !== undefined &&
+        camera.projection !== 'perspective' &&
+        camera.projection !== 'orthographic') ||
+      (camera.orthoScale !== undefined &&
+        (typeof camera.orthoScale !== 'number' ||
+          !Number.isFinite(camera.orthoScale) ||
+          camera.orthoScale < 0.01 ||
+          camera.orthoScale > 1000))
     ) {
       throw new Error('The .lpoli contains invalid camera metadata.');
     }
@@ -940,7 +948,13 @@ function validateCamerasManifest(value: unknown): CameraSnapshot[] {
       name: camera.name,
       position: validateVec3(camera.position, 'camera position'),
       target: validateVec3(camera.target, 'camera target'),
-      fov: camera.fov
+      fov: camera.fov,
+      projection:
+        camera.projection === 'orthographic' ? 'orthographic' : 'perspective',
+      orthoScale:
+        camera.orthoScale === undefined
+          ? 5
+          : camera.orthoScale
     });
   }
   return cameras;

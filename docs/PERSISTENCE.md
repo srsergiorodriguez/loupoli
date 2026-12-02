@@ -232,6 +232,8 @@ Rust also validates magic, version, header lengths, file length, and CRC before 
     {
       "id": "camera-1",
       "name": "Camera",
+      "projection": "perspective",
+      "orthoScale": 5,
       "position": [4, -6, 4],
       "target": [0, 0, 0],
       "fov": 42
@@ -309,7 +311,7 @@ Each audio manifest record stores `id`, `name`, `mime`, `duration`, `bytesLength
 
 - Nested object groups and group reparenting beyond the current one-level groups
 - Shape keys, lights, material definitions
-- Camera position/target
+- Camera position/target, projection (perspective/orthographic), and orthographic view height
 - Active object and selection
 
 v3–v13 are accepted during development. Unknown/newer container versions are rejected with a clear message. Texture and lighting fields are validated before allocation.

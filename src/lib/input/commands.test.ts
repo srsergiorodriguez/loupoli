@@ -136,7 +136,7 @@ describe('command registry', () => {
       'selection.toggle',
       'tool.select',
       'tool.lasso',
-      'tool.knife',
+      'tool.cut',
       'tool.move',
       'tool.rotate',
       'tool.scale',

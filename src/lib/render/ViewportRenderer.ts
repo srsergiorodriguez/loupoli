@@ -17,6 +17,7 @@ import {
   MeshBasicMaterial,
   Object3D,
   PCFShadowMap,
+  OrthographicCamera,
   PerspectiveCamera,
   Plane,
   PointLight,
@@ -872,12 +873,26 @@ export class ViewportRenderer {
       const baked = options.shadowMode === 'baked';
       const shading = baked ? 'texture' : options.shading;
       this.setShadingMode(shading === 'texture' ? 'unlit' : shading);
-      const camera = new PerspectiveCamera(
-        options.camera.fov,
-        width / height,
-        0.01,
-        500
+      const orthographic = options.camera.projection === 'orthographic';
+      const halfHeight = Math.max(
+        0.005,
+        (options.camera.orthoScale ?? 5) * 0.5
       );
+      const camera = orthographic
+        ? new OrthographicCamera(
+            -halfHeight * (width / height),
+            halfHeight * (width / height),
+            halfHeight,
+            -halfHeight,
+            0.01,
+            1000
+          )
+        : new PerspectiveCamera(
+            options.camera.fov,
+            width / height,
+            0.01,
+            500
+          );
       camera.up.set(0, 0, 1);
       camera.position.set(...options.camera.position);
       camera.lookAt(new Vector3(...options.camera.target));
@@ -948,7 +963,7 @@ export class ViewportRenderer {
    */
   private renderRayTracedStill(
     target: WebGLRenderTarget,
-    camera: PerspectiveCamera,
+    camera: PerspectiveCamera | OrthographicCamera,
     width: number,
     height: number,
     options: RenderStillOptions
@@ -1218,12 +1233,16 @@ export class ViewportRenderer {
   setCameraView(
     position: readonly [number, number, number],
     target: readonly [number, number, number],
-    fov: number
+    fov: number,
+    projection: ProjectionMode = 'perspective',
+    orthoScale = 5
   ): void {
     this.cameraRig.setView(
       new Vector3(...position),
       new Vector3(...target),
-      fov
+      fov,
+      projection,
+      orthoScale
     );
     this.markCameraChanged();
   }
@@ -1233,13 +1252,17 @@ export class ViewportRenderer {
     position: [number, number, number];
     target: [number, number, number];
     fov: number;
+    projection: ProjectionMode;
+    orthoScale: number;
   } {
     const position = this.cameraRig.getPosition();
     const target = this.cameraRig.getTarget();
     return {
       position: [position.x, position.y, position.z],
       target: [target.x, target.y, target.z],
-      fov: this.cameraRig.getFov()
+      fov: this.cameraRig.getFov(),
+      projection: this.cameraRig.getProjection(),
+      orthoScale: this.cameraRig.getOrthoScale()
     };
   }
 

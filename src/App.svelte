@@ -259,7 +259,7 @@
       select multiple; right-drag pans. With elements selected, Move, Rotate, and Scale place a
       gizmo at their median; drag its axes with the Pencil, mouse, or touch. In Model the
       ActionDock exposes Extrude, Inset, Bevel, and Loop Cut. Secondary topology
-      operations and seam marking live in Topology. Knife is available only in
+      operations and seam marking live in Topology. Cut is available only in
       Model. Desktop G/R/S transforms selections or the active object. Use one finger to orbit, two fingers to pan and pinch,
       two-finger tap to undo, and three-finger tap to redo.
     </p>
@@ -393,13 +393,13 @@
         </div>
       {/if}
 
-      {#if session.snapshot.knifeMode && session.snapshot.knifeLine}
+      {#if session.snapshot.cutMode && session.snapshot.cutLine}
         <svg class="lasso-overlay" aria-hidden="true">
           <line
-            x1={session.snapshot.knifeLine[0][0]}
-            y1={session.snapshot.knifeLine[0][1]}
-            x2={session.snapshot.knifeLine[1][0]}
-            y2={session.snapshot.knifeLine[1][1]}
+            x1={session.snapshot.cutLine[0][0]}
+            y1={session.snapshot.cutLine[0][1]}
+            x2={session.snapshot.cutLine[1][0]}
+            y2={session.snapshot.cutLine[1][1]}
           />
         </svg>
       {:else if session.snapshot.lassoMode && session.snapshot.lassoPath.length > 1}

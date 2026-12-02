@@ -108,7 +108,10 @@ export class CameraGizmos {
       const upHelper = Math.abs(direction.z) < 0.98 ? new Vector3(0, 0, 1) : new Vector3(0, 1, 0);
       const right = new Vector3().crossVectors(direction, upHelper).normalize();
       const up = new Vector3().crossVectors(right, direction).normalize();
-      const halfHeight = Math.tan((camera.fov * Math.PI) / 360) * distance;
+      const orthographic = camera.projection === 'orthographic';
+      const halfHeight = orthographic
+        ? Math.max(0.005, (camera.orthoScale ?? 5) * 0.5)
+        : Math.tan((camera.fov * Math.PI) / 360) * distance;
       const halfWidth = halfHeight * aspect;
       const center = target;
       const corners = [
@@ -118,9 +121,23 @@ export class CameraGizmos {
         center.clone().addScaledVector(right, -halfWidth).addScaledVector(up, halfHeight)
       ];
       const points: Vector3[] = [];
-      for (let i = 0; i < 4; i += 1) {
-        points.push(position, corners[i]);
-        points.push(corners[i], corners[(i + 1) % 4]);
+      if (orthographic) {
+        const nearCenter = position.clone().addScaledVector(direction, 0.05);
+        const nearCorners = corners.map((corner) =>
+          nearCenter
+            .clone()
+            .add(corner.clone().sub(center))
+        );
+        for (let i = 0; i < 4; i += 1) {
+          points.push(nearCorners[i], corners[i]);
+          points.push(corners[i], corners[(i + 1) % 4]);
+          points.push(nearCorners[i], nearCorners[(i + 1) % 4]);
+        }
+      } else {
+        for (let i = 0; i < 4; i += 1) {
+          points.push(position, corners[i]);
+          points.push(corners[i], corners[(i + 1) % 4]);
+        }
       }
       marker.lineGeometry.setFromPoints(points);
       marker.lineMaterial.color.set(active ? '#c8f078' : '#8f938e');

@@ -335,12 +335,16 @@ describe('.lpoli', () => {
     camera.position = [3, -5, 6];
     camera.target = [0.5, 0, 1];
     camera.fov = 55;
+    camera.projection = 'orthographic';
+    camera.orthoScale = 12;
     const decoded = decodeLpoly(encodeLpoly(document, SETTINGS));
     expect(decoded.document.cameras).toHaveLength(1);
     expect(decoded.document.cameras[0].name).toBe('Hero');
     expect(decoded.document.cameras[0].position).toEqual([3, -5, 6]);
     expect(decoded.document.cameras[0].target).toEqual([0.5, 0, 1]);
     expect(decoded.document.cameras[0].fov).toBe(55);
+    expect(decoded.document.cameras[0].projection).toBe('orthographic');
+    expect(decoded.document.cameras[0].orthoScale).toBe(12);
   });
 
   it('round-trips animation tracks and keys', () => {

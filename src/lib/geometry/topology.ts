@@ -1452,14 +1452,14 @@ export function extrudeSelectedEdges(
 }
 
 /** Cut every face crossed by a plane, preserving UVs, materials, and seams. */
-export function knifeFacesByPlane(
+export function cutFacesByPlane(
   mesh: HalfEdgeMesh,
   planePoint: Vec3,
   planeNormal: Vec3
 ): HalfEdgeMesh {
   const length = Math.hypot(planeNormal[0], planeNormal[1], planeNormal[2]);
   if (length <= 1e-9) {
-    throw new Error('Knife plane normal is zero.');
+    throw new Error('Cut plane normal is zero.');
   }
   const nx = planeNormal[0] / length;
   const ny = planeNormal[1] / length;
@@ -1470,13 +1470,13 @@ export function knifeFacesByPlane(
     (point[2] - planePoint[2]) * nz;
   const epsilon = 1e-7;
 
-  interface KnifeCorner {
+  interface CutCorner {
     position: Vec3;
     uv: Vec2;
     distance: number;
   }
-  const cornersFor = (face: number): KnifeCorner[] => {
-    const result: KnifeCorner[] = [];
+  const cornersFor = (face: number): CutCorner[] => {
+    const result: CutCorner[] = [];
     const start = mesh.faceHalfEdge[face];
     let halfEdge = start;
     do {
@@ -1498,7 +1498,7 @@ export function knifeFacesByPlane(
     return result;
   };
   const clip = (
-    corners: readonly KnifeCorner[],
+    corners: readonly CutCorner[],
     sign: 1 | -1
   ): MeshCornerSpec[] | null => {
     const output: MeshCornerSpec[] = [];
@@ -1591,13 +1591,13 @@ export function knifeFacesByPlane(
     faces.push({ corners: negative, material: mesh.faceMaterial[face] });
   }
   if (splitCount === 0) {
-    throw new Error('Knife plane does not cross the mesh.');
+    throw new Error('Cut plane does not cross the mesh.');
   }
 
   const result = HalfEdgeMesh.fromPolygons(faces);
   transferSegmentSeams(mesh, result);
 
-  // Seams on edges crossed by the knife survive as two shorter segments.
+  // Seams on edges crossed by the cut survive as two shorter segments.
   for (let edge = 0; edge < mesh.edgeCount; edge += 1) {
     if (!mesh.isEdgeSeam(edge)) {
       continue;

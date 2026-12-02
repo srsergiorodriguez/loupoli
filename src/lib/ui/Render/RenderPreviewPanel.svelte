@@ -37,7 +37,7 @@
     postEffectCount(session.snapshot.renderEffects)
   );
   const meta = $derived(
-    `PCF preview · f${Math.round(session.snapshot.animationFrame)}${effectCount > 0 ? ` · ${effectCount} fx` : ''}`
+    `${activeCamera?.projection === 'orthographic' ? 'Ortho' : 'Persp'} preview · PCF · f${Math.round(session.snapshot.animationFrame)}${effectCount > 0 ? ` · ${effectCount} fx` : ''}`
   );
 
   onMount(() => {

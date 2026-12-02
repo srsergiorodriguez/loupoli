@@ -8,16 +8,22 @@ export type RenderUpscale = 'nearest' | 'smooth';
 export type RenderShadowMode = 'pcf' | 'raytraced' | 'baked';
 
 /** Clean still-frame request. Dimensions are explicit and independent of the viewport. */
+/** Camera pose and projection used by one clean render. */
+export interface RenderCameraPose {
+  readonly position: readonly [number, number, number];
+  readonly target: readonly [number, number, number];
+  readonly fov: number;
+  readonly projection?: 'perspective' | 'orthographic';
+  /** Vertical orthographic view size in scene meters. */
+  readonly orthoScale?: number;
+}
+
 export interface RenderStillOptions {
   readonly width: number;
   readonly height: number;
   readonly shading: RenderShading;
   readonly shadowMode?: RenderShadowMode;
-  readonly camera: {
-    readonly position: readonly [number, number, number];
-    readonly target: readonly [number, number, number];
-    readonly fov: number;
-  };
+  readonly camera: RenderCameraPose;
   readonly transparent: boolean;
   readonly backgroundColor: string;
 }

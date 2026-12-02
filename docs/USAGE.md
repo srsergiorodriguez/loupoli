@@ -79,6 +79,7 @@ The Pencil toggle sits before Snap in the status bar and is stored in `localStor
 | Deformation | In Object animation, set Axis, Twist, Stretch, Bend, and Taper, then choose **Key deformation**. Values preview on the mesh; a key stores all four values at the playhead, and the Deformation lane interpolates them. |
 | Animation lanes | In Animate, click a group header to fold a lane category. Use **Keyed lanes / All lanes** to hide or show empty tracks; drag the top handle to resize the timeline. On iPad, the Inspector stacks above the timeline rather than covering it. |
 | Track / key | Select a lane in the timeline, then use **Track / key** in the Inspector for Key at playhead, selected-key interpolation, or Delete track. |
+| Camera projection | In Render → Camera, choose Perspective or Orthographic. Orthographic cameras use a vertical **View height** in scene units; perspective cameras use Field of view. The saved camera drives the live preview, stills, frame sequences, and video. **Render view** can render the current viewport projection without changing the saved camera. |
 | Camera orbit | In Render, open **Camera animation**; camera-targeted modulators and orbit are edited there with the camera and Render preview visible. The ring and pivot marker show the orbit path. Use **Show timeline** to scrub or play. |
 | Fog | Open Environment in Light or Render. Linear uses Near/Far; Exponential uses Density. Fog affects the viewport and final stills/sequences/video, and editor overlays stay clear. |
 | Rain / Snow | Add either as a post effect in Render effects. They are deterministic 2D weather overlays at virtual resolution; use Drops/Flakes, Speed, Wind, Length/Size, and Opacity. |
@@ -112,7 +113,7 @@ The Pencil toggle sits before Snap in the status bar and is stored in `localStor
 | Shift, Cmd, or Ctrl + click | Toggle an element in the current selection. |
 | Right-drag | Pan the view. |
 | Lasso tool + drag | Select a screen-space region in the current element mode. |
-| Knife tool + drag | Available in Model only. Drag a straight screen-space line across the active mesh. The line plus the camera defines a cut plane; crossed faces are split with interpolated UVs, materials, and seams as one undoable replacement. Knife cuts the whole active mesh and is unavailable while shape keys or Mesh Motion own topology. |
+| Cut tool + drag | Available in Model only. Drag a straight screen-space line across the active mesh. The line plus the camera defines a cut plane; crossed faces are split with interpolated UVs, materials, and seams as one undoable replacement. Cut cuts the whole active mesh and is unavailable while shape keys or Mesh Motion own topology. |
 | Multi | Sticky multi-selection for pen, mouse, and touch taps. Clicking a selected element removes it. |
 | None / Alt+A | Clear the element selection in the active editor. An empty click/tap also clears, including while Multi is active. |
 | Touch tap / drag | One-finger tap selects the current element mode; dragging a handle or gizmo edits, while empty-space drag orbits unless the Lasso tool is active. With Multi on, taps toggle the set, and an empty tap clears it. |

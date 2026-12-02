@@ -63,7 +63,7 @@ export type IconName =
   | 'volume'
   | 'volume-off'
   | 'lasso'
-  | 'knife'
+  | 'cut'
   | 'home'
   | 'columns'
   | 'rows'

@@ -217,6 +217,35 @@ describe('GLB export fidelity', () => {
     expect(Math.max(...zValues) - Math.min(...zValues)).toBeGreaterThan(1);
   });
 
+  it('round-trips an orthographic camera through GLB', async () => {
+    const node = new MeshNode(createCubeMesh(1), 'cube', 'Ortho Body', 'node-25');
+    const camera = new SceneCamera({
+      id: 'camera-25',
+      name: 'Ortho Camera',
+      position: [4, -6, 4],
+      target: [0, 0, 0],
+      fov: 42,
+      projection: 'orthographic',
+      orthoScale: 9
+    });
+    const bytes = await exportGlb([node], [], new Map(), {
+      clips: [],
+      fps: 24,
+      cameras: [camera.snapshot()]
+    });
+    const json = readGlbJson(bytes);
+    expect((json.cameras?.[0] as { type?: string })?.type).toBe('orthographic');
+    const imported = await importGlb(
+      bytes.buffer.slice(
+        bytes.byteOffset,
+        bytes.byteOffset + bytes.byteLength
+      ) as ArrayBuffer,
+      24
+    );
+    expect(imported.cameras[0]?.projection).toBe('orthographic');
+    expect(imported.cameras[0]?.orthoScale).toBeCloseTo(9);
+  });
+
   it('samples a custom clip range at the requested FPS', async () => {
     const node = new MeshNode(createCubeMesh(1), 'cube', 'Range', 'node-22');
     const clip = new AnimationClip('Range', 'clip-22', 0, 24);

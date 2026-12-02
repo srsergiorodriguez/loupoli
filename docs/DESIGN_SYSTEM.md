@@ -445,7 +445,7 @@ Components live under `src/lib/ui/` and are built in Svelte 5 rune syntax. Each 
 
 ### 6.1 Component inventory
 
-Command icons are part of the central command metadata; Tool Rail and Action Dock consume those icons instead of keeping local mirrors. View projection uses a whole-cube glyph for orthographic and a camera glyph for perspective. Knife uses the shared cutting/scissors glyph. Topology actions use distinct operation diagrams rather than a shared cube silhouette.
+Command icons are part of the central command metadata; Tool Rail and Action Dock consume those icons instead of keeping local mirrors. View projection uses a whole-cube glyph for orthographic and a camera glyph for perspective. Cut uses the shared cutting/scissors glyph. Topology actions use distinct operation diagrams rather than a shared cube silhouette.
 
 Implemented component files and local patterns:
 
@@ -523,7 +523,7 @@ Feature-local composites still own their internal markup where reuse is not yet 
 #### Action sizing hierarchy
 
 - **Primary:** 44px minimum height; full-width only for decisive actions such as Add.
-- **Tool rail:** 52px rail on desktop; 44px+ touch targets in the bottom dock (measured 64×52 in the iPad toolrail). Knife is Model-only; UV and Animate show only pointer tools they support.
+- **Tool rail:** 52px rail on desktop; 44px+ touch targets in the bottom dock (measured 64×52 in the iPad toolrail). Cut is Model-only; UV and Animate show only pointer tools they support.
 - **ActionDock:** 64px minimum width, 44px minimum height; 2×2 grid of Extrude, Inset, Bevel, Loop Cut. Secondary topology commands live in Inspector → Topology.
 - **Inspector controls:** 32px visual on desktop, 44px touch. Inputs, selects, action buttons, and outliner rows share the same height.
 - **HUDs:** non-interactive; minimum height `--control-h`, pointer-events none.

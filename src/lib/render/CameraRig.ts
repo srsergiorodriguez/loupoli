@@ -69,6 +69,7 @@ export class CameraRig {
   private elevation = INITIAL_ELEVATION;
   private distance = INITIAL_DISTANCE;
   private viewportHeight = 800;
+  private orthoScaleOverride: number | null = null;
   private transition: ViewTransition | null = null;
 
   private readonly scratchPosition = new Vector3();
@@ -96,6 +97,7 @@ export class CameraRig {
     }
     this.cancelTransition();
     this.projectionMode = mode;
+    this.orthoScaleOverride = null;
     this.applyTransform();
   }
 
@@ -108,7 +110,13 @@ export class CameraRig {
   }
 
   /** Snap the orbit rig to an explicit render camera. */
-  setView(position: Vector3, target: Vector3, fov: number): void {
+  setView(
+    position: Vector3,
+    target: Vector3,
+    fov: number,
+    projection: ProjectionMode = 'perspective',
+    orthoScale = 5
+  ): void {
     this.cancelTransition();
     this.target.copy(target);
     const offset = new Vector3().subVectors(position, target);
@@ -124,6 +132,11 @@ export class CameraRig {
     }
     this.perspective.fov = MathUtils.clamp(fov, 5, 160);
     this.perspective.updateProjectionMatrix();
+    this.projectionMode = projection;
+    this.orthoScaleOverride =
+      projection === 'orthographic'
+        ? MathUtils.clamp(orthoScale, 0.01, 1000)
+        : null;
     this.applyTransform();
   }
 
@@ -135,6 +148,20 @@ export class CameraRig {
   /** Current orbit target in world space. */
   getTarget(out = new Vector3()): Vector3 {
     return out.copy(this.target);
+  }
+
+  /** Current projection mode. */
+  getProjection(): ProjectionMode {
+    return this.projectionMode;
+  }
+
+  /** Current vertical orthographic view size in world units. */
+  getOrthoScale(): number {
+    return Math.max(
+      0.01,
+      this.orthoScaleOverride ??
+        (this.orthographic.top - this.orthographic.bottom)
+    );
   }
 
   /** Current vertical field of view in degrees. */
@@ -347,7 +374,9 @@ export class CameraRig {
 
   private applyOrthoProjection(): void {
     const halfHeight =
-      this.distance * Math.tan(MathUtils.degToRad(this.perspective.fov) / 2);
+      this.orthoScaleOverride !== null
+        ? this.orthoScaleOverride / 2
+        : this.distance * Math.tan(MathUtils.degToRad(this.perspective.fov) / 2);
     const halfWidth = halfHeight * Math.max(this.perspective.aspect, 0.01);
     this.orthographic.left = -halfWidth;
     this.orthographic.right = halfWidth;

@@ -99,12 +99,12 @@ export const DOCUMENTATION: readonly DocumentationPage[] = [
         ]
       },
       {
-        heading: 'Knife',
+        heading: 'Cut',
         paragraphs: [
-          'Knife is a Model-only Tool Rail mode. Drag a straight line across the viewport; the screen line and the camera define a plane, and every face of the active mesh crossed by that plane is split into two faces. Intersection UVs and materials are interpolated, and seams on crossed edges split with them. A short line or a plane that misses the mesh is rejected. Knife is one undoable replacement and cuts the whole active mesh; it is unavailable while shape keys or Mesh Motion own the topology.'
+          'Cut is a Model-only Tool Rail mode. Drag a straight line across the viewport; the screen line and the camera define a plane, and every face of the active mesh crossed by that plane is split into two faces. Intersection UVs and materials are interpolated, and seams on crossed edges split with them. A short line or a plane that misses the mesh is rejected. Cut is one undoable replacement and cuts the whole active mesh; it is unavailable while shape keys or Mesh Motion own the topology.'
         ],
         controls: [
-          'Tool Rail → Knife: drag a cut line across the mesh',
+          'Tool Rail → Cut: drag a cut line across the mesh',
           'Esc/right-click cancels before release',
           'Ctrl/Cmd+Z undoes the complete cut'
         ]
@@ -362,7 +362,7 @@ export const DOCUMENTATION: readonly DocumentationPage[] = [
       {
         heading: 'Cameras and view',
         paragraphs: [
-          'Cameras store a name, position, target, and field of view. Add from view creates one from the current navigation camera. Frame places the camera marker and target in view; From view replaces its position, target, and FOV with the current navigation camera.',
+          'Cameras store a name, position, target, projection, and lens setting. Perspective cameras use a field of view; orthographic cameras use a vertical View height in scene units. Add from view creates a camera from the current navigation view, including its projection. Frame places the camera marker and target in view; From view replaces its position, target, projection, and lens setting with the current navigation view. The Render section also offers Render view, which renders the current viewport framing and projection directly without changing the saved camera.',
           'Through looks through the active camera and hides its handles. Orbiting, panning, or zooming leaves that view and restores the handles. Captures never include the grid, camera markers, light markers, selection overlays, or edit handles.'
         ],
         controls: [

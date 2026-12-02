@@ -15,7 +15,7 @@
     onFocusViewport();
     session.closeInspector();
     session.setLassoMode(false);
-    session.setKnifeMode(false);
+    session.setCutMode(false);
     session.setTransformMode('select');
   }
 
@@ -24,21 +24,21 @@
     session.closeInspector();
     const next = !session.snapshot.lassoMode;
     if (next) {
-      session.setKnifeMode(false);
+      session.setCutMode(false);
       session.setTransformMode('select');
     }
     session.setLassoMode(next);
   }
 
-  function toggleKnife(): void {
+  function toggleCut(): void {
     onFocusViewport();
     session.closeInspector();
-    const next = !session.snapshot.knifeMode;
+    const next = !session.snapshot.cutMode;
     if (next) {
       session.setLassoMode(false);
       session.setTransformMode('select');
     }
-    session.setKnifeMode(next);
+    session.setCutMode(next);
   }
 
   function chooseTransform(mode: TransformMode): void {
@@ -48,7 +48,7 @@
     onFocusViewport();
     session.closeInspector();
     session.setLassoMode(false);
-    session.setKnifeMode(false);
+    session.setCutMode(false);
     session.setTransformMode(mode);
     session.setUvTransformMode(
       mode === 'translate' ? 'move' : mode === 'rotate' ? 'rotate' : 'scale'
@@ -70,9 +70,9 @@
     />
     {#if session.snapshot.workspace === 'model'}
       <ToolButton
-        command="tool.knife"
-          active={session.snapshot.knifeMode}
-        onActivate={toggleKnife}
+        command="tool.cut"
+          active={session.snapshot.cutMode}
+        onActivate={toggleCut}
       />
     {/if}
   </div>

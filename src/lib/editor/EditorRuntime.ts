@@ -43,7 +43,7 @@ import {
   edgeLoopSlidePlan,
   type EdgeLoopSlidePlan,
   insetSelectedFaces,
-  knifeFacesByPlane,
+  cutFacesByPlane,
   loopCutFromEdge,
   mergeSelectedVertices
 } from '../geometry/topology';
@@ -749,8 +749,8 @@ export class EditorRuntime {
   private transformMode: TransformMode = 'select';
   private lassoMode = false;
   private lassoPath: [number, number][] = [];
-  private knifeMode = false;
-  private knifeLine: [[number, number], [number, number]] | null = null;
+  private cutMode = false;
+  private cutLine: [[number, number], [number, number]] | null = null;
   private transformOrientation: TransformOrientation = 'global';
   private modalTransform: ModalTransform | null = null;
   private armedAction: MeshActionKind | null = null;
@@ -959,6 +959,7 @@ export class EditorRuntime {
   private activeJob: ActiveJobSnapshot | null = null;
   private jobCancelled = false;
   private renderCameraView = false;
+  private cameraViewSavedProjection: 'perspective' | 'orthographic' | null = null;
   private renderKind: 'still' | 'sequence' | 'webm' | 'mp4' = 'still';
   private renderPreviewSplit = 0.38;
   private renderPreviewRevision = 0;
@@ -1118,7 +1119,7 @@ export class EditorRuntime {
       isActionAdjusting: () =>
         this.actionDrag !== null && this.actionDrag.pointerId === null,
       actionKey: (key) => this.handleActionKey(key),
-      isLassoMode: () => this.lassoMode || this.knifeMode,
+      isLassoMode: () => this.lassoMode || this.cutMode,
       resetView: () => this.resetView(),
       selectAll: () => this.selectAll(),
       selectNone: () => this.clearSelectionActive(),
@@ -1216,11 +1217,11 @@ export class EditorRuntime {
       transformMode: this.transformMode,
       lassoMode: this.lassoMode,
       lassoPath: this.lassoPath.map((point) => [point[0], point[1]] as const),
-      knifeMode: this.knifeMode,
-      knifeLine: this.knifeLine
+      cutMode: this.cutMode,
+      cutLine: this.cutLine
         ? [
-            [this.knifeLine[0][0], this.knifeLine[0][1]] as const,
-            [this.knifeLine[1][0], this.knifeLine[1][1]] as const
+            [this.cutLine[0][0], this.cutLine[0][1]] as const,
+            [this.cutLine[1][0], this.cutLine[1][1]] as const
           ]
         : null,
       snapEnabled: this.snapEnabled,
@@ -2876,7 +2877,7 @@ export class EditorRuntime {
   }
 
   /** Enable the explicit screen-space lasso selection tool. */
-  private applyKnife(
+  private applyCut(
     start: readonly [number, number],
     end: readonly [number, number]
   ): void {
@@ -2885,12 +2886,12 @@ export class EditorRuntime {
       return;
     }
     if (Math.hypot(end[0] - start[0], end[1] - start[1]) < 4) {
-      this.projectError = 'Knife line is too short.';
+      this.projectError = 'Cut line is too short.';
       this.publish();
       return;
     }
     if (node.shapeKeys.length > 0 || node.motionTracked) {
-      this.projectError = 'Knife cannot change topology while shape keys or Mesh Motion are present.';
+      this.projectError = 'Cut cannot change topology while shape keys or Mesh Motion are present.';
       this.publish();
       return;
     }
@@ -2915,9 +2916,9 @@ export class EditorRuntime {
         along[0] * toward[1] - along[1] * toward[0]
       ];
       if (Math.hypot(normal[0], normal[1], normal[2]) <= 1e-9) {
-        throw new Error('Knife line is degenerate from this view.');
+        throw new Error('Cut line is degenerate from this view.');
       }
-      const after = knifeFacesByPlane(
+      const after = cutFacesByPlane(
         node.mesh,
         [ax, ay, az],
         normal
@@ -2926,7 +2927,7 @@ export class EditorRuntime {
         node,
         node.mesh,
         after,
-        'Knife cut'
+        'Cut cut'
       );
       this.selection.clear();
       this.history.execute(command);
@@ -2937,22 +2938,22 @@ export class EditorRuntime {
     }
   }
 
-  /** Arm the two-point screen-space knife tool. */
-  setKnifeMode(enabled: boolean): void {
+  /** Arm the two-point screen-space cut tool. */
+  setCutMode(enabled: boolean): void {
     if (enabled) {
       this.lassoMode = false;
       this.lassoPath = [];
       this.transformMode = 'select';
     }
-    this.knifeMode = enabled;
-    this.knifeLine = null;
+    this.cutMode = enabled;
+    this.cutLine = null;
     this.publish();
   }
 
   setLassoMode(enabled: boolean): void {
     if (enabled) {
-      this.knifeMode = false;
-      this.knifeLine = null;
+      this.cutMode = false;
+      this.cutLine = null;
     }
     if (this.lassoMode === enabled) {
       return;
@@ -2968,11 +2969,11 @@ export class EditorRuntime {
 
   private beginLasso(x: number, y: number): boolean {
     const node = this.getActiveNode();
-    if (this.knifeMode) {
+    if (this.cutMode) {
       if (!node || node.reference) {
         return false;
       }
-      this.knifeLine = [
+      this.cutLine = [
         [x, y],
         [x, y]
       ];
@@ -2989,11 +2990,11 @@ export class EditorRuntime {
   }
 
   private moveLasso(x: number, y: number): void {
-    if (this.knifeMode) {
-      if (!this.knifeLine) {
+    if (this.cutMode) {
+      if (!this.cutLine) {
         return;
       }
-      this.knifeLine = [this.knifeLine[0], [x, y]];
+      this.cutLine = [this.cutLine[0], [x, y]];
       this.publish();
       return;
     }
@@ -3008,13 +3009,13 @@ export class EditorRuntime {
   }
 
   private endLasso(x: number, y: number): void {
-    if (this.knifeMode) {
-      const line = this.knifeLine;
-      this.knifeLine = null;
+    if (this.cutMode) {
+      const line = this.cutLine;
+      this.cutLine = null;
       if (!line) {
         return;
       }
-      this.applyKnife(line[0], [x, y]);
+      this.applyCut(line[0], [x, y]);
       return;
     }
     if (this.lassoPath.length === 0) {
@@ -3063,8 +3064,8 @@ export class EditorRuntime {
   }
 
   private cancelLasso(): void {
-    if (this.knifeMode) {
-      this.knifeLine = null;
+    if (this.cutMode) {
+      this.cutLine = null;
       this.publish();
       return;
     }
@@ -3334,8 +3335,8 @@ export class EditorRuntime {
       this.workspacePaneHidden = false;
     }
     if (workspace !== 'model') {
-      this.knifeMode = false;
-      this.knifeLine = null;
+      this.cutMode = false;
+      this.cutLine = null;
     }
     const currentPane = this.uvOpen
       ? 'editor'
@@ -7738,19 +7739,39 @@ export class EditorRuntime {
     if (this.workspace === 'render' && this.renderCameraView) {
       const view = this.activeCameraRenderPose();
       if (view) {
-        this.renderer.setCameraView(view.position, view.target, view.fov);
+        this.renderer.setCameraView(
+          view.position,
+          view.target,
+          view.fov,
+          view.projection ?? 'perspective',
+          view.orthoScale ?? 5
+        );
       }
     }
     this.publish();
   }
 
   /** Frame the active camera's position and target in the viewport. */
+  /** Restore the navigation projection after a through-camera view. */
+  private finishCameraViewState(): void {
+    if (!this.renderCameraView) {
+      this.cameraViewSavedProjection = null;
+      return;
+    }
+    this.renderCameraView = false;
+    const saved = this.cameraViewSavedProjection;
+    this.cameraViewSavedProjection = null;
+    if (saved) {
+      this.renderer.setProjectionMode(saved);
+    }
+  }
+
   /** Leave the through-camera view and show camera handles again. */
   private leaveCameraView(): void {
     if (this.workspace !== 'render' || !this.renderCameraView) {
       return;
     }
-    this.renderCameraView = false;
+    this.finishCameraViewState();
     this.syncScene();
     this.publish();
   }
@@ -7765,10 +7786,11 @@ export class EditorRuntime {
       this.setWorkspace('render');
     }
     if (this.renderCameraView) {
-      this.renderCameraView = false;
+      this.finishCameraViewState();
       this.frameActiveCamera();
       return;
     }
+    this.cameraViewSavedProjection = this.projectionMode;
     this.renderCameraView = true;
     if (this.annotationMode) {
       this.annotationMode = false;
@@ -7776,7 +7798,13 @@ export class EditorRuntime {
     }
     const view = this.activeCameraRenderPose();
     if (view) {
-      this.renderer.setCameraView(view.position, view.target, view.fov);
+      this.renderer.setCameraView(
+          view.position,
+          view.target,
+          view.fov,
+          view.projection ?? 'perspective',
+          view.orthoScale ?? 5
+        );
     }
     this.syncScene();
     this.publish();
@@ -7787,7 +7815,7 @@ export class EditorRuntime {
     if (!camera) {
       return;
     }
-    this.renderCameraView = false;
+    this.finishCameraViewState();
     const view = this.activeCameraRenderPose();
     if (view) {
       this.renderer.frameCameraView(view.position, view.target);
@@ -7811,7 +7839,9 @@ export class EditorRuntime {
       ...camera.snapshot(),
       position: view.position,
       target: view.target,
-      fov: view.fov
+      fov: view.fov,
+      projection: view.projection,
+      orthoScale: view.orthoScale
     });
     this.history.execute(
       new CreateCameraCommand(this.document, camera, this.document.cameras.length)
@@ -7901,7 +7931,7 @@ export class EditorRuntime {
   /** Edit one camera as a single undoable command. */
   updateCamera(
     id: string,
-    patch: Partial<Pick<import('../scene/SceneCamera').CameraSnapshot, 'name' | 'position' | 'target' | 'fov'>>
+    patch: Partial<Pick<import('../scene/SceneCamera').CameraSnapshot, 'name' | 'position' | 'target' | 'fov' | 'projection' | 'orthoScale'>>
   ): void {
     const camera = this.document.getCamera(id);
     if (!camera) {
@@ -7949,7 +7979,13 @@ export class EditorRuntime {
       ...baseBefore,
       ...(patch.position !== undefined ? { position: [...patch.position] as [number, number, number] } : {}),
       ...(patch.target !== undefined ? { target: [...patch.target] as [number, number, number] } : {}),
-      ...(patch.fov !== undefined ? { fov: Math.max(5, Math.min(160, patch.fov)) } : {})
+      ...(patch.fov !== undefined ? { fov: Math.max(5, Math.min(160, patch.fov)) } : {}),
+      ...(patch.projection !== undefined
+        ? { projection: patch.projection }
+        : {}),
+      ...(patch.orthoScale !== undefined
+        ? { orthoScale: Math.max(0.01, Math.min(1000, patch.orthoScale)) }
+        : {})
     };
     if (JSON.stringify(baseBefore) === JSON.stringify(baseAfter)) {
       this.publish();
@@ -7963,7 +7999,13 @@ export class EditorRuntime {
     ) {
       const view = this.activeCameraRenderPose();
       if (view) {
-        this.renderer.setCameraView(view.position, view.target, view.fov);
+        this.renderer.setCameraView(
+          view.position,
+          view.target,
+          view.fov,
+          view.projection ?? 'perspective',
+          view.orthoScale ?? 5
+        );
       }
     }
     this.publish();
@@ -7971,7 +8013,7 @@ export class EditorRuntime {
 
   /** Edit the active render camera. */
   updateActiveCamera(
-    patch: Partial<Pick<import('../scene/SceneCamera').CameraSnapshot, 'name' | 'position' | 'target' | 'fov'>>
+    patch: Partial<Pick<import('../scene/SceneCamera').CameraSnapshot, 'name' | 'position' | 'target' | 'fov' | 'projection' | 'orthoScale'>>
   ): void {
     if (this.activeCameraId) {
       this.updateCamera(this.activeCameraId, patch);
@@ -8053,7 +8095,7 @@ export class EditorRuntime {
     if (patch.renderKind !== undefined) {
       this.renderKind = patch.renderKind;
     }
-    this.renderCameraView = false;
+    this.finishCameraViewState();
     if (patch.renderStartFrame !== undefined) {
       this.renderStartFrame = Math.max(0, Math.round(patch.renderStartFrame));
     }
@@ -8129,30 +8171,7 @@ export class EditorRuntime {
         transparent: this.renderTransparent,
         backgroundColor: this.renderBackground
       }, true);
-      const canvas = upscaleRenderImage(
-        image,
-        this.renderOutputWidth,
-        this.renderOutputHeight,
-        this.renderUpscale,
-        {
-          transparent: this.renderTransparent,
-          background: this.renderBackground
-        }
-      );
-      const bytes = await canvasToPng(canvas);
-      const saved = await saveBinaryFile(
-        bytes,
-        `${this.projectName}-render.png`,
-        'png',
-        'PNG image'
-      );
-      if (saved) {
-        this.notify(
-          'success',
-          'Render exported',
-          `${this.renderOutputWidth}×${this.renderOutputHeight} PNG`
-        );
-      }
+      await this.saveRenderImage(image, 'render');
     } catch (error) {
       const message = this.errorMessage(error);
       this.projectError = message;
@@ -8160,6 +8179,76 @@ export class EditorRuntime {
     } finally {
       this.renderBusy = false;
       this.publish();
+    }
+  }
+
+  /** Render the current viewport framing and projection as a PNG. */
+  async renderStillFromView(): Promise<void> {
+    if (this.renderBusy) {
+      return;
+    }
+    this.renderBusy = true;
+    this.projectError = null;
+    this.publish();
+    try {
+      const view = this.renderer.captureCameraView();
+      const image = this.renderStillImage(
+        {
+          width: this.renderVirtualWidth,
+          height: this.renderVirtualHeight,
+          shading: this.renderShading,
+          shadowMode: this.renderShadowMode,
+          camera: {
+            position: view.position,
+            target: view.target,
+            fov: view.fov,
+            projection: view.projection,
+            orthoScale: view.orthoScale
+          },
+          transparent: this.renderTransparent,
+          backgroundColor: this.renderBackground
+        },
+        true
+      );
+      await this.saveRenderImage(image, 'view');
+    } catch (error) {
+      const message = this.errorMessage(error);
+      this.projectError = message;
+      this.notify('error', 'Render failed', message);
+    } finally {
+      this.renderBusy = false;
+      this.publish();
+    }
+  }
+
+  /** Upscale and save one rendered ImageData through the shared render path. */
+  private async saveRenderImage(
+    image: ImageData,
+    suffix: string
+  ): Promise<void> {
+    const canvas = upscaleRenderImage(
+      image,
+      this.renderOutputWidth,
+      this.renderOutputHeight,
+      this.renderUpscale,
+      {
+        transparent: this.renderTransparent,
+        background: this.renderBackground
+      }
+    );
+    const bytes = await canvasToPng(canvas);
+    const saved = await saveBinaryFile(
+      bytes,
+      `${this.projectName}-${suffix}.png`,
+      'png',
+      'PNG image'
+    );
+    if (saved) {
+      this.notify(
+        'success',
+        'Render exported',
+        `${this.renderOutputWidth}×${this.renderOutputHeight} PNG`
+      );
     }
   }
 
@@ -8467,10 +8556,14 @@ export class EditorRuntime {
       return null;
     }
     const pose = this.animationCameraPose.get(camera.id);
-    return pose ?? {
-      position: [...camera.position] as [number, number, number],
-      target: [...camera.target] as [number, number, number],
-      fov: camera.fov
+    return {
+      ...(pose ?? {
+        position: [...camera.position] as [number, number, number],
+        target: [...camera.target] as [number, number, number],
+        fov: camera.fov
+      }),
+      projection: camera.projection,
+      orthoScale: camera.orthoScale
     };
   }
 
@@ -8669,7 +8762,13 @@ export class EditorRuntime {
     if (this.renderCameraView) {
       const view = this.activeCameraRenderPose();
       if (view) {
-        this.renderer.setCameraView(view.position, view.target, view.fov);
+        this.renderer.setCameraView(
+          view.position,
+          view.target,
+          view.fov,
+          view.projection ?? 'perspective',
+          view.orthoScale ?? 5
+        );
       }
     }
     this.publish();
@@ -10757,11 +10856,13 @@ export class EditorRuntime {
       return;
     }
     const view = this.renderer.captureCameraView();
-    this.renderCameraView = false;
+    this.finishCameraViewState();
     this.updateCamera(camera.id, {
       position: view.position,
       target: view.target,
-      fov: view.fov
+      fov: view.fov,
+      projection: view.projection,
+      orthoScale: view.orthoScale
     });
   }
 
@@ -11037,7 +11138,9 @@ export class EditorRuntime {
         const pose = this.activeCameraRenderPose() ?? {
           position: camera.position,
           target: camera.target,
-          fov: camera.fov
+          fov: camera.fov,
+          projection: camera.projection,
+          orthoScale: camera.orthoScale
         };
         const image = this.renderStillImage({
           width: this.renderVirtualWidth,
@@ -11304,7 +11407,9 @@ export class EditorRuntime {
         const pose = this.activeCameraRenderPose() ?? {
           position: camera.position,
           target: camera.target,
-          fov: camera.fov
+          fov: camera.fov,
+          projection: camera.projection,
+          orthoScale: camera.orthoScale
         };
         const image = this.renderStillImage({
           width: this.renderVirtualWidth,

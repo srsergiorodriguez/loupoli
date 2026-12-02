@@ -26,7 +26,7 @@ These are implementation constraints, not style suggestions. A change that viola
 Every command has exactly one visible home. Contextual behavior changes the target, not the location of the control.
 
 - Selection modes and combination: Selection Bar.
-- Pointer tools: Tool Rail. Knife is Model-only. ActionDock is Model-only and contains exactly four primary topology commands: Extrude, Inset, Bevel, Loop Cut.
+- Pointer tools: Tool Rail. Cut is Model-only. ActionDock is Model-only and contains exactly four primary topology commands: Extrude, Inset, Bevel, Loop Cut.
 - Paint uses a fixed two-row toolbar: icon tool strip, then brush preview/quick controls. The Paint toolbar contains drawing tools only, including Clone stamp. Face, Island, Rectangle, and Lasso are selection modes owned by the Selection Bar, never paint-tool buttons. Detailed brush options and the Clone Stamp source status/Clear source action live in the Brush Inspector; Clone source is never a Paint-toolbar or footer action. Tool changes must not resize the canvas.
 - Inspector sections are filtered and ordered by the shared workspace capability policy. Never hardcode workspace checks inside a section; require a capability and let the Inspector shell order the visible sections. Hidden sections keep their open state.
 - Edge-loop selection is a sticky toggle shown only in 3D Edge mode; it expands an edge pick through the connected quad loop, following an open boundary and stopping at poles or non-quad junctions.

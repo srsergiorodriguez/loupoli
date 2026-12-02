@@ -27,7 +27,7 @@ export type CommandId =
   | 'selection.toggle'
   | 'tool.select'
   | 'tool.lasso'
-  | 'tool.knife'
+  | 'tool.cut'
   | 'tool.move'
   | 'tool.rotate'
   | 'tool.scale'
@@ -99,7 +99,7 @@ const definitions: Record<CommandId, Omit<CommandDefinition, 'id'>> = {
   'selection.toggle': { label: 'Multi', scope: 'active', presentation: 'text' },
   'tool.select': { label: 'Select', scope: 'active', presentation: 'icon', icon: 'cursor' },
   'tool.lasso': { label: 'Lasso', scope: 'active', presentation: 'icon', icon: 'lasso' },
-  'tool.knife': { label: 'Knife', scope: 'active', presentation: 'icon', icon: 'knife' },
+  'tool.cut': { label: 'Cut', scope: 'active', presentation: 'icon', icon: 'cut' },
   'tool.move': { label: 'Move', scope: 'active', shortcut: 'move', presentation: 'icon', icon: 'move', bindings: [{ key: 'g' }] },
   'tool.rotate': { label: 'Rotate', scope: 'active', shortcut: 'rotate', presentation: 'icon', icon: 'rotate', bindings: [{ key: 'r' }] },
   'tool.scale': { label: 'Scale', scope: 'active', shortcut: 'scale', presentation: 'icon', icon: 'scale', bindings: [{ key: 's' }] },

@@ -81,6 +81,9 @@ export interface CameraPose {
   readonly position: Vec3;
   readonly target: Vec3;
   readonly fov: number;
+  readonly projection?: 'perspective' | 'orthographic';
+  /** Vertical orthographic view size in scene meters. */
+  readonly orthoScale?: number;
 }
 
 /** One keyed camera pose. */

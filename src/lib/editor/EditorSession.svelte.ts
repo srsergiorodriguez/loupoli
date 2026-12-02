@@ -46,8 +46,8 @@ const INITIAL_SNAPSHOT: EditorSnapshot = {
   transformMode: 'select',
   lassoMode: false,
   lassoPath: [],
-  knifeMode: false,
-  knifeLine: null,
+  cutMode: false,
+  cutLine: null,
   snapEnabled: false,
   geometrySnapEnabled: true,
   geometrySnapTarget: 'auto',
@@ -364,8 +364,8 @@ export class EditorSession {
     this.runtime?.setLassoMode(enabled);
   }
 
-  setKnifeMode(enabled: boolean): void {
-    this.runtime?.setKnifeMode(enabled);
+  setCutMode(enabled: boolean): void {
+    this.runtime?.setCutMode(enabled);
   }
 
   setProjectionMode(mode: 'perspective' | 'orthographic'): void {
@@ -1358,6 +1358,8 @@ export class EditorSession {
       position: [number, number, number];
       target: [number, number, number];
       fov: number;
+      projection: 'perspective' | 'orthographic';
+      orthoScale: number;
     }>
   ): void {
     this.runtime?.updateActiveCamera(patch);
@@ -1411,6 +1413,10 @@ export class EditorSession {
 
   renderStill(): Promise<void> {
     return this.runtime?.renderStill() ?? Promise.resolve();
+  }
+
+  renderStillFromView(): void {
+    void this.runtime?.renderStillFromView();
   }
 
   renderFrames(): Promise<void> {
