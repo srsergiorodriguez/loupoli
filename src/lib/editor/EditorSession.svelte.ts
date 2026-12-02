@@ -1423,6 +1423,10 @@ export class EditorSession {
     return this.runtime?.renderFrames() ?? Promise.resolve();
   }
 
+  renderFramesFromView(): void {
+    void this.runtime?.renderFramesFromView();
+  }
+
   renderVideo(): Promise<void> {
     return this.runtime?.renderVideo() ?? Promise.resolve();
   }

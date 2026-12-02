@@ -2131,6 +2131,15 @@
               disabled={session.snapshot.renderBusy}
               onActivate={() => session.renderStillFromView()}
             />
+          {:else if session.snapshot.renderKind === 'sequence'}
+            <ActionButton
+              label="Render view frames"
+              icon={session.snapshot.projectionMode === 'orthographic'
+                ? 'projection-orthographic'
+                : 'camera'}
+              disabled={session.snapshot.renderBusy}
+              onActivate={() => session.renderFramesFromView()}
+            />
           {/if}
           <ActionButton
             label={session.snapshot.renderBusy

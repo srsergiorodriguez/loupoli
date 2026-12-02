@@ -362,7 +362,7 @@ export const DOCUMENTATION: readonly DocumentationPage[] = [
       {
         heading: 'Cameras and view',
         paragraphs: [
-          'Cameras store a name, position, target, projection, and lens setting. Perspective cameras use a field of view; orthographic cameras use a vertical View height in scene units. Add from view creates a camera from the current navigation view, including its projection. Frame places the camera marker and target in view; From view replaces its position, target, projection, and lens setting with the current navigation view. The Render section also offers Render view, which renders the current viewport framing and projection directly without changing the saved camera.',
+          'Cameras store a name, position, target, projection, and lens setting. Perspective cameras use a field of view; orthographic cameras use a vertical View height in scene units. Add from view creates a camera from the current navigation view, including its projection. Frame places the camera marker and target in view; From view replaces its position, target, projection, and lens setting with the current navigation view. The Render section also offers Render view for stills and Render view frames for sequences, which render the current viewport framing and projection directly without changing the saved camera.',
           'Through looks through the active camera and hides its handles. Orbiting, panning, or zooming leaves that view and restores the handles. Captures never include the grid, camera markers, light markers, selection overlays, or edit handles.'
         ],
         controls: [

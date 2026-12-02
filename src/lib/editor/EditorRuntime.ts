@@ -376,6 +376,7 @@ import {
 } from '../animation/AnimationDeform';
 import type {
   RenderShadowMode,
+  RenderCameraPose,
   RenderShading,
   RenderStillOptions,
   RenderUpscale
@@ -10866,13 +10867,25 @@ export class EditorRuntime {
     });
   }
 
-  /** Render a deterministic PNG frame sequence over the render range. */
-  async renderFrames(): Promise<void> {
+  /** Render a deterministic PNG frame sequence from the current viewport. */
+  async renderFramesFromView(): Promise<void> {
+    const view = this.renderer.captureCameraView();
+    await this.renderFrames({
+      position: view.position,
+      target: view.target,
+      fov: view.fov,
+      projection: view.projection,
+      orthoScale: view.orthoScale
+    });
+  }
+
+  /** Render a deterministic PNG frame sequence, optionally from a fixed view. */
+  async renderFrames(fixedView: RenderCameraPose | null = null): Promise<void> {
     if (this.renderBusy) {
       return;
     }
     const camera = this.getActiveCamera();
-    if (!camera) {
+    if (!camera && fixedView === null) {
       this.projectError = 'Add a camera before rendering.';
       this.notify('warning', 'Render unavailable', 'Add a camera before rendering.');
       this.publish();
@@ -10907,7 +10920,7 @@ export class EditorRuntime {
       for (let frame = start; frame <= end; frame += 1) {
         this.throwIfJobCancelled();
         this.prepareRenderFrame(frame);
-        const view = this.activeCameraRenderPose();
+        const view = fixedView ?? this.activeCameraRenderPose();
         if (!view) {
           throw new Error('The active render camera is unavailable.');
         }
