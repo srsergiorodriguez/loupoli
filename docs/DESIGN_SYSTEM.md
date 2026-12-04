@@ -490,7 +490,7 @@ Implemented component files and local patterns:
 | `.loupoli-panel` surface | 1 | Floating glass surface | Flat nested sections; no nested blur |
 | `.section` / `.section-head` | 1–3 | Inspector section layout | Shared local pattern; non-collapsible sections use `.section-head` |
 | Disclosure sections | 2 | Every Inspector section | One `InspectorSection` native `<details>/<summary>`; Scene open, others closed; persisted state |
-| Selection actions | 3–4 | Topology: fill, bridge, loop slide, subdivide, merge, dissolve, seam marks | Compact chips in Inspector → Topology; destructive action separated; Action Dock owns the four primary actions |
+| Selection actions | 3–4 | Topology: fill, bridge, loop slide, subdivide, merge, dissolve | Compact chips in Inspector → Topology; destructive action separated; Action Dock owns the four primary actions in Model and the Seam toggle action in UV |
 | `Object multi-select` | 3 | Shift/Cmd-click and sticky toggle; join | Compact action beside Group/Delete; 44px rows/actions |
 | Selection history | 2 | 3D and UV element sets | Lightweight undo command; never serialized or journaled |
 | Inspector sections | 2 | One `InspectorSection`; Scene open, others closed | Native details; no sidebar X |

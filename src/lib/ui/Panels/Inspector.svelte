@@ -395,13 +395,18 @@
 
   const selectionSubtitle = $derived.by(() => {
     const mode = session.snapshot.selectionMode;
+    if (session.snapshot.workspace === 'uv') {
+      return mode === 'edge'
+        ? 'Select edges, then use Seam in the viewport Action Dock.'
+        : 'Switch to edge selection to toggle seams from the Action Dock.';
+    }
     if (selectionCount === 1) {
       if (!session.can('edit3d')) {
         return 'Shared with the 3D viewport.';
       }
       if (mode === 'edge') {
         return session.snapshot.workspace === 'model'
-          ? 'Extrude, Bevel, and Loop Cut are in the Action Dock. Fill, Loop Slide, and seams are in Topology.'
+          ? 'Extrude, Bevel, and Loop Cut are in the Action Dock. Fill and Loop Slide are in Topology.'
           : 'Edge topology actions are available in Model.';
       }
       if (mode === 'face') {
@@ -462,7 +467,6 @@
     )
   );
   const canEdit3d = $derived(session.can('edit3d'));
-  const canSeam = $derived(session.can('seamAuthoring'));
 
   const paintCloneSource = $derived(session.snapshot.paintCloneSource);
   const paintToolLabel = $derived(
@@ -2782,30 +2786,6 @@
             </div>
           {/if}
 
-          {#if canSeam && (selectionCount > 0 || session.snapshot.seamCount > 0)}
-            <div class="selection-group">
-              <span class="selection-group-label">Marks</span>
-              <ActionRow>
-                <ActionButton
-                  label="Toggle seam"
-                  icon="seam"
-                  onActivate={() => session.toggleSelectedSeams()}
-                />
-                {#if session.snapshot.seamCount > 0}
-                  <ActionButton
-                    label="Clear seams"
-                    icon="seam"
-                    onActivate={() => session.clearAllSeams()}
-                  />
-                {/if}
-              </ActionRow>
-              {#if session.snapshot.seamCount > 0}
-                <p class="hint">
-                  {plural(session.snapshot.seamCount, 'seam')} on this mesh.
-                </p>
-              {/if}
-            </div>
-          {/if}
         {/if}
 
         <DangerAction

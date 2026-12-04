@@ -33,13 +33,30 @@
     };
   });
 
+  const workspace = $derived(session.snapshot.workspace);
   const activeKind = $derived(session.snapshot.actionState?.kind ?? null);
   const busy = $derived(
     session.snapshot.actionState !== null &&
       session.snapshot.actionState.phase !== 'armed'
   );
-  const showDock = $derived(
-    actions.some((action) => session.snapshot.meshActions[action.kind].available)
+  const showModelDock = $derived(
+    workspace === 'model' &&
+      actions.some(
+        (action) => session.snapshot.meshActions[action.kind].available
+      )
+  );
+  const hasSeamSelection = $derived(
+    (session.snapshot.selectionMode === 'edge' &&
+      session.snapshot.selectedElements.length > 0) ||
+      (session.snapshot.uvSelectionMode === 'edge' &&
+        session.snapshot.uvSelectedCorners.length > 0)
+  );
+  const showSeamDock = $derived(
+    workspace === 'uv' &&
+      session.can('seamAuthoring') &&
+      hasSeamSelection &&
+      session.snapshot.activeNodeId !== null &&
+      session.snapshot.activeGroupId === null
   );
 
   function tooltip(action: (typeof actions)[number]): string {
@@ -55,7 +72,21 @@
   }
 </script>
 
-{#if showDock && session.snapshot.activeNodeId !== null && session.snapshot.activeGroupId === null}
+{#if showSeamDock}
+  <aside class="action-dock loupoli-panel" aria-label="UV seam actions">
+    <div class="action-grid seam-grid">
+      <button
+        type="button"
+        aria-label="Toggle seams on the selected edges"
+        title="Toggle seams on the selected edges"
+        onclick={() => session.toggleSelectedSeams()}
+      >
+        <Icon name="seam" size={20} />
+        <span>Seam</span>
+      </button>
+    </div>
+  </aside>
+{:else if showModelDock && session.snapshot.activeNodeId !== null && session.snapshot.activeGroupId === null}
   <aside class="action-dock loupoli-panel" aria-label="Primary topology actions">
     <div class="action-grid">
       {#each actions as action (action.kind)}
@@ -93,6 +124,10 @@
     display: grid;
     grid-template-columns: repeat(2, minmax(64px, 1fr));
     gap: 4px;
+  }
+
+  .seam-grid {
+    grid-template-columns: 64px;
   }
 
   button {

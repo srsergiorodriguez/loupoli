@@ -9,7 +9,7 @@ describe('workspace capabilities', () => {
   it('grants selection but not mesh editing in UV', () => {
     expect(workspaceCan('uv', 'select3d')).toBe(true);
     expect(workspaceCan('uv', 'edit3d')).toBe(false);
-    expect(workspaceCan('uv', 'seamAuthoring')).toBe(false);
+    expect(workspaceCan('uv', 'seamAuthoring')).toBe(true);
   });
 
   it('shows annotations in every 3D workspace except the clean camera view', () => {
@@ -63,7 +63,7 @@ describe('inspector layout', () => {
 
   it('exposes the full modeling order only in Model', () => {
     expect(workspaceCan('model', 'editTopology')).toBe(true);
-    expect(workspaceCan('model', 'seamAuthoring')).toBe(true);
+    expect(workspaceCan('model', 'seamAuthoring')).toBe(false);
     expect(workspaceCan('model', 'editLook')).toBe(true);
     expect(inspectorSectionsFor('model')).toEqual([
       'scene',

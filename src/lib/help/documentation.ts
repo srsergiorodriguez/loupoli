@@ -30,7 +30,7 @@ export const DOCUMENTATION: readonly DocumentationPage[] = [
         heading: 'Selection',
         paragraphs: [
           'The vertex, edge, and face buttons choose selection granularity. A plain click replaces the element selection. Multi, Shift, Cmd, or Ctrl toggles subsequent picks; clicking a selected element removes it, and clicking an empty area clears the set even while Multi is active. None or Alt+A clears the selection directly. Changing mode clears the element set, while object selection remains in the Scene outliner.',
-          'The Loop toggle is available in Edge mode. Enabling it expands the current edge selection; it walks through connected quad edges, follows an open boundary, and stops at a pole or a non-quad junction. The same Edge mode supports marking seams for UV work.'
+          'The Loop toggle is available in Edge mode. Enabling it expands the current edge selection; it walks through connected quad edges, follows an open boundary, and stops at a pole or a non-quad junction. The same Edge mode supports selecting seams; UV mode exposes the Seam toggle in the viewport Action Dock.'
         ],
         controls: [
           'Vertex / Edge / Face icons: choose selection granularity',
@@ -60,7 +60,7 @@ export const DOCUMENTATION: readonly DocumentationPage[] = [
           'Shift+Tab: toggle grid snapping',
           'E / I / L: extrude, inset, or loop cut; E works on faces or boundary edges',
           'Action Dock: Extrude, Inset, Bevel, Loop Cut',
-          'Inspector → Topology: Fill, Grid Fill, Tri Fill, Bridge, Loop Slide, Subdivide, Dissolve, Merge, Bevel Segments/Profile, seam marks, Delete elements',
+          'Inspector → Topology: Fill, Grid Fill, Tri Fill, Bridge, Loop Slide, Subdivide, Dissolve, Merge, Bevel Segments/Profile, Delete elements',
           'Scale center circle: drag outward/inward to scale all axes uniformly',
           'Shift+F: fill the open boundary loop touched by the selected edge',
           'Grid Fill: build a quad grid inside a four-sided boundary with equal opposite sides',
@@ -162,7 +162,7 @@ export const DOCUMENTATION: readonly DocumentationPage[] = [
         ],
         controls: [
           'Vertex / Edge / Face / Island icons: UV selection mode; 1 / 2 / 3 are the keyboard shortcuts',
-          'Seam marks are authored in Model → Topology → Marks on selected 3D edges',
+          'Seam marks are toggled from the UV viewport Action Dock on selected 3D or UV edges',
           'Unwrap: build charts from selected faces, or all charts when no face is selected',
           'Project from view: project selected faces through the current 3D camera into 0–1',
           'Pin / Unpin: hold one or two UV corners during unwrap',
@@ -179,7 +179,7 @@ export const DOCUMENTATION: readonly DocumentationPage[] = [
         ],
         controls: [
           'Stack / Mirror stack: copy an island layout directly or with reflected correspondence',
-          'Model → Topology → Marks → Toggle seam: mark the selected 3D mesh edges as UV seams; the UV workspace consumes those seams',
+          'UV → viewport Action Dock → Seam: toggle seams on the selected 3D or UV edges; the UV pane does not own seam marking',
           'G / R / S: move, rotate, or scale UV corners',
           'U / V: lock the U or V axis',
           'Shift: fine transform precision',

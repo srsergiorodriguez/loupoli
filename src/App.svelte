@@ -258,9 +258,9 @@
       primary mouse button, select elements; use Add mode or Shift/Cmd-click to
       select multiple; right-drag pans. With elements selected, Move, Rotate, and Scale place a
       gizmo at their median; drag its axes with the Pencil, mouse, or touch. In Model the
-      ActionDock exposes Extrude, Inset, Bevel, and Loop Cut. Secondary topology
-      operations and seam marking live in Topology. Cut is available only in
-      Model. Desktop G/R/S transforms selections or the active object. Use one finger to orbit, two fingers to pan and pinch,
+      ActionDock exposes Extrude, Inset, Bevel, and Loop Cut. In UV it becomes a
+      single Seam toggle action for selected edges. Secondary topology operations
+      live in Topology. Cut is available only in Model. Desktop G/R/S transforms selections or the active object. Use one finger to orbit, two fingers to pan and pinch,
       two-finger tap to undo, and three-finger tap to redo.
     </p>
     <canvas

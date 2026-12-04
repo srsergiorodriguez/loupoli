@@ -28,7 +28,6 @@ const POLICY: Record<Workspace, ReadonlySet<WorkspaceCapability>> = {
     'editTopology',
     'editRender',
     'editLook',
-    'seamAuthoring',
     'navigate3d',
     'annotate3d'
   ]),
@@ -43,6 +42,7 @@ const POLICY: Record<Workspace, ReadonlySet<WorkspaceCapability>> = {
     'select3d',
     'selectUv',
     'editUv',
+    'seamAuthoring',
     'navigate3d',
     'annotate3d'
   ]),
