@@ -247,15 +247,17 @@
   });
 </script>
 
-<div class="test-pad" bind:this={host}>
-  <canvas
-    bind:this={canvas}
-    aria-label="Brush test canvas"
-    onpointerdown={begin}
-    onpointermove={move}
-    onpointerup={end}
-    onpointercancel={end}
-  ></canvas>
+<div class="test-pad">
+  <div class="test-pad-surface" bind:this={host}>
+    <canvas
+      bind:this={canvas}
+      aria-label="Brush test canvas"
+      onpointerdown={begin}
+      onpointermove={move}
+      onpointerup={end}
+      onpointercancel={end}
+    ></canvas>
+  </div>
   <div class="test-pad-bar">
     <span>Test stroke</span>
     <div class="test-actions">
@@ -267,8 +269,14 @@
 
 <style>
   .test-pad {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    min-width: 0;
+  }
+
+  .test-pad-surface {
     position: relative;
-    min-height: 170px;
     overflow: hidden;
     border: var(--hairline) solid var(--border-subtle);
     border-radius: var(--radius-sm);
@@ -289,22 +297,18 @@
   }
 
   .test-pad-bar {
-    position: absolute;
-    right: var(--space-2);
-    bottom: var(--space-2);
-    left: var(--space-2);
     display: flex;
+    align-items: center;
     justify-content: space-between;
+    min-height: var(--control-h);
     color: var(--text-tertiary);
     font-family: var(--font-mono);
     font-size: var(--text-2xs);
-    pointer-events: none;
   }
 
   .test-actions {
     display: flex;
     gap: var(--space-1);
-    pointer-events: auto;
   }
 
   .test-pad-bar button {
@@ -320,6 +324,10 @@
   }
 
   @media (pointer: coarse) {
+    .test-pad-bar {
+      min-height: var(--hit-min);
+    }
+
     .test-pad-bar button {
       min-height: var(--hit-min);
     }
