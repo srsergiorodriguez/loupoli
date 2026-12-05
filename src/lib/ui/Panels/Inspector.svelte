@@ -287,6 +287,37 @@
   );
   const modifiers = $derived(session.snapshot.modifiers);
   const modifiersActive = $derived(session.snapshot.modifiersActive);
+  const subdivisionLevel = $derived.by(() => {
+    let level = 0;
+    for (const modifier of modifiers) {
+      if (modifier.type === 'subdivision' && modifier.enabled) {
+        level = Math.max(level, modifier.levels);
+      }
+    }
+    return level > 0 ? level : null;
+  });
+  const modifierDomainSummary = $derived.by(() => {
+    const level = subdivisionLevel;
+    if (level === null) {
+      return null;
+    }
+    const workspace = session.snapshot.workspace;
+    if (workspace === 'model') {
+      return session.snapshot.subdivisionResultView
+        ? `Showing the level ${level} shaded result; the base cage remains the source.`
+        : `Editing the base cage; the level ${level} result is a non-pickable ghost.`;
+    }
+    if (workspace === 'uv') {
+      return `Editing base-cage UVs and seams; the level ${level} result follows.`;
+    }
+    if (workspace === 'paint') {
+      return `Painting the level ${level} result; UVs and paint-selection faces are cage-space.`;
+    }
+    if (workspace === 'animation') {
+      return `Animating the base cage; the level ${level} result follows.`;
+    }
+    return `Showing the level ${level} evaluated result.`;
+  });
   const modifierError = $derived(session.snapshot.modifierError);
   const boundaryEdges = $derived(session.snapshot.boundaryEdges);
   const textureAssets = $derived(session.snapshot.textureAssets);
@@ -2456,6 +2487,11 @@
           <span class="texture-note">
             Direct light, shadows, and AO. Overlapping UVs bake into a copy.
           </span>
+          {#if subdivisionLevel}
+            <span class="texture-note">
+              Bake source: evaluated subdivision level {subdivisionLevel} result.
+            </span>
+          {/if}
           <ActionButton
             label={session.snapshot.bakeBusy ? 'Baking…' : 'Bake lighting'}
             icon="lit"
@@ -2578,6 +2614,9 @@
             texture or click faces in the 3D viewport.
           </p>
         {/if}
+        {#if modifierDomainSummary}
+          <p class="hint">{modifierDomainSummary}</p>
+        {/if}
       {:else if activeGroupId !== null}
         <div class="selection-summary">
           <span class="selection-badge">G</span>
@@ -2595,9 +2634,10 @@
               {selectionCount > 0 ? `${selectionCount} ${modePlural} selected` : 'Modifiers active'}
             </p>
             <p class="selection-subtitle">
-              {session.snapshot.subdivisionResultView
-                ? 'Showing shaded result'
-                : 'Editing the base mesh'}
+              {modifierDomainSummary ??
+                (session.snapshot.subdivisionResultView
+                  ? 'Showing shaded result'
+                  : 'Editing the base mesh')}
             </p>
           </div>
         </div>

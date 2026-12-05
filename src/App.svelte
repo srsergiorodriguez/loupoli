@@ -46,6 +46,55 @@
       (node) => node.id === session.snapshot.activeNodeId
     )?.reference ?? null
   );
+  const activeSubdivisionLevel = $derived.by(() => {
+    let level = 0;
+    for (const modifier of session.snapshot.modifiers) {
+      if (modifier.type === 'subdivision' && modifier.enabled) {
+        level = Math.max(level, modifier.levels);
+      }
+    }
+    return level > 0 ? level : null;
+  });
+  const editingDomain = $derived.by(() => {
+    const level = activeSubdivisionLevel;
+    if (level === null) {
+      return null;
+    }
+    const workspace = session.snapshot.workspace;
+    if (workspace === 'model') {
+      return session.snapshot.subdivisionResultView
+        ? {
+            label: 'Result',
+            title: `Showing the shaded subdivision result (level ${level}). The base cage remains the editable source.`
+          }
+        : {
+            label: 'Cage',
+            title: `Editing the base cage. The level ${level} subdivision result is shown as a non-pickable ghost.`
+          };
+    }
+    if (workspace === 'uv') {
+      return {
+        label: 'Cage UVs',
+        title: `Editing UVs and seams on the base cage. The level ${level} subdivision result follows those UVs.`
+      };
+    }
+    if (workspace === 'paint') {
+      return {
+        label: 'Result paint',
+        title: `Painting the evaluated level ${level} surface. UVs and paint-selection faces are authored on the base cage.`
+      };
+    }
+    if (workspace === 'animation') {
+      return {
+        label: 'Cage anim',
+        title: `Animating the base cage. The level ${level} subdivision result follows the animation.`
+      };
+    }
+    return {
+      label: 'Result',
+      title: `Showing the evaluated level ${level} subdivision result.`
+    };
+  });
   const annotationsActive = $derived(session.snapshot.annotationMode);
   const orthographic = $derived(
     session.snapshot.projectionMode === 'orthographic'
@@ -310,6 +359,13 @@
               : ''}
           {/if}
         </span>
+        {#if editingDomain}
+          <span
+            class="domain-badge"
+            title={editingDomain.title}
+            aria-label={editingDomain.title}
+          >{editingDomain.label}</span>
+        {/if}
       </div>
 
       <div
@@ -698,6 +754,21 @@
     color: var(--text-secondary);
     font-size: 10px;
     letter-spacing: 0.04em;
+    -webkit-backdrop-filter: blur(var(--blur-panel));
+    backdrop-filter: blur(var(--blur-panel));
+  }
+
+  .domain-badge {
+    margin-left: 4px;
+    padding: 3px 6px;
+    border: var(--hairline) solid
+      color-mix(in srgb, var(--accent-primary) 45%, var(--border-subtle));
+    border-radius: var(--radius-xs);
+    background: color-mix(in srgb, var(--accent-primary) 8%, var(--bg-panel));
+    color: var(--accent-primary);
+    font-size: 10px;
+    letter-spacing: 0.04em;
+    pointer-events: auto;
     -webkit-backdrop-filter: blur(var(--blur-panel));
     backdrop-filter: blur(var(--blur-panel));
   }

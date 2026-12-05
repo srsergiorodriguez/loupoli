@@ -51,6 +51,15 @@
   let paintFrame = 0;
 
   const textureAssets = $derived(session.snapshot.textureAssets);
+  const subdivisionLevel = $derived.by(() => {
+    let level = 0;
+    for (const modifier of session.snapshot.modifiers) {
+      if (modifier.type === 'subdivision' && modifier.enabled) {
+        level = Math.max(level, modifier.levels);
+      }
+    }
+    return level > 0 ? level : null;
+  });
   const activeAsset = $derived(
     textureAssets.find((asset) => asset.id === session.snapshot.textureAssetId) ?? null
   );
@@ -1330,7 +1339,7 @@
     label="Paint"
     active={activeEditor === 'paint'}
     detail={activeAsset ? `${activeAsset.name} · ${activeLayer?.name ?? 'No layer'}` : activeLayer?.name ?? 'No layer'}
-    meta={`${activeAsset?.width ?? 0} × ${activeAsset?.height ?? 0} · ${activeLayer?.kind ?? '—'}`}
+    meta={`${activeAsset?.width ?? 0} × ${activeAsset?.height ?? 0} · ${activeLayer?.kind ?? '—'}${subdivisionLevel ? ` · CC${subdivisionLevel} result` : ''}`}
     maximized={paneMaximized}
     onToggleMaximize={() => session.togglePaneMaximized()}
     onHide={() => session.hideWorkspacePane()}
