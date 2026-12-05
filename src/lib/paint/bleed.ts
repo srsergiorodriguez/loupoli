@@ -83,6 +83,15 @@ export function bleedChangedPixels(
     (y > 0 && !covered(x, y - 1)) ||
     (y + 1 < height && !covered(x, y + 1));
 
+  const boundaryDirection = (x: number, y: number): number => {
+    let mask = 0;
+    if (x > 0 && !covered(x - 1, y)) mask |= 1;
+    if (x + 1 < width && !covered(x + 1, y)) mask |= 2;
+    if (y > 0 && !covered(x, y - 1)) mask |= 4;
+    if (y + 1 < height && !covered(x, y + 1)) mask |= 8;
+    return mask;
+  };
+
   /**
    * The nearest UV chart to a gutter texel, or 0 when none is nearby.
    *
@@ -135,6 +144,14 @@ export function bleedChangedPixels(
    * two boundaries are equally close; averaging them avoids a one-sided copy
    * and keeps the corner transition continuous.
    */
+  /**
+   * Copy a straight-edge gutter exactly; blend only when two edge directions
+   * meet at a corner.
+   *
+   * Averaging every nearby boundary texel blurs the line edge by one pixel.
+   * Keeping the nearest donor per empty-neighbor direction preserves hard
+   * line pixels on straight seams while still smoothing the reflex corner.
+   */
   const blendTarget = (
     gx: number,
     gy: number,
@@ -147,12 +164,10 @@ export function bleedChangedPixels(
       }
     }
     const radius = Math.min(passes, 3);
-    let weightSum = 0;
-    let boundaryDonors = 0;
-    let alphaWeight = 0;
-    let red = 0;
-    let green = 0;
-    let blue = 0;
+    const donors = new Map<
+      number,
+      { red: number; green: number; blue: number; alpha: number; distance: number }
+    >();
     for (let oy = -radius; oy <= radius; oy += 1) {
       const sy = gy + oy;
       if (sy < 0 || sy >= height) {
@@ -176,35 +191,71 @@ export function bleedChangedPixels(
           }
         }
         const at = offset(sx, sy);
-        boundaryDonors += 1;
-        const alpha = painted[at + 3] / 255;
-        if (alpha <= 0) {
-          continue;
+        const mask = boundaryDirection(sx, sy);
+        const distance = ox * ox + oy * oy;
+        const color = {
+          red: painted[at],
+          green: painted[at + 1],
+          blue: painted[at + 2],
+          alpha: painted[at + 3],
+          distance
+        };
+        for (let bit = 1; bit <= 8; bit <<= 1) {
+          if ((mask & bit) === 0) {
+            continue;
+          }
+          const previous = donors.get(bit);
+          if (
+            previous === undefined ||
+            distance < previous.distance ||
+            (distance === previous.distance &&
+              color.alpha > previous.alpha)
+          ) {
+            donors.set(bit, color);
+          }
         }
-        const distance = Math.hypot(ox, oy);
-        const weight = (1 / (0.5 + distance)) * alpha;
-        weightSum += weight;
-        alphaWeight += alpha * weight;
-        red += painted[at] * weight;
-        green += painted[at + 1] * weight;
-        blue += painted[at + 2] * weight;
       }
     }
-    const to = offset(gx, gy);
-    if (weightSum <= 0) {
-      if (boundaryDonors > 0) {
-        painted[to] = 0;
-        painted[to + 1] = 0;
-        painted[to + 2] = 0;
-        painted[to + 3] = 0;
-        return true;
-      }
+    if (donors.size === 0) {
       return false;
     }
-    painted[to] = Math.round(red / weightSum);
-    painted[to + 1] = Math.round(green / weightSum);
-    painted[to + 2] = Math.round(blue / weightSum);
-    painted[to + 3] = Math.round((alphaWeight / weightSum) * 255);
+    const to = offset(gx, gy);
+    if (donors.size === 1) {
+      const source = donors.values().next().value;
+      if (!source) {
+        return false;
+      }
+      painted[to] = source.red;
+      painted[to + 1] = source.green;
+      painted[to + 2] = source.blue;
+      painted[to + 3] = source.alpha;
+      return true;
+    }
+    let alphaWeight = 0;
+    let red = 0;
+    let green = 0;
+    let blue = 0;
+    for (const source of donors.values()) {
+      const alpha = source.alpha / 255;
+      if (alpha <= 0) {
+        continue;
+      }
+      alphaWeight += alpha;
+      red += source.red * alpha;
+      green += source.green * alpha;
+      blue += source.blue * alpha;
+    }
+    if (alphaWeight <= 0) {
+      painted[to] = 0;
+      painted[to + 1] = 0;
+      painted[to + 2] = 0;
+      painted[to + 3] = 0;
+      return true;
+    }
+    painted[to] = Math.round(red / alphaWeight);
+    painted[to + 1] = Math.round(green / alphaWeight);
+    painted[to + 2] = Math.round(blue / alphaWeight);
+    painted[to + 3] = Math.round((alphaWeight / donors.size) * 255);
     return true;
   };
 

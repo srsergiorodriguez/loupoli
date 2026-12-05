@@ -251,8 +251,11 @@ describe('paint edge bleed', () => {
     const coverage = new Uint8Array(width * height);
     const owners = new Uint16Array(width * height);
     for (const [x, y] of [
+      [1, 1],
+      [2, 1],
+      [3, 1],
       [1, 2],
-      [2, 1]
+      [1, 3]
     ] as const) {
       coverage[y * width + x] = 255;
       owners[y * width + x] = 1;
