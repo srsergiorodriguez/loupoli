@@ -471,6 +471,26 @@ export class ViewportRenderer {
     this.schedule();
   }
 
+  private subdivisionLevels(node: MeshNode): number {
+    let levels = 1;
+    for (const modifier of node.modifiers) {
+      if (modifier.type === 'subdivision' && modifier.enabled) {
+        levels = Math.max(levels, modifier.levels);
+      }
+    }
+    return levels;
+  }
+
+  private hasGeneratedCopies(node: MeshNode): boolean {
+    return node.modifiers.some(
+      (modifier) =>
+        modifier.enabled &&
+        (modifier.type === 'mirror' ||
+          modifier.type === 'grid-array' ||
+          modifier.type === 'radial-array')
+    );
+  }
+
   /** Keep the render-only subdivision ghost in sync with the active cage. */
   private syncSubdivisionGhost(
     node: MeshNode,
@@ -493,20 +513,11 @@ export class ViewportRenderer {
       ghost = undefined;
     }
     if (!ghost) {
-      let levels = 1;
-      for (const modifier of node.modifiers) {
-        if (modifier.type === 'subdivision' && modifier.enabled) {
-          levels = Math.max(levels, modifier.levels);
-        }
-      }
-      const generatedCopies = node.modifiers.some(
-        (modifier) =>
-          modifier.enabled &&
-          (modifier.type === 'mirror' ||
-            modifier.type === 'grid-array' ||
-            modifier.type === 'radial-array')
+      ghost = new SubdivisionGhostView(
+        evaluated,
+        this.subdivisionLevels(node),
+        this.hasGeneratedCopies(node)
       );
-      ghost = new SubdivisionGhostView(evaluated, levels, generatedCopies);
       this.subdivisionGhosts.set(node.id, ghost);
     }
     if (ghost.group.parent !== parent) {
@@ -777,23 +788,10 @@ export class ViewportRenderer {
       ) {
         ghost.dispose();
         this.subdivisionGhosts.delete(nodeId);
-        let levels = 1;
-        for (const modifier of view.node.modifiers) {
-          if (modifier.type === 'subdivision' && modifier.enabled) {
-            levels = Math.max(levels, modifier.levels);
-          }
-        }
-        const generatedCopies = view.node.modifiers.some(
-          (modifier) =>
-            modifier.enabled &&
-            (modifier.type === 'mirror' ||
-              modifier.type === 'grid-array' ||
-              modifier.type === 'radial-array')
-        );
         const next = new SubdivisionGhostView(
           evaluated.mesh,
-          levels,
-          generatedCopies
+          this.subdivisionLevels(view.node),
+          this.hasGeneratedCopies(view.node)
         );
         parent.add(next.group);
         next.group.visible = view.group.visible;
