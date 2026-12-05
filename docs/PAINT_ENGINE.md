@@ -25,7 +25,7 @@ Paint uses one session-only, texture-space alpha mask as the authority for what 
 
 - **Face** selects every UV triangle behind a texture point and updates the shared 3D face selection.
 - **Island** expands a pick to every face in its seam-bounded UV chart.
-- **Rectangle** and **Lasso** rasterize a texture-space area and intersect it with the active UV coverage. Partial faces are allowed: the mask is exact even though the 3D view highlights every touched face.
+- **Rectangle** and **Lasso** work in the texture or directly on the 3D model. Texture drags rasterize a texture-space area; 3D drags hit-test the visible evaluated faces inside the screen polygon and map them back to base faces, so the result is face-level rather than per-texel. Both intersect the active UV coverage. Partial faces are allowed: the texture mask is exact even though the 3D view highlights every touched face.
 - All, None, and Multi use the shared Selection Bar. Invert Selection and Frame Selection live in the Paint Selection Inspector.
 - Selection changes are session data. They are not written to `.lpoli`, autosave, or undo history. Object, texture, and document changes discard a stale mask so it cannot affect another target.
 
@@ -33,7 +33,7 @@ The mask is a one-byte-per-texel coverage plane plus a cached UV-coverage plane.
 
 ### Clipping all paint tools
 
-Clipping belongs to the shared texture transaction, not to individual tools. `TextureAsset.beginPaint()` receives the active mask, and every preview or commit first restores unselected pixels in the dirty region from the committed raster layer. This keeps Brush, Eraser, Fill, Line, Rectangle, Ellipse, Gradient, pane painting, projected painting, and projected fill consistent. Bucket fill also refuses a seed outside the mask and does not traverse outside it.
+Clipping belongs to the shared texture transaction, not to individual tools. `TextureAsset.beginPaint()` receives the active mask, and every preview or commit first restores unselected pixels in the dirty region from the committed raster layer. This keeps Brush, Eraser, Fill, Line, Rectangle, Ellipse, Gradient, pane painting, projected painting, and projected fill consistent. Bucket fill also refuses a seed outside the mask or outside the active object's UV coverage, and does not traverse empty gutter or another island.
 
 The projected brush sends the same mask into its transaction, so the screen-space stroke remains continuous across UV seams while selected texels still obey the exact texture mask. `PaintEngine` and `ProjectedPaintSession` only forward the mask; they do not reimplement clipping.
 
@@ -117,7 +117,7 @@ Pane and projected painting share one pressure policy: pen pressure is clamped t
 
 ### Commit and undo
 
-The stroke remains a scratch-layer transaction. On pointer-up, the existing localized `TexturePaintPatch` is captured; `.lpoli` and undo do not know which view produced the stroke. Paint edge bleed runs after selection clipping and before the patch is captured, so the copied gutter belongs to the same undoable patch. Bleed target pixels are outside the UV coverage of every mesh bound to the asset; the default 2 px is a device preference, not project data.
+The stroke remains a scratch-layer transaction. On pointer-up, the existing localized `TexturePaintPatch` is captured; `.lpoli` and undo do not know which view produced the stroke. Paint edge bleed runs after selection clipping and before the patch is captured, so the copied gutter belongs to the same undoable patch. Bleed seeds every covered boundary pixel in the dirty rectangle, so it cannot leave a stale gutter behind an unchanged or already-transparent edge. Target pixels are outside the UV coverage of every mesh bound to the asset; the default 2 px is a device preference, not project data.
 
 ## Invariants
 
@@ -131,7 +131,8 @@ The stroke remains a scratch-layer transaction. On pointer-up, the existing loca
 8. Paint selection is session-only and never serialized; it cannot affect a different object or texture.
 9. Selection modes live in the Selection Bar, paint tools live in the Paint toolbar, and selection operations live in the Selection Inspector.
 10. Clone Stamp samples the active layer's committed canvas, keeps a fixed source-to-destination offset for the stroke, and obeys the same selection clip as every other paint tool.
-11. Every paint tool applies the same configurable edge bleed after selection clipping; the gutter copy is part of the same undo patch and never overwrites another island bound to the texture.
+11. Every paint tool applies the same configurable edge bleed after selection clipping; boundary pixels are refreshed from the current transaction, and the gutter copy is part of the same undo patch and never overwrites covered pixels of another island bound to the texture.
+12. Texture-space Bucket Fill is clipped to UV coverage as well as the paint mask, so a transparent atlas cannot flood across seam gutters.
 
 ## Tests
 

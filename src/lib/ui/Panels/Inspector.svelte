@@ -1753,7 +1753,8 @@
                   )}
               />
             {/if}
-            {#if selectedAnimationTrack.kind === 'camera'}
+            {#if selectedAnimationTrack.kind === 'camera' &&
+              session.snapshot.workspace !== 'render'}
               <ActionButton
                 label="Edit in Render"
                 icon="camera"
@@ -2356,6 +2357,15 @@
                 session.updateActiveLight({ shadowSoftness: value })}
             />
           {/if}
+          <ActionRow>
+            <ActionButton
+              label={session.snapshot.timelineVisible ? 'Timeline shown' : 'Show timeline'}
+              icon="rows"
+              active={session.snapshot.timelineVisible}
+              onActivate={() =>
+                session.setTimelineVisible(!session.snapshot.timelineVisible)}
+            />
+          </ActionRow>
           <DangerAction
             label="Delete light"
             onActivate={() => session.deleteActiveLight()}

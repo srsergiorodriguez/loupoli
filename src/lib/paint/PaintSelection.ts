@@ -242,6 +242,7 @@ export class PaintSelection {
   private maskData: Uint8Array | null = null;
   private coverage: Uint8Array | null = null;
   private coverageNodeId: string | null = null;
+  private coverageMesh: HalfEdgeMesh | null = null;
   private coverageMeshRevision = -1;
   private coverageCount = 0;
   private selectedCount = 0;
@@ -308,12 +309,14 @@ export class PaintSelection {
     if (
       this.coverage !== null &&
       this.coverageNodeId === nodeId &&
+      this.coverageMesh === mesh &&
       this.coverageMeshRevision === mesh.meshRevision
     ) {
       return;
     }
     this.clear(false);
     this.coverageNodeId = nodeId;
+    this.coverageMesh = mesh;
     this.coverageMeshRevision = mesh.meshRevision;
     const coverage = rasterizeUvCoverage([mesh], this.width, this.height);
     let count = 0;
@@ -497,6 +500,7 @@ export class PaintSelection {
     this.maskData = null;
     this.coverage = null;
     this.coverageNodeId = null;
+    this.coverageMesh = null;
     this.coverageMeshRevision = -1;
     this.coverageCount = 0;
     this.clear();

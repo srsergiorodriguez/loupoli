@@ -46,6 +46,7 @@ const INITIAL_SNAPSHOT: EditorSnapshot = {
   transformMode: 'select',
   lassoMode: false,
   lassoPath: [],
+  paintScreenSelectionPath: [],
   cutMode: false,
   cutLine: null,
   snapEnabled: false,

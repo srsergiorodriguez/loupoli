@@ -608,6 +608,10 @@ export class PaintEngine {
     ) {
       return false;
     }
+    const coverage = this.bleed?.coverage;
+    if (coverage && coverage[y * width + x] === 0) {
+      return false;
+    }
     const image = this.context.getImageData(0, 0, width, height);
     const data = image.data;
     const start = (y * width + x) * 4;
@@ -641,7 +645,8 @@ export class PaintEngine {
       if (
         seen[index] !== 0 ||
         (this.selection !== null &&
-          this.selection.data[py * this.selection.width + px] === 0)
+          this.selection.data[py * this.selection.width + px] === 0) ||
+        (coverage !== undefined && coverage[index] === 0)
       ) {
         continue;
       }

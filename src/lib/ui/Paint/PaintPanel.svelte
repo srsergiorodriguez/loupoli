@@ -1408,7 +1408,7 @@
             · {Math.round(paintSelection.coveragePercent)}% of UV area
           </span>
         {:else}
-          <span>Drag in the texture to select.</span>
+          <span>Drag in the texture or on the model to select.</span>
         {/if}
       </div>
     {/if}

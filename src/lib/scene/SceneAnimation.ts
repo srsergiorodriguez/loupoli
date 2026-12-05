@@ -1375,6 +1375,92 @@ export class AnimationClip {
   }
 
   /** Detached snapshot for commands and persistence. */
+  /**
+   * Clone every node-scoped track and modulator to a new node id.
+   *
+   * Shape keys keep their ids because node clones preserve them. Texture
+   * tracks are optional because a bake copy binds a different atlas.
+   */
+  cloneNodeTracks(
+    sourceNodeId: string,
+    targetNodeId: string,
+    includeTextureTracks = true
+  ): void {
+    const transformTracks = this.tracks.filter(
+      (track) => track.targetId === sourceNodeId
+    );
+    for (const track of transformTracks) {
+      this.tracks.push(
+        AnimationTrack.fromSnapshot({
+          ...track.snapshot(),
+          targetId: targetNodeId,
+          id: createAnimationTrackId()
+        })
+      );
+    }
+    const weightTracks = this.weightTracks.filter(
+      (track) => track.targetId === sourceNodeId
+    );
+    for (const track of weightTracks) {
+      this.weightTracks.push(
+        ShapeWeightTrack.fromSnapshot({
+          ...track.snapshot(),
+          targetId: targetNodeId,
+          id: createShapeWeightTrackId()
+        })
+      );
+    }
+    if (includeTextureTracks) {
+      const textureTracks = this.textureTracks.filter(
+        (track) => track.targetId === sourceNodeId
+      );
+      for (const track of textureTracks) {
+        this.textureTracks.push(
+          TextureAnimationTrack.fromSnapshot({
+            ...track.snapshot(),
+            targetId: targetNodeId,
+            id: createTextureAnimationTrackId()
+          })
+        );
+      }
+    }
+    const meshTracks = this.meshTracks.filter(
+      (track) => track.targetId === sourceNodeId
+    );
+    for (const track of meshTracks) {
+      this.meshTracks.push(
+        MeshMotionTrack.fromSnapshot({
+          ...track.snapshot(),
+          targetId: targetNodeId,
+          id: createMeshMotionTrackId()
+        })
+      );
+    }
+    const deformTracks = this.deformTracks.filter(
+      (track) => track.targetId === sourceNodeId
+    );
+    for (const track of deformTracks) {
+      this.deformTracks.push(
+        DeformTrack.fromSnapshot({
+          ...track.snapshot(),
+          targetId: targetNodeId,
+          id: `deform-track-copy-${createAnimationTrackId()}`
+        })
+      );
+    }
+    const modulators = this.modulators.filter(
+      (modulator) =>
+        modulator.targetKind === 'node' && modulator.targetId === sourceNodeId
+    );
+    for (const modulator of modulators) {
+      this.modulators.push({
+        ...modulator,
+        id: createModulatorId(),
+        targetId: targetNodeId
+      });
+    }
+  }
+
   snapshot(): AnimationClipSnapshot {
     return {
       id: this.id,
@@ -1608,6 +1694,22 @@ export class SceneAnimation {
     this.clips.push(copy);
     this.activeClipId = copy.id;
     return copy;
+  }
+
+  /**
+   * Clone every node-scoped animation track to a new node id.
+   *
+   * Shape keys keep their ids because node clones preserve them. Texture
+   * tracks are optional because a bake copy binds a different atlas.
+   */
+  cloneNodeTracks(
+    sourceNodeId: string,
+    targetNodeId: string,
+    includeTextureTracks = true
+  ): void {
+    for (const clip of this.clips) {
+      clip.cloneNodeTracks(sourceNodeId, targetNodeId, includeTextureTracks);
+    }
   }
 
   /** Rename a clip. */

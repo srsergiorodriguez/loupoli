@@ -69,62 +69,76 @@ export function bleedChangedPixels(
     painted[to + 3] = painted[from + 3];
   };
 
-  // Seed only covered pixels changed by this gesture that touch empty gutter.
-  // Interior changes cannot contribute an edge color, and covered neighbors are
-  // never targets, so unselected faces and other islands stay untouched.
-  for (let y = 0; y < height; y += 1) {
-    const textureY = top + y;
-    if (textureY < 0 || textureY >= textureHeight) {
-      continue;
-    }
-    for (let x = 0; x < width; x += 1) {
-      const textureX = left + x;
-      if (textureX < 0 || textureX >= textureWidth || !covered(x, y)) {
+  // A one-texel channel with coverage on both sides belongs to two islands.
+  // Leave it untouched rather than choosing a winner by scan order.
+  const contested = (x: number, y: number): boolean =>
+    (x > 0 &&
+      x + 1 < width &&
+      covered(x - 1, y) &&
+      covered(x + 1, y)) ||
+    (y > 0 &&
+      y + 1 < height &&
+      covered(x, y - 1) &&
+      covered(x, y + 1));
+
+  // Refresh every covered boundary pixel in the dirty rectangle. Changed
+  // pixels seed first so the current stroke always wins contested gutter;
+  // unchanged edges refresh stale gutter afterwards without overwriting it.
+  const seedBoundary = (changedOnly: boolean): void => {
+    for (let y = 0; y < height; y += 1) {
+      const textureY = top + y;
+      if (textureY < 0 || textureY >= textureHeight) {
         continue;
       }
-      const at = offset(x, y);
-      // Both image arrays are rectangle-relative and share the same origin.
-      if (
-        painted[at] === committed[at] &&
-        painted[at + 1] === committed[at + 1] &&
-        painted[at + 2] === committed[at + 2] &&
-        painted[at + 3] === committed[at + 3]
-      ) {
-        continue;
-      }
-      if (painted[at + 3] === 0 && committed[at + 3] === 0) {
-        continue;
-      }
-      for (let oy = -1; oy <= 1; oy += 1) {
-        const ny = y + oy;
-        if (ny < 0 || ny >= height) {
+      for (let x = 0; x < width; x += 1) {
+        const textureX = left + x;
+        if (textureX < 0 || textureX >= textureWidth || !covered(x, y)) {
           continue;
         }
-        for (let ox = -1; ox <= 1; ox += 1) {
-          const nx = x + ox;
+        if (changedOnly) {
+          const at = offset(x, y);
           if (
-            nx < 0 ||
-            nx >= width ||
-            (ox === 0 && oy === 0) ||
-            covered(nx, ny)
+            painted[at] === committed[at] &&
+            painted[at + 1] === committed[at + 1] &&
+            painted[at + 2] === committed[at + 2] &&
+            painted[at + 3] === committed[at + 3]
           ) {
             continue;
           }
-          const target = ny * width + nx;
-          if (visited[target] !== 0) {
+        }
+        for (let oy = -1; oy <= 1; oy += 1) {
+          const ny = y + oy;
+          if (ny < 0 || ny >= height) {
             continue;
           }
-          visited[target] = 1;
-          copy(x, y, nx, ny);
-          current.push(target);
-          minX = Math.min(minX, left + nx);
-          minY = Math.min(minY, top + ny);
-          maxX = Math.max(maxX, left + nx);
-          maxY = Math.max(maxY, top + ny);
+          for (let ox = -1; ox <= 1; ox += 1) {
+            const nx = x + ox;
+            if (
+              nx < 0 ||
+              nx >= width ||
+              (ox === 0 && oy === 0) ||
+              covered(nx, ny)
+            ) {
+              continue;
+            }
+            const target = ny * width + nx;
+            if (visited[target] !== 0 || contested(nx, ny)) {
+              continue;
+            }
+            visited[target] = 1;
+            copy(x, y, nx, ny);
+            current.push(target);
+            minX = Math.min(minX, left + nx);
+            minY = Math.min(minY, top + ny);
+            maxX = Math.max(maxX, left + nx);
+            maxY = Math.max(maxY, top + ny);
+          }
         }
       }
     }
-  }
+  };
+  seedBoundary(true);
+  seedBoundary(false);
 
   for (let depth = 1; depth < passes && current.length > 0; depth += 1) {
     const next: number[] = [];
@@ -147,7 +161,7 @@ export function bleedChangedPixels(
             continue;
           }
           const target = ny * width + nx;
-          if (visited[target] !== 0) {
+          if (visited[target] !== 0 || contested(nx, ny)) {
             continue;
           }
           visited[target] = 1;

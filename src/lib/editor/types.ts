@@ -335,6 +335,7 @@ export interface EditorSnapshot {
   readonly transformMode: TransformMode;
   readonly lassoMode: boolean;
   readonly lassoPath: readonly (readonly [number, number])[];
+  readonly paintScreenSelectionPath: readonly (readonly [number, number])[];
   readonly cutMode: boolean;
   readonly cutLine: readonly (readonly [number, number])[] | null;
   readonly snapEnabled: boolean;

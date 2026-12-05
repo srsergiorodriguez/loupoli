@@ -10,7 +10,7 @@ export interface PixelLayoutOptions {
 
 /** Fixed texel margin and inter-island gap for the pixel-art layout. */
 const PIXEL_MARGIN = 1;
-const PIXEL_GAP = 1;
+const PIXEL_GAP = 2;
 
 /** One chart-local triangle used by the UV validators. */
 interface PixelTriangle {
@@ -319,7 +319,7 @@ export function packUvChartsToPixelGrid(
   }
   if (!placements) {
     throw new PixelLayoutError(
-      `${charts.length} islands do not fit in ${textureWidth} × ${textureHeight} pixels with 1 px padding.`
+      `${charts.length} islands do not fit in ${textureWidth} × ${textureHeight} pixels with 2 px island gaps.`
     );
   }
   const result = uvs.slice();

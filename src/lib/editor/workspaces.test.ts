@@ -53,11 +53,13 @@ describe('inspector layout', () => {
     expect(workspaceCan('light', 'bakeLighting')).toBe(true);
     expect(workspaceCan('light', 'edit3d')).toBe(false);
     expect(workspaceCan('light', 'editTopology')).toBe(false);
+    expect(workspaceCan('light', 'keyAnimation')).toBe(true);
     expect(inspectorSectionsFor('light')).toEqual([
       'scene',
       'object',
       'light',
-      'environment'
+      'environment',
+      'track'
     ]);
   });
 
@@ -78,6 +80,7 @@ describe('inspector layout', () => {
 
   it('gives Render its own camera and render sections', () => {
     expect(workspaceCan('render', 'editCamera')).toBe(true);
+    expect(workspaceCan('render', 'keyAnimation')).toBe(true);
     expect(workspaceCan('render', 'edit3d')).toBe(false);
     expect(inspectorSectionsFor('render')).toEqual([
       'scene',
@@ -85,6 +88,7 @@ describe('inspector layout', () => {
       'environment',
       'camera',
       'camera-animation',
+      'track',
       'effects',
       'render'
     ]);
@@ -92,6 +96,7 @@ describe('inspector layout', () => {
 
   it('gives Animation its own timeline section', () => {
     expect(workspaceCan('animation', 'editAnimation')).toBe(true);
+    expect(workspaceCan('animation', 'keyAnimation')).toBe(true);
     expect(workspaceCan('animation', 'edit3d')).toBe(true);
     expect(workspaceCan('animation', 'editTopology')).toBe(false);
     expect(workspaceCan('animation', 'editLook')).toBe(false);

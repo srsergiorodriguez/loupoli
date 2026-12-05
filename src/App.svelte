@@ -410,6 +410,14 @@
               .join(' ')}
           />
         </svg>
+      {:else if session.snapshot.paintScreenSelectionPath.length > 1}
+        <svg class="lasso-overlay" aria-hidden="true">
+          <polygon
+            points={session.snapshot.paintScreenSelectionPath
+              .map(([x, y]) => `${x},${y}`)
+              .join(' ')}
+          />
+        </svg>
       {/if}
 
       <TransformHud

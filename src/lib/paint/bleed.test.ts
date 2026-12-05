@@ -88,10 +88,10 @@ describe('paint edge bleed', () => {
     expect(Array.from(painted.slice(target, target + 4))).toEqual([
       10, 20, 30, 255
     ]);
-    expect(painted[(1 * width + 1) * 4]).toBe(200);
+    expect(painted[(1 * width + 1) * 4]).toBe(0);
   });
 
-  it('only seeds pixels changed by the gesture', () => {
+  it('refreshes gutter from unchanged edge pixels', () => {
     const width = 5;
     const height = 3;
     const coverage = new Uint8Array(width * height);
@@ -107,20 +107,24 @@ describe('paint edge bleed', () => {
       committed[offset] = 255;
       committed[offset + 3] = 255;
     }
-    expect(
-      bleedChangedPixels(
-        painted,
-        committed,
-        0,
-        0,
-        width,
-        height,
-        width,
-        height,
-        coverage,
-        2
-      )
-    ).toBeNull();
+    const bounds = bleedChangedPixels(
+      painted,
+      committed,
+      0,
+      0,
+      width,
+      height,
+      width,
+      height,
+      coverage,
+      2
+    );
+    expect(bounds).not.toBeNull();
+    for (const [x, y] of [[0, 1], [1, 0], [2, 2], [4, 1]]) {
+      const offset = (y * width + x) * 4;
+      expect(painted[offset]).toBe(255);
+      expect(painted[offset + 3]).toBe(255);
+    }
   });
 
   it('propagates an erased edge as transparent gutter', () => {

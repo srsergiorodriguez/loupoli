@@ -1,9 +1,13 @@
 import {
   BufferAttribute,
   BufferGeometry,
+  DoubleSide,
+  Float32BufferAttribute,
   Group,
   LineBasicMaterial,
   LineSegments,
+  Mesh,
+  MeshLambertMaterial,
   Vector3,
   type Camera
 } from 'three';
@@ -24,6 +28,9 @@ export class SubdivisionGhostView {
   readonly group = new Group();
   private readonly wireSegments: LineSegments;
   private readonly silhouetteSegments: LineSegments;
+  private readonly surface: Mesh | null;
+  private readonly surfaceGeometry: BufferGeometry | null;
+  private readonly surfaceMaterial: MeshLambertMaterial | null;
   private readonly wireGeometry = new BufferGeometry();
   private readonly silhouetteGeometry = new BufferGeometry();
   private readonly wirePositions: Float32Array;
@@ -35,7 +42,7 @@ export class SubdivisionGhostView {
   private readonly cameraLocal = new Vector3();
   private silhouetteCount = 0;
 
-  constructor(mesh: HalfEdgeMesh, levels = 1) {
+  constructor(mesh: HalfEdgeMesh, levels = 1, showSurface = false) {
     this.mesh = mesh;
     this.group.name = 'loupoli-subdivision-ghost';
 
@@ -111,6 +118,30 @@ export class SubdivisionGhostView {
       toneMapped: false,
       fog: false
     });
+    this.surfaceGeometry = showSurface
+      ? SubdivisionGhostView.buildSurfaceGeometry(mesh)
+      : null;
+    this.surfaceMaterial = showSurface
+      ? new MeshLambertMaterial({
+          color: '#565e55',
+          transparent: true,
+          opacity: 0.22,
+          depthWrite: false,
+          side: DoubleSide,
+          toneMapped: false,
+          fog: false
+        })
+      : null;
+    this.surface =
+      this.surfaceGeometry && this.surfaceMaterial
+        ? new Mesh(this.surfaceGeometry, this.surfaceMaterial)
+        : null;
+    if (this.surface) {
+      this.surface.name = 'loupoli-subdivision-ghost-surface';
+      this.surface.renderOrder = 0.5;
+      this.surface.frustumCulled = false;
+      this.group.add(this.surface);
+    }
     this.wireSegments = new LineSegments(this.wireGeometry, wireMaterial);
     this.wireSegments.name = 'loupoli-subdivision-ghost-wire';
     this.wireSegments.renderOrder = 1.5;
@@ -123,6 +154,28 @@ export class SubdivisionGhostView {
     this.silhouetteSegments.renderOrder = 1.8;
     this.silhouetteSegments.frustumCulled = false;
     this.group.add(this.wireSegments, this.silhouetteSegments);
+  }
+
+  /** Build a muted triangle surface so Mirror/Array output stays readable. */
+  private static buildSurfaceGeometry(mesh: HalfEdgeMesh): BufferGeometry {
+    const positions: number[] = [];
+    for (let face = 0; face < mesh.faceCount; face += 1) {
+      const vertices = mesh.getFaceVertices(face);
+      for (let index = 1; index + 1 < vertices.length; index += 1) {
+        for (const vertex of [vertices[0], vertices[index], vertices[index + 1]]) {
+          const offset = vertex * 3;
+          positions.push(
+            mesh.positions[offset],
+            mesh.positions[offset + 1],
+            mesh.positions[offset + 2]
+          );
+        }
+      }
+    }
+    const geometry = new BufferGeometry();
+    geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
+    geometry.computeVertexNormals();
+    return geometry;
   }
 
   /** Update the camera-facing silhouette edges for the current view. */
@@ -182,6 +235,8 @@ export class SubdivisionGhostView {
     this.group.removeFromParent();
     this.wireGeometry.dispose();
     this.silhouetteGeometry.dispose();
+    this.surfaceGeometry?.dispose();
+    this.surfaceMaterial?.dispose();
     (this.wireSegments.material as LineBasicMaterial).dispose();
     (this.silhouetteSegments.material as LineBasicMaterial).dispose();
   }

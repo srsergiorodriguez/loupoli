@@ -55,6 +55,7 @@ import { InputRouter, type InputRouterHost, type PointerSample } from '../input/
 import type { AxisName } from '../render/CameraRig';
 import { ViewportRenderer } from '../render/ViewportRenderer';
 import type { GizmoHit, GizmoMode } from '../render/ObjectGizmo';
+import { snapActionAmount } from './actionSnapping';
 import {
   GIZMO_AXIS_VECTORS,
   angleAroundAxis,
@@ -291,6 +292,7 @@ import {
 } from './commands/ReplaceMeshCommand';
 import { ApplyNodeTransformsCommand } from './commands/ApplyNodeTransformsCommand';
 import { bakeNodeTransform, identityTransform } from './applyTransforms';
+import { cloneMeshNode } from '../scene/nodeClone';
 import { SetModifiersCommand } from './commands/SetModifiersCommand';
 import { RenameGroupCommand, RenameNodeCommand } from './commands/RenameCommands';
 import { JoinNodesCommand, type JoinedSource } from './commands/JoinNodesCommand';
@@ -750,6 +752,14 @@ export class EditorRuntime {
   private transformMode: TransformMode = 'select';
   private lassoMode = false;
   private lassoPath: [number, number][] = [];
+  private paintScreenSelection: {
+    mode: 'rectangle' | 'lasso';
+    pointerId: number;
+    startX: number;
+    startY: number;
+    additive: boolean;
+    path: [number, number][];
+  } | null = null;
   private cutMode = false;
   private cutLine: [[number, number], [number, number]] | null = null;
   private subdivisionResultView = false;
@@ -848,7 +858,15 @@ export class EditorRuntime {
   private paintSelectionTextureId: string | null = null;
   private paintBleedPixels = 2;
   private paintBleedCoverageCache: {
-    key: string;
+    assetId: string;
+    width: number;
+    height: number;
+    nodes: readonly {
+      id: string;
+      mesh: HalfEdgeMesh;
+      revision: number;
+      textureId: string | null;
+    }[];
     coverage: Uint8Array;
   } | null = null;
   private paintSecondaryColor = '#1a1a1f';
@@ -1219,6 +1237,9 @@ export class EditorRuntime {
       transformMode: this.transformMode,
       lassoMode: this.lassoMode,
       lassoPath: this.lassoPath.map((point) => [point[0], point[1]] as const),
+      paintScreenSelectionPath: (this.paintScreenSelection?.path ?? []).map(
+        (point) => [point[0], point[1]] as const
+      ),
       cutMode: this.cutMode,
       cutLine: this.cutLine
         ? [
@@ -3011,6 +3032,35 @@ export class EditorRuntime {
     }
   }
 
+  /** Map evaluated render indices from the active view back to base elements. */
+  private mapDisplaySelectionToBase(
+    selected: readonly number[]
+  ): readonly number[] {
+    const node = this.getActiveNode();
+    if (!node || this.isSubdivisionCageNode(node)) {
+      return selected;
+    }
+    const evaluated = node.getEvaluatedMesh();
+    const provenance = evaluated.provenance;
+    if (!evaluated.modifiersActive || !provenance) {
+      return selected;
+    }
+    const map =
+      this.selection.mode === 'vertex'
+        ? provenance.vertexBase
+        : this.selection.mode === 'edge'
+          ? provenance.edgeBase
+          : provenance.faceBase;
+    const mapped = new Set<number>();
+    for (const index of selected) {
+      const base = map[index] ?? -1;
+      if (base >= 0) {
+        mapped.add(base);
+      }
+    }
+    return Array.from(mapped);
+  }
+
   private endLasso(x: number, y: number): void {
     if (this.cutMode) {
       const line = this.cutLine;
@@ -3041,9 +3091,11 @@ export class EditorRuntime {
       this.publish();
       return;
     }
-    const selected = this.renderer.lassoSelect(
-      this.selection.mode,
-      path.map(([x, y]) => ({ x, y }))
+    const selected = this.mapDisplaySelectionToBase(
+      this.renderer.lassoSelect(
+        this.selection.mode,
+        path.map(([x, y]) => ({ x, y }))
+      )
     );
     if (this.selectionCombineMode === 'subtract') {
       const remaining = new Set(this.selection.values());
@@ -3216,6 +3268,7 @@ export class EditorRuntime {
     this.lengthUnit = DEFAULT_LENGTH_UNIT;
     this.pendingObjImportFile = null;
     this.activeGroupId = null;
+    this.subdivisionResultView = false;
     this.activeLightId = this.document.lights[0]?.id ?? null;
     this.activeCameraId = this.document.cameras[0]?.id ?? null;
     this.activeNodeId = this.document.nodes[0]?.id ?? null;
@@ -3358,6 +3411,7 @@ export class EditorRuntime {
     if (workspace !== 'paint') {
       this.paintEyedropper = false;
       this.paintSelectionMode = null;
+      this.paintScreenSelection = null;
       this.paintProjectionCursor = null;
       if (this.imagePlacement) {
         this.cancelImagePlacement();
@@ -4503,6 +4557,7 @@ export class EditorRuntime {
       return;
     }
     this.paintSelectionMode = this.workspace === 'paint' ? mode : null;
+    this.paintScreenSelection = null;
     this.surfaceCursor = null;
     this.paintProjectionCursor = null;
     if (this.paintSelectionMode) {
@@ -4657,13 +4712,11 @@ export class EditorRuntime {
    *
    * Coverage includes every mesh bound to the active texture, not just the
    * active object. Shared textures therefore cannot bleed into another object's
-   * islands. The mask is cached by asset identity, dimensions, and mesh
-   * revisions; changing UVs invalidates it.
+   * islands. The mask is cached by asset identity, dimensions, mesh object
+   * identity, and texture binding; replacing a mesh invalidates it even when
+   * its revision counter resets.
    */
   private paintBleedContext(): PaintBleedContext | null {
-    if (this.paintBleedPixels <= 0) {
-      return null;
-    }
     const asset = this.textureLibrary.active;
     if (!asset) {
       return null;
@@ -4676,17 +4729,32 @@ export class EditorRuntime {
     if (nodes.length === 0) {
       return null;
     }
-    const key = [
-      asset.id,
-      `${asset.width}x${asset.height}`,
-      ...nodes.map(
-        (node) =>
-          `${node.id}:${node.mesh.meshRevision}:${this.effectiveNodeTextureId(node)}`
-      )
-    ].join('|');
-    if (this.paintBleedCoverageCache?.key !== key) {
+    const bindings = nodes.map((node) => ({
+      id: node.id,
+      mesh: node.mesh,
+      revision: node.mesh.meshRevision,
+      textureId: this.effectiveNodeTextureId(node)
+    }));
+    const cache = this.paintBleedCoverageCache;
+    const reusable =
+      cache !== null &&
+      cache.assetId === asset.id &&
+      cache.width === asset.width &&
+      cache.height === asset.height &&
+      cache.nodes.length === bindings.length &&
+      cache.nodes.every(
+        (entry, index) =>
+          entry.id === bindings[index].id &&
+          entry.mesh === bindings[index].mesh &&
+          entry.revision === bindings[index].revision &&
+          entry.textureId === bindings[index].textureId
+      );
+    if (!reusable) {
       this.paintBleedCoverageCache = {
-        key,
+        assetId: asset.id,
+        width: asset.width,
+        height: asset.height,
+        nodes: bindings,
         coverage: rasterizeUvCoverage(
           nodes.map((node) => node.mesh),
           asset.width,
@@ -4694,9 +4762,13 @@ export class EditorRuntime {
         )
       };
     }
+    const coverage = this.paintBleedCoverageCache?.coverage;
+    if (!coverage) {
+      return null;
+    }
     return {
       pixels: this.paintBleedPixels,
-      coverage: this.paintBleedCoverageCache.coverage
+      coverage
     };
   }
 
@@ -6098,6 +6170,163 @@ export class EditorRuntime {
     return true;
   }
 
+  /** Start a projected rectangle/lasso paint selection in the 3D viewport. */
+  private beginPaintScreenSelection(sample: PointerSample): boolean {
+    if (this.imagePlacement !== null) {
+      return false;
+    }
+    const node = this.getActiveNode();
+    const mode = this.paintSelectionMode;
+    if (
+      !node ||
+      node.reference ||
+      (mode !== 'rectangle' && mode !== 'lasso')
+    ) {
+      return false;
+    }
+    this.activeEditor = 'paint';
+    this.surfaceCursor = null;
+    this.paintProjectionCursor = null;
+    this.paintScreenSelection = {
+      mode,
+      pointerId: sample.pointerId,
+      startX: sample.clientX,
+      startY: sample.clientY,
+      additive: sample.shiftKey || sample.metaKey || sample.ctrlKey,
+      path: [[sample.clientX, sample.clientY]]
+    };
+    this.projectError = null;
+    this.publish();
+    return true;
+  }
+
+  /** Extend the projected rectangle/lasso path. */
+  private updatePaintScreenSelection(sample: PointerSample): void {
+    const state = this.paintScreenSelection;
+    if (!state || state.pointerId !== sample.pointerId) {
+      return;
+    }
+    if (state.mode === 'rectangle') {
+      const x0 = state.startX;
+      const y0 = state.startY;
+      const x1 = sample.clientX;
+      const y1 = sample.clientY;
+      state.path = [
+        [x0, y0],
+        [x1, y0],
+        [x1, y1],
+        [x0, y1]
+      ];
+    } else {
+      const previous = state.path[state.path.length - 1];
+      if (Math.hypot(sample.clientX - previous[0], sample.clientY - previous[1]) >= 1) {
+        state.path.push([sample.clientX, sample.clientY]);
+      }
+    }
+    this.publish();
+  }
+
+  /** Resolve the projected rectangle/lasso into face-level paint selection. */
+  private finishPaintScreenSelection(): void {
+    const state = this.paintScreenSelection;
+    this.paintScreenSelection = null;
+    if (!state) {
+      return;
+    }
+    const node = this.getActiveNode();
+    const selection = this.ensureActivePaintSelection();
+    if (!node || !selection) {
+      this.publish();
+      return;
+    }
+    const polygon = state.path.map(([x, y]) => ({ x, y }));
+    if (polygon.length < 3) {
+      this.publish();
+      return;
+    }
+    selection.selectFaces(
+      node.mesh,
+      node.id,
+      this.paintScreenFaces(polygon),
+      this.paintSelectionOperation(state.additive)
+    );
+    this.commitPaintSelectionFaces(selection.faces);
+  }
+
+  /** Collect visible evaluated faces touched by a screen polygon. */
+  private paintScreenFaces(
+    polygon: readonly { x: number; y: number }[]
+  ): readonly number[] {
+    const node = this.getActiveNode();
+    if (!node) {
+      return [];
+    }
+    const evaluated = node.getEvaluatedMesh();
+    const evaluatedFaces = new Set<number>(
+      this.renderer.lassoSelect('face', polygon)
+    );
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    for (const point of polygon) {
+      minX = Math.min(minX, point.x);
+      minY = Math.min(minY, point.y);
+      maxX = Math.max(maxX, point.x);
+      maxY = Math.max(maxY, point.y);
+    }
+    const columns = 12;
+    const rows = 12;
+    for (let row = 1; row < rows; row += 1) {
+      const y = minY + ((maxY - minY) * row) / rows;
+      for (let column = 1; column < columns; column += 1) {
+        const x = minX + ((maxX - minX) * column) / columns;
+        if (!this.pointInPolygon(x, y, polygon)) {
+          continue;
+        }
+        const face = this.renderer.pickFace(x, y);
+        if (face !== null) {
+          evaluatedFaces.add(face);
+        }
+      }
+    }
+    const displayIsBase = this.isSubdivisionCageNode(node);
+    const provenance = evaluated.provenance;
+    const bases = new Set<number>();
+    for (const face of evaluatedFaces) {
+      const base = displayIsBase
+        ? face
+        : (provenance?.faceBase[face] ?? face);
+      if (base >= 0 && base < node.mesh.faceCount) {
+        bases.add(base);
+      }
+    }
+    return Array.from(bases);
+  }
+
+  private pointInPolygon(
+    x: number,
+    y: number,
+    points: readonly { x: number; y: number }[]
+  ): boolean {
+    let inside = false;
+    for (
+      let index = 0, previous = points.length - 1;
+      index < points.length;
+      previous = index, index += 1
+    ) {
+      const a = points[index];
+      const b = points[previous];
+      if (
+        (a.y > y) !== (b.y > y) &&
+        x < ((b.x - a.x) * (y - a.y)) / (b.y - a.y) + a.x
+      ) {
+        inside = !inside;
+      }
+    }
+    return inside;
+  }
+
   /**
    * Start a latched projected gesture on the active object's bound texture.
    *
@@ -6112,6 +6341,12 @@ export class EditorRuntime {
       (sample.pointerType === 'touch' && this.pencilMode)
     ) {
       return false;
+    }
+    if (
+      this.paintSelectionMode === 'rectangle' ||
+      this.paintSelectionMode === 'lasso'
+    ) {
+      return this.beginPaintScreenSelection(sample);
     }
     const node = this.getActiveNode();
     if (!node || node.reference) {
@@ -12505,34 +12740,32 @@ export class EditorRuntime {
 
       const mesh = node.mesh.withPositions(node.mesh.positions);
       mesh.setAllCornerUvs(plan.uvs);
-      const bakeNode = new MeshNode(
+      const bakeNode = cloneMeshNode(node, {
+        name: this.document.uniqueNodeName(`${node.name} Bake`),
         mesh,
-        node.primitive,
-        `${node.name} Bake`.slice(0, 64),
-        undefined,
-        asset.id,
-        node.materialPalette
-      );
-      bakeNode.setTransform(node.transform);
-      bakeNode.parentId = node.parentId;
-      bakeNode.visible = true;
-      bakeNode.setModifiers(node.modifiers);
-      bakeNode.setShapeKeys(
-        node.shapeKeys.map((key) => ({
-          ...key,
-          targetPositions: key.targetPositions.slice()
-        }))
-      );
-      bakeNode.shapeBasePositions = node.shapeBasePositions?.slice() ?? null;
+        textureId: asset.id,
+        textureOwned: true,
+        visible: true,
+        scatterBatchId: null
+      });
       if (hasUvOverlap(bakeNode.getEvaluatedMesh().mesh)) {
         throw new Error(
           'The repacked atlas still contains overlapping UV faces. The object needs different seams before baking.'
         );
       }
+      const animationBefore = this.document.animation.snapshot();
+      this.document.animation.cloneNodeTracks(node.id, bakeNode.id, false);
+      const animationAfter = this.document.animation.snapshot();
       const index = this.document.nodes.indexOf(node);
       const commands: import('./commands/EditorCommand').EditorCommand[] = [
         new CreateTextureAssetCommand(this.textureLibrary, asset),
-        new CreateMeshNodeCommand(this.document, bakeNode, index + 1)
+        new CreateMeshNodeCommand(this.document, bakeNode, index + 1),
+        new SetAnimationCommand(
+          this.document.animation,
+          animationBefore,
+          animationAfter,
+          'Copy baked animation'
+        )
       ];
       if (node.visible) {
         commands.push(new SetNodeVisibilityCommand(node, false));
@@ -12553,6 +12786,7 @@ export class EditorRuntime {
       this.uvRevision += 1;
       this.renderer.refreshTexture();
       this.syncScene();
+      this.applyAnimationPose();
       this.updateJob(1);
       this.publish();
       shouldBake = true;
@@ -14358,6 +14592,22 @@ export class EditorRuntime {
     return { x: dx / length, y: dy / length, length };
   }
 
+  /** Apply grid/normalized snapping to a pointer-driven action amount. */
+  private snapActionValue(
+    kind: MeshActionKind,
+    value: number,
+    minimum: number,
+    maximum: number
+  ): number {
+    const snapped = snapActionAmount(
+      kind,
+      value,
+      this.snapEnabled,
+      this.snapStep
+    );
+    return Math.min(maximum, Math.max(minimum, snapped));
+  }
+
   private updateActionPointer(sample: PointerSample): void {
     const drag = this.actionDrag;
     if (!drag || drag.pointerId !== sample.pointerId) {
@@ -14365,7 +14615,11 @@ export class EditorRuntime {
     }
     if (drag.kind === 'loop-slide') {
       const previousSign = drag.slide?.sign ?? 0;
-      const value = this.updateLoopSlideValue(drag, sample);
+      const rawValue = this.updateLoopSlideValue(drag, sample);
+      const value =
+        rawValue === null
+          ? null
+          : this.snapActionValue('loop-slide', rawValue, 0, 0.95);
       if (
         value === null ||
         (Math.abs(value - drag.value) < 1e-6 &&
@@ -14422,6 +14676,18 @@ export class EditorRuntime {
       } else {
         value = Math.min(0.9, Math.max(0.01, drag.startValue + travel * 0.002));
       }
+    }
+    if (drag.kind === 'bevel') {
+      value = this.snapActionValue('bevel', value, 0.001, 4);
+    } else if (drag.kind === 'loop-cut') {
+      value = this.snapActionValue('loop-cut', value, 0.05, 0.95);
+    } else if (drag.kind === 'extrude') {
+      value = this.snapActionValue('extrude', value, -8, 8);
+      if (Math.abs(value) < 0.001) {
+        value = value < 0 ? -0.001 : 0.001;
+      }
+    } else {
+      value = this.snapActionValue('inset', value, 0.01, 0.9);
     }
     if (Math.abs(value - drag.value) < 1e-6) {
       return;
@@ -16459,6 +16725,13 @@ export class EditorRuntime {
     if (samples.length === 0) {
       return;
     }
+    if (this.paintScreenSelection) {
+      const sample = samples[samples.length - 1];
+      if (sample) {
+        this.updatePaintScreenSelection(sample);
+      }
+      return;
+    }
     if (this.projectedPaint || this.projectedShape) {
       this.projectedPending.push(...samples);
       if (this.projectedPending.length > 512) {
@@ -16495,6 +16768,10 @@ export class EditorRuntime {
     }
     if (this.lightDrag && this.lightDrag.pointerId === sample.pointerId) {
       this.moveLightDrag(sample);
+      return;
+    }
+    if (this.paintScreenSelection) {
+      this.updatePaintScreenSelection(sample);
       return;
     }
     if (this.projectedPaint || this.projectedShape) {
@@ -16681,6 +16958,10 @@ export class EditorRuntime {
       this.finishLightDrag();
       return;
     }
+    if (this.paintScreenSelection) {
+      this.finishPaintScreenSelection();
+      return;
+    }
     if (this.projectedPaint || this.projectedShape) {
       this.flushProjectedFrame();
       this.finishProjectionPaint();
@@ -16738,6 +17019,7 @@ export class EditorRuntime {
   }
 
   private cancelToolPointer(): void {
+    this.paintScreenSelection = null;
     if (this.annotationStroke) {
       this.cancelAnnotationStroke();
       return;
@@ -19305,6 +19587,7 @@ export class EditorRuntime {
     this.lengthUnit = normalizeLengthUnit(decoded.settings.lengthUnit);
     this.pendingObjImportFile = null;
     this.activeGroupId = null;
+    this.subdivisionResultView = false;
     this.activeLightId = this.document.lights[0]?.id ?? null;
     this.activeCameraId = this.document.cameras[0]?.id ?? null;
     this.activeNodeId = this.document.nodes[0]?.id ?? null;

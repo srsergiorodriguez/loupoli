@@ -594,8 +594,7 @@ export class TextureAsset {
     }
     if (
       bleed !== null &&
-      (bleed.coverage.length !== this.width * this.height ||
-        bleed.pixels <= 0)
+      bleed.coverage.length !== this.width * this.height
     ) {
       return false;
     }

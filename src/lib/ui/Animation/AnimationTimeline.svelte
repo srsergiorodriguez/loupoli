@@ -796,6 +796,7 @@
     onpointerup={endScrub}
     onpointercancel={() => (scrubbing = false)}
   >
+    <div class="timeline-lanes">
     {#if snapshot.animationFrame >= viewStart && snapshot.animationFrame <= viewEnd}
       <span class="timeline-lane-overlay" aria-hidden="true">
         <span
@@ -961,6 +962,7 @@
         {/if}
       {/if}
     {/if}
+    </div>
   </div>
   {/if}
 </section>
@@ -1130,17 +1132,23 @@
 
   .timeline-tracks {
     position: relative;
-    display: flex;
-    flex-direction: column;
+    display: block;
     flex: 0 1 auto;
-    gap: 2px;
     min-height: 0;
     max-height: max(64px, calc(var(--timeline-height) - 170px));
-    padding-top: 2px;
     overflow-y: auto;
     overscroll-behavior: contain;
     cursor: default;
     touch-action: pan-y;
+  }
+
+  .timeline-lanes {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-height: 100%;
+    padding-top: 2px;
   }
 
   .track-group-head {
@@ -1268,6 +1276,7 @@
 
   .timeline-lane-overlay {
     position: absolute;
+    z-index: 1;
     top: 0;
     right: 4px;
     bottom: 0;
@@ -1352,6 +1361,7 @@
 
   .track-key {
     position: absolute;
+    z-index: 2;
     touch-action: none;
     top: 50%;
     width: 11px;

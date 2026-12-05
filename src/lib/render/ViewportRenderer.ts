@@ -499,7 +499,14 @@ export class ViewportRenderer {
           levels = Math.max(levels, modifier.levels);
         }
       }
-      ghost = new SubdivisionGhostView(evaluated, levels);
+      const generatedCopies = node.modifiers.some(
+        (modifier) =>
+          modifier.enabled &&
+          (modifier.type === 'mirror' ||
+            modifier.type === 'grid-array' ||
+            modifier.type === 'radial-array')
+      );
+      ghost = new SubdivisionGhostView(evaluated, levels, generatedCopies);
       this.subdivisionGhosts.set(node.id, ghost);
     }
     if (ghost.group.parent !== parent) {
@@ -796,13 +803,36 @@ export class ViewportRenderer {
     this.markCameraChanged();
   }
 
+  /** Union of the displayed base cage and the evaluated modifier result. */
+  private viewWorldBounds(view: MeshNodeView): Box3 {
+    const bounds = view.getWorldBounds();
+    const evaluated = view.node.getEvaluatedMesh();
+    if (evaluated.mesh === view.boundMesh) {
+      return bounds;
+    }
+    view.group.updateMatrixWorld(true);
+    const point = new Vector3();
+    const positions = evaluated.mesh.positions;
+    for (let vertex = 0; vertex < evaluated.mesh.vertexCount; vertex += 1) {
+      point
+        .set(
+          positions[vertex * 3],
+          positions[vertex * 3 + 1],
+          positions[vertex * 3 + 2]
+        )
+        .applyMatrix4(view.group.matrixWorld);
+      bounds.expandByPoint(point);
+    }
+    return bounds;
+  }
+
   /** Frame the active node, or all nodes if there is no active node. */
   frameActiveNode(): void {
     if (this.activeGroupId !== null) {
       const bounds = new Box3();
       for (const view of this.nodeViews.values()) {
         if (view.node.parentId === this.activeGroupId) {
-          bounds.union(view.getWorldBounds());
+          bounds.union(this.viewWorldBounds(view));
         }
       }
       if (!bounds.isEmpty()) {
@@ -815,7 +845,7 @@ export class ViewportRenderer {
     if (this.activeNodeId !== null) {
       const view = this.nodeViews.get(this.activeNodeId);
       if (view) {
-        this.cameraRig.frame(view.getWorldBounds());
+        this.cameraRig.frame(this.viewWorldBounds(view));
         this.markCameraChanged();
         return;
       }
@@ -824,7 +854,7 @@ export class ViewportRenderer {
     if (this.nodeViews.size > 0) {
       const bounds = new Box3();
       for (const view of this.nodeViews.values()) {
-        bounds.union(view.getWorldBounds());
+        bounds.union(this.viewWorldBounds(view));
       }
       if (!bounds.isEmpty()) {
         this.cameraRig.frame(bounds);

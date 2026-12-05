@@ -14,6 +14,7 @@ export type WorkspaceCapability =
   | 'editLook'
   | 'editCamera'
   | 'editAnimation'
+  | 'keyAnimation'
   | 'editShapes'
   | 'editLighting'
   | 'editEnvironment'
@@ -35,6 +36,7 @@ const POLICY: Record<Workspace, ReadonlySet<WorkspaceCapability>> = {
     'editLighting',
     'editEnvironment',
     'bakeLighting',
+    'keyAnimation',
     'navigate3d',
     'annotate3d'
   ]),
@@ -57,6 +59,7 @@ const POLICY: Record<Workspace, ReadonlySet<WorkspaceCapability>> = {
     'select3d',
     'edit3d',
     'editAnimation',
+    'keyAnimation',
     'editShapes',
     'navigate3d',
     'annotate3d'
@@ -64,6 +67,7 @@ const POLICY: Record<Workspace, ReadonlySet<WorkspaceCapability>> = {
   render: new Set([
     'editCamera',
     'editEnvironment',
+    'keyAnimation',
     'navigate3d',
     'annotate3d'
   ])
