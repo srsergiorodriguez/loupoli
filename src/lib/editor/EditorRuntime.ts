@@ -293,6 +293,7 @@ import {
 import { ApplyNodeTransformsCommand } from './commands/ApplyNodeTransformsCommand';
 import { bakeNodeTransform, identityTransform } from './applyTransforms';
 import { cloneMeshNode } from '../scene/nodeClone';
+import { displayedFaceToBase } from './selectionMapping';
 import { SetModifiersCommand } from './commands/SetModifiersCommand';
 import { RenameGroupCommand, RenameNodeCommand } from './commands/RenameCommands';
 import { JoinNodesCommand, type JoinedSource } from './commands/JoinNodesCommand';
@@ -6265,10 +6266,10 @@ export class EditorRuntime {
     const evaluatedFaces = new Set<number>();
     for (const face of this.renderer.lassoSelect('face', polygon)) {
       const center = this.renderer.faceCenterClient(face);
-      const visible =
-        center === null
-          ? null
-          : this.renderer.pickFaceAcrossScene(center.x, center.y);
+      if (center === null) {
+        continue;
+      }
+      const visible = this.renderer.pickFaceAcrossScene(center.x, center.y);
       // Reject faces whose centroid is hidden by another scene object.
       if (visible === null || visible.nodeId === node.id) {
         evaluatedFaces.add(face);
@@ -6304,16 +6305,12 @@ export class EditorRuntime {
     const provenance = evaluated.provenance;
     const bases = new Set<number>();
     for (const face of evaluatedFaces) {
-      // Without a provenance map the view and base topology are not the same;
-      // drop the face instead of selecting an unrelated base index.
-      if (!displayIsBase && !provenance) {
-        continue;
-      }
-      const base =
-        displayIsBase || provenance === null
-          ? face
-          : provenance.faceBase[face];
-      if (base >= 0 && base < node.mesh.faceCount) {
+      const base = displayedFaceToBase(
+        face,
+        displayIsBase,
+        provenance?.faceBase
+      );
+      if (base !== null && base < node.mesh.faceCount) {
         bases.add(base);
       }
     }
@@ -13804,6 +13801,7 @@ export class EditorRuntime {
       this.document.nodes[index - 1] ??
       null;
     this.activeNodeId = fallback?.id ?? null;
+    this.subdivisionResultView = false;
     this.selectedNodeIds.clear();
     if (fallback) {
       this.selectedNodeIds.add(fallback.id);

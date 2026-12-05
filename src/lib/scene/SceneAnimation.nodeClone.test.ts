@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { SceneAnimation } from './SceneAnimation';
 import type { NodeTransform } from './MeshNode';
+import { createModulator } from './AnimationModulators';
 
 const transform = (x: number): NodeTransform => ({
   position: [x, 0, 0],
@@ -30,5 +31,28 @@ describe('AnimationClip.cloneNodeTracks', () => {
     expect(clipA.getWeightTrack('copy', 'shape-1')?.id).not.toBe(
       clipA.getWeightTrack('source', 'shape-1')?.id
     );
+  });
+
+  it('clones mesh-motion tracks and node-targeted modulators', () => {
+    const animation = new SceneAnimation();
+    const clip = animation.activeClip;
+    const mesh = animation.ensureMeshTrack('source');
+    const base = new Float32Array([0, 0, 0]);
+    const posed = new Float32Array([1, 2, 3]);
+    expect(mesh.setPoseKey(0, base, posed)).toBe(true);
+    clip.modulators.push(createModulator('lfo', 'node', 'source'));
+
+    animation.cloneNodeTracks('source', 'copy', false);
+
+    expect(clip.getMeshTrack('copy')?.vertexIndices).toEqual([0]);
+    expect([...clip.getMeshTrack('copy')?.evaluate(0) ?? []]).toEqual([
+      1, 2, 3
+    ]);
+    expect(
+      clip.modulators.some(
+        (modulator) =>
+          modulator.targetKind === 'node' && modulator.targetId === 'copy'
+      )
+    ).toBe(true);
   });
 });

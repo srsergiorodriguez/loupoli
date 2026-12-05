@@ -180,4 +180,34 @@ describe('paint edge bleed', () => {
       }
     }
   });
+
+  it('leaves a painted one-texel channel between two islands untouched', () => {
+    const width = 3;
+    const height = 3;
+    const coverage = new Uint8Array(width * height);
+    coverage[1 * width + 0] = 255;
+    coverage[1 * width + 2] = 255;
+    const painted = new Uint8ClampedArray(width * height * 4);
+    const committed = new Uint8ClampedArray(width * height * 4);
+    for (const [x, value] of [[0, 10], [2, 200]] as const) {
+      const offset = (1 * width + x) * 4;
+      painted[offset] = value;
+      painted[offset + 3] = 255;
+    }
+    bleedChangedPixels(
+      painted,
+      committed,
+      0,
+      0,
+      width,
+      height,
+      width,
+      height,
+      coverage,
+      2
+    );
+    const gap = (1 * width + 1) * 4;
+    expect(painted[gap]).toBe(0);
+    expect(painted[gap + 3]).toBe(0);
+  });
 });

@@ -628,7 +628,8 @@ export class ViewportRenderer {
           (modifier): modifier is OutlineModifier =>
             modifier.type === 'outline' && modifier.enabled
         );
-        view.setOutline(outline ?? null);
+        // A base-cage outline would trace the unmirrored/unsubdivided half.
+        view.setOutline(cageEditing ? null : (outline ?? null));
       }
 
       const parent =
