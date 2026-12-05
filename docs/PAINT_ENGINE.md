@@ -49,7 +49,9 @@ Clone source controls belong in the Brush Inspector, not the Paint toolbar or a 
 
 ### Brush presets and dynamics
 
-Bundled presets set brush hardness, smoothing, spacing, noise, pressure response, tilt shaping, taper-in, and eraser/brush tool state. Pressure response is shared by radius, spacing, and optional opacity; minimum size floors the pressure response. Tilt shaping is an explicit toggle. Taper-in applies over a texture-pixel distance from the start of the stroke and is shared by pane and projection sampling.
+The Brush Inspector is intentionally compact: tool mode, brush preset, and the essentials Size, Opacity, Hardness, and Smoothing. Brush character settings — hardness defaults, spacing, noise, pressure response, tilt shaping, and taper — are edited in **Brush Studio**, a modal with a library and live test pad. Selecting a brush character never switches the active paint tool; tools remain on the Paint toolbar. The studio test pad uses the shared stroke sampler and stamp renderer, not a separate preview engine.
+
+Bundled brushes and user-authored custom brushes are app-level tools, persisted in localStorage rather than `.lpoli`. Custom brushes are validated, capped, and kept separate from project data. Brush character excludes color, size, and opacity; those remain live tool state. The studio exports a draft through Apply or saves it through the library, so Cancel never mutates the current brush. Pressure response is shared by radius, spacing, and optional opacity; minimum size floors the pressure response. Tilt shaping is explicit. Taper-in applies over a texture-pixel distance from the start of the stroke and is shared by pane and projection sampling.
 
 ### Brush size
 

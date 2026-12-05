@@ -1,5 +1,3 @@
-import type { PaintTool } from './types';
-
 /** Stable identity for one bundled brush preset. */
 export type BrushPresetId =
   | 'ink'
@@ -13,7 +11,6 @@ export type BrushPresetId =
 export interface BrushPreset {
   readonly id: BrushPresetId;
   readonly label: string;
-  readonly tool: PaintTool;
   readonly hardness: number;
   readonly smoothing: number;
   readonly spacing: number;
@@ -30,7 +27,6 @@ export const BRUSH_PRESETS: readonly BrushPreset[] = [
   {
     id: 'ink',
     label: 'Ink',
-    tool: 'brush',
     hardness: 1,
     smoothing: 0.08,
     spacing: 0.12,
@@ -44,7 +40,6 @@ export const BRUSH_PRESETS: readonly BrushPreset[] = [
   {
     id: 'soft',
     label: 'Soft',
-    tool: 'brush',
     hardness: 0.2,
     smoothing: 0.3,
     spacing: 0.2,
@@ -58,7 +53,6 @@ export const BRUSH_PRESETS: readonly BrushPreset[] = [
   {
     id: 'hard',
     label: 'Hard',
-    tool: 'brush',
     hardness: 1,
     smoothing: 0,
     spacing: 0.1,
@@ -72,7 +66,6 @@ export const BRUSH_PRESETS: readonly BrushPreset[] = [
   {
     id: 'tilt',
     label: 'Tilt',
-    tool: 'brush',
     hardness: 0.7,
     smoothing: 0.18,
     spacing: 0.15,
@@ -86,7 +79,6 @@ export const BRUSH_PRESETS: readonly BrushPreset[] = [
   {
     id: 'grain',
     label: 'Grain',
-    tool: 'brush',
     hardness: 0.55,
     smoothing: 0.12,
     spacing: 0.18,
@@ -100,7 +92,6 @@ export const BRUSH_PRESETS: readonly BrushPreset[] = [
   {
     id: 'eraser',
     label: 'Eraser',
-    tool: 'eraser',
     hardness: 0.75,
     smoothing: 0.15,
     spacing: 0.15,
@@ -112,8 +103,3 @@ export const BRUSH_PRESETS: readonly BrushPreset[] = [
     taperIn: 0
   }
 ];
-
-/** Find a bundled preset by id. */
-export function brushPreset(id: BrushPresetId): BrushPreset {
-  return BRUSH_PRESETS.find((preset) => preset.id === id) ?? BRUSH_PRESETS[0];
-}

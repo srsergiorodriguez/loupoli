@@ -110,6 +110,7 @@ const INITIAL_SNAPSHOT: EditorSnapshot = {
   paintTiltEnabled: true,
   paintTaperIn: 0,
   paintPreset: null,
+  paintBrushes: [],
   paintSpacing: 0.25,
   paintShapeFilled: true,
   paintGradient: 'linear',
@@ -932,8 +933,31 @@ export class EditorSession {
     this.runtime?.setPaintTaperIn(value);
   }
 
-  applyBrushPreset(id: import('../paint/presets').BrushPresetId): void {
+  applyBrushPreset(id: string): void {
     this.runtime?.applyBrushPreset(id);
+  }
+
+  clearPaintBrushPreset(): void {
+    this.runtime?.clearPaintBrushPreset();
+  }
+
+  applyPaintBrushDraft(
+    character: import('../paint/brushLibrary').BrushCharacter,
+    brushId: string | null
+  ): void {
+    this.runtime?.applyPaintBrushDraft(character, brushId);
+  }
+
+  savePaintBrush(
+    name: string,
+    character: import('../paint/brushLibrary').BrushCharacter,
+    id: string | null = null
+  ): string | null {
+    return this.runtime?.savePaintBrush(name, character, id) ?? null;
+  }
+
+  deletePaintBrush(id: string): void {
+    this.runtime?.deletePaintBrush(id);
   }
 
   setPaintSpacing(value: number): void {

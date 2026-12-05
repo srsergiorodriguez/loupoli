@@ -408,6 +408,7 @@ export interface EditorSnapshot {
   readonly paintTiltEnabled: boolean;
   readonly paintTaperIn: number;
   readonly paintPreset: string | null;
+  readonly paintBrushes: readonly import('../paint/brushLibrary').PaintBrushDefinition[];
   readonly paintSpacing: number;
   readonly paintShapeFilled: boolean;
   readonly paintGradient: PaintGradient;

@@ -152,7 +152,10 @@ import type { PaintBleedContext } from '../paint/bleed';
 import { ProjectedPaintSession } from '../paint/ProjectedPaintSession';
 import { paintPressure } from '../paint/types';
 import { hexToRgbColor, rgbToHex } from '../paint/color';
-import { brushPreset, type BrushPresetId } from '../paint/presets';
+import {
+  BrushLibrary,
+  type BrushCharacter
+} from '../paint/brushLibrary';
 import {
   drawTextureChecker,
   drawTexturePixelGrid,
@@ -884,7 +887,8 @@ export class EditorRuntime {
   private paintPressureMin = 0.35;
   private paintTiltEnabled = true;
   private paintTaperIn = 0;
-  private paintPreset: BrushPresetId | null = null;
+  private paintPreset: string | null = null;
+  private readonly brushLibrary = new BrushLibrary();
   private paintSpacing = DEFAULT_PAINT_SPACING;
   private paintShapeFilled = true;
   private paintGradient: PaintGradient = 'linear';
@@ -1313,6 +1317,7 @@ export class EditorRuntime {
       paintTiltEnabled: this.paintTiltEnabled,
       paintTaperIn: this.paintTaperIn,
       paintPreset: this.paintPreset,
+      paintBrushes: this.brushLibrary.list(),
       paintSpacing: this.paintSpacing,
       paintShapeFilled: this.paintShapeFilled,
       paintGradient: this.paintGradient,
@@ -5026,21 +5031,74 @@ export class EditorRuntime {
     this.publish();
   }
 
-  /** Apply one bundled brush preset. */
-  applyBrushPreset(id: BrushPresetId): void {
-    const preset = brushPreset(id);
-    this.paintTool = preset.tool;
-    this.paintHardness = preset.hardness;
-    this.paintSmoothing = preset.smoothing;
-    this.paintSpacing = preset.spacing;
-    this.paintNoise = preset.noise;
-    this.paintPressureCurve = preset.pressureCurve;
-    this.paintPressureMin = preset.pressureMin;
-    this.paintPressureOpacity = preset.pressureOpacity;
-    this.paintTiltEnabled = preset.tiltEnabled;
-    this.paintTaperIn = preset.taperIn;
-    this.paintPreset = id;
+  /** Select a built-in or custom brush and apply its character. */
+  applyBrushPreset(id: string): void {
+    const brush = this.brushLibrary.get(id);
+    if (!brush) {
+      return;
+    }
+    this.applyBrushCharacter(brush);
+    // Tool selection belongs to the Paint toolbar; a brush character must not
+    // silently switch the active drawing tool.
+    this.paintPreset = brush.id;
     this.publish();
+  }
+
+  /** Leave the current character as an unsaved Custom brush. */
+  clearPaintBrushPreset(): void {
+    if (this.paintPreset === null) {
+      return;
+    }
+    this.paintPreset = null;
+    this.publish();
+  }
+
+  /** Apply an unsaved brush draft to the current session. */
+  applyPaintBrushDraft(character: BrushCharacter, brushId: string | null): void {
+    this.applyBrushCharacter(character);
+    this.paintPreset =
+      brushId !== null && this.brushLibrary.get(brushId) ? brushId : null;
+    this.publish();
+  }
+
+  /** Save a custom brush and make it active. */
+  savePaintBrush(
+    name: string,
+    character: BrushCharacter,
+    id: string | null = null
+  ): string | null {
+    try {
+      const brush = this.brushLibrary.saveCustom(id, name, character);
+      this.applyBrushCharacter(brush);
+      this.paintPreset = brush.id;
+      this.publish();
+      return brush.id;
+    } catch (error) {
+      this.notify('error', 'Brush save failed', this.errorMessage(error));
+      return null;
+    }
+  }
+
+  /** Delete a custom brush; the current character stays as Custom. */
+  deletePaintBrush(id: string): void {
+    if (!this.brushLibrary.removeCustom(id)) {
+      return;
+    }
+    if (this.paintPreset === id) {
+      this.paintPreset = null;
+    }
+    this.publish();
+  }
+  private applyBrushCharacter(character: BrushCharacter): void {
+    this.paintHardness = Math.min(1, Math.max(0, character.hardness));
+    this.paintSmoothing = Math.min(0.96, Math.max(0, character.smoothing));
+    this.paintSpacing = Math.min(2, Math.max(0.02, character.spacing));
+    this.paintNoise = Math.min(1, Math.max(0, character.noise));
+    this.paintPressureCurve = Math.min(4, Math.max(0.2, character.pressureCurve));
+    this.paintPressureMin = Math.min(0.95, Math.max(0, character.pressureMin));
+    this.paintPressureOpacity = character.pressureOpacity === true;
+    this.paintTiltEnabled = character.tiltEnabled !== false;
+    this.paintTaperIn = Math.round(Math.min(256, Math.max(0, character.taperIn)));
   }
 
   setPaintSpacing(value: number): void {

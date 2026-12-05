@@ -4,7 +4,6 @@
   import type { IconName } from '../Icons/types';
   import IconButton from '../Primitives/IconButton.svelte';
   import Switch from '../Primitives/Switch.svelte';
-  import { BRUSH_PRESETS } from '../../paint/presets';
   import Vector3Field from '../Primitives/Vector3Field.svelte';
   import Vector3LengthField from '../Primitives/Vector3LengthField.svelte';
   import Vector3Readout from '../Primitives/Vector3Readout.svelte';
@@ -13,10 +12,6 @@
   import NumberField from '../Primitives/NumberField.svelte';
   import SliderField from '../Primitives/SliderField.svelte';
   import SliderNumberField from '../Primitives/SliderNumberField.svelte';
-  import {
-    MAX_PAINT_SPACING,
-    MIN_PAINT_SPACING
-  } from '../../paint/types';
   import SelectField from '../Primitives/SelectField.svelte';
   import ColorField from '../Primitives/ColorField.svelte';
   import ActionButton from '../Primitives/ActionButton.svelte';
@@ -31,6 +26,7 @@
   import InlineNameField from '../Primitives/InlineNameField.svelte';
   import ScatterDialog from './ScatterDialog.svelte';
   import SubdivideDialog from './SubdivideDialog.svelte';
+  import BrushStudioDialog from '../Paint/BrushStudioDialog.svelte';
   import OutlinerRow from '../Primitives/OutlinerRow.svelte';
   import {
     defaultInspectorOpen,
@@ -126,6 +122,7 @@
   const scatterCapable = $derived(scatterNodes.length >= 2);
   let scatterOpen = $state(false);
   let subdivideOpen = $state(false);
+  let brushStudioOpen = $state(false);
   let subdivideCuts = $state(1);
   let subdivideSmoothness = $state(0);
   const subdivideSummary = $derived.by(() => {
@@ -500,6 +497,26 @@
   const canEdit3d = $derived(session.can('edit3d'));
 
   const paintCloneSource = $derived(session.snapshot.paintCloneSource);
+  const paintBrushes = $derived(session.snapshot.paintBrushes);
+  const brushOptions = $derived([
+    { value: '', label: 'Custom' },
+    ...paintBrushes.map((brush) => ({
+      value: brush.id,
+      label: brush.builtIn ? brush.name : `${brush.name} · Custom`
+    }))
+  ]);
+  const paintTool = $derived(session.snapshot.paintTool);
+  const brushHasCharacter = $derived(
+    paintTool === 'brush' ||
+      paintTool === 'eraser' ||
+      paintTool === 'clone' ||
+      paintTool === 'line' ||
+      paintTool === 'rectangle' ||
+      paintTool === 'ellipse'
+  );
+  const brushShowsSmoothing = $derived(
+    paintTool === 'brush' || paintTool === 'eraser' || paintTool === 'clone'
+  );
   const paintToolLabel = $derived(
     session.snapshot.paintTool === 'brush'
       ? 'Brush'
@@ -2827,152 +2844,118 @@
         onToggle={(open) => setSection('brush', open)}
       >
         <div class="module-body brush-body">
-          {#if session.snapshot.paintTool === 'brush' || session.snapshot.paintTool === 'eraser'}
-            <div class="brush-group">
-              <span class="brush-group-title">Presets</span>
-              <div class="brush-presets" role="group" aria-label="Brush presets">
-                {#each BRUSH_PRESETS as preset (preset.id)}
-                  <ActionButton
-                    label={preset.label}
-                    active={session.snapshot.paintPreset === preset.id}
-                    onActivate={() => session.applyBrushPreset(preset.id)}
-                  />
-                {/each}
-              </div>
-            </div>
-          {/if}
-
-          {#if session.snapshot.paintTool === 'clone'}
-            <div class="brush-group">
-              <span class="brush-group-title">Clone source</span>
-              {#if paintCloneSource}
-                <p class="hint">
-                  Source U {(paintCloneSource.u * 100).toFixed(1)}% · V {(paintCloneSource.v * 100).toFixed(1)}%. Alt-click resets.
-                </p>
-                <ActionRow>
+          {#if paintTool === 'fill'}
+            <p class="hint">Fill uses the current color and alpha.</p>
+          {:else}
+            {#if paintTool === 'clone'}
+              <div class="brush-group">
+                <span class="brush-group-title">Mode</span>
+                {#if paintCloneSource}
+                  <p class="hint">
+                    Source U {(paintCloneSource.u * 100).toFixed(1)}% · V {(paintCloneSource.v * 100).toFixed(1)}%. Alt-click resets.
+                  </p>
                   <ActionButton
                     label="Clear source"
                     onActivate={() => session.clearPaintCloneSource()}
                   />
+                {:else}
+                  <p class="hint">Click a source in the texture or 3D viewport.</p>
+                {/if}
+              </div>
+            {:else if paintTool === 'gradient'}
+              <div class="brush-group">
+                <span class="brush-group-title">Mode</span>
+                <SelectField
+                  label="Gradient"
+                  value={session.snapshot.paintGradient}
+                  options={[
+                    { value: 'linear', label: 'Linear' },
+                    { value: 'radial', label: 'Radial' }
+                  ]}
+                  onChange={(value) =>
+                    session.setPaintGradient(value as 'linear' | 'radial')}
+                />
+              </div>
+            {:else if paintTool === 'rectangle' || paintTool === 'ellipse'}
+              <div class="brush-group">
+                <span class="brush-group-title">Mode</span>
+                <ActionButton
+                  label={session.snapshot.paintShapeFilled ? 'Filled shape' : 'Outline shape'}
+                  icon="rectangle"
+                  active={session.snapshot.paintShapeFilled}
+                  onActivate={() =>
+                    session.setPaintShapeFilled(!session.snapshot.paintShapeFilled)}
+                />
+              </div>
+            {/if}
+
+            {#if brushHasCharacter}
+              <div class="brush-group">
+                <span class="brush-group-title">Brush</span>
+                <SelectField
+                  label="Brush preset"
+                  value={session.snapshot.paintPreset ?? ''}
+                  options={brushOptions}
+                  onChange={(value) => {
+                    if (value === '') {
+                      session.clearPaintBrushPreset();
+                    } else {
+                      session.applyBrushPreset(value);
+                    }
+                  }}
+                />
+                <ActionRow>
+                  <ActionButton
+                    label="Edit brush…"
+                    icon="brush"
+                    onActivate={() => (brushStudioOpen = true)}
+                  />
                 </ActionRow>
-              {:else}
-                <p class="hint">
-                  Click a source in the texture or 3D viewport.
-                </p>
-              {/if}
-            </div>
-          {/if}
-          <div class="brush-group">
-            <span class="brush-group-title">Tip</span>
-            <SliderNumberField
-              label="Size"
-              value={session.snapshot.uvBrushSize}
-              min={1}
-              max={512}
-              step={1}
-              precision={0}
-              unit="texels"
-              onChange={(value) => session.setUvBrushSize(value)}
-            />
-            <SliderField
-              label="Opacity"
-              value={session.snapshot.uvBrushOpacity}
-              percent
-              onChange={(value) => session.setUvBrushOpacity(value)}
-            />
-            <SliderField
-              label="Hardness"
-              value={session.snapshot.paintHardness}
-              onChange={(value) => session.setPaintHardness(value)}
-            />
-            <SliderField
-              label="Spacing"
-              value={session.snapshot.paintSpacing}
-              min={MIN_PAINT_SPACING}
-              max={MAX_PAINT_SPACING}
-              step={0.01}
-              percent
-              onChange={(value) => session.setPaintSpacing(value)}
-            />
-          </div>
-
-          <div class="brush-group">
-            <span class="brush-group-title">Dynamics</span>
-            <SliderField
-              label="Pressure curve"
-              value={session.snapshot.paintPressureCurve}
-              min={0.2}
-              max={4}
-              step={0.05}
-              precision={2}
-              onChange={(value) => session.setPaintPressureCurve(value)}
-            />
-            <SliderField
-              label="Min size"
-              value={session.snapshot.paintPressureMin}
-              min={0}
-              max={0.95}
-              step={0.01}
-              percent
-              onChange={(value) => session.setPaintPressureMin(value)}
-            />
-            <Switch
-              label="Pressure affects opacity"
-              description="Off keeps a 100% brush opaque at every pressure; size and tilt still respond."
-              checked={session.snapshot.paintPressureOpacity}
-              onChange={(value) => session.setPaintPressureOpacity(value)}
-            />
-            <Switch
-              label="Tilt shapes stamp"
-              description="Use Pencil tilt to flatten the brush into an ellipse."
-              checked={session.snapshot.paintTiltEnabled}
-              onChange={(value) => session.setPaintTiltEnabled(value)}
-            />
-          </div>
-
-          <div class="brush-group">
-            <span class="brush-group-title">Stroke</span>
-            <SliderField
-              label="Smoothing"
-              value={session.snapshot.paintSmoothing}
-              onChange={(value) => session.setPaintSmoothing(value)}
-            />
-            <SliderField
-              label="Noise"
-              value={session.snapshot.paintNoise}
-              onChange={(value) => session.setPaintNoise(value)}
-            />
-            <SliderField
-              label="Taper in (texels)"
-              value={session.snapshot.paintTaperIn}
-              min={0}
-              max={256}
-              step={1}
-              precision={0}
-              onChange={(value) => session.setPaintTaperIn(value)}
-            />
-          </div>
-
-          {#if session.snapshot.paintTool === 'gradient'}
-            <SelectField
-              label="Type"
-              value={session.snapshot.paintGradient}
-              options={[
-                { value: 'linear', label: 'Linear' },
-                { value: 'radial', label: 'Radial' }
-              ]}
-              onChange={(value) =>
-                session.setPaintGradient(value as 'linear' | 'radial')}
-            />
-          {/if}
-          {#if session.snapshot.paintTool === 'rectangle' || session.snapshot.paintTool === 'ellipse'}
-            <ActionButton
-              label={session.snapshot.paintShapeFilled ? 'Filled shape' : 'Outline shape'}
-              icon="rectangle"
-              active={session.snapshot.paintShapeFilled}
-              onActivate={() =>
-                session.setPaintShapeFilled(!session.snapshot.paintShapeFilled)}
-            />
+                <SliderNumberField
+                  label="Size"
+                  value={session.snapshot.uvBrushSize}
+                  min={1}
+                  max={512}
+                  step={1}
+                  precision={0}
+                  unit="texels"
+                  onChange={(value) => session.setUvBrushSize(value)}
+                />
+                <SliderField
+                  label="Opacity"
+                  value={session.snapshot.uvBrushOpacity}
+                  percent
+                  onChange={(value) => session.setUvBrushOpacity(value)}
+                />
+                <SliderField
+                  label="Hardness"
+                  value={session.snapshot.paintHardness}
+                  percent
+                  onChange={(value) => session.setPaintHardness(value)}
+                />
+                {#if brushShowsSmoothing}
+                  <SliderField
+                    label="Smoothing"
+                    value={session.snapshot.paintSmoothing}
+                    min={0}
+                    max={0.96}
+                    step={0.01}
+                    precision={2}
+                    onChange={(value) => session.setPaintSmoothing(value)}
+                  />
+                {/if}
+              </div>
+            {:else}
+              <div class="brush-group">
+                <span class="brush-group-title">Paint</span>
+                <SliderField
+                  label="Opacity"
+                  value={session.snapshot.uvBrushOpacity}
+                  percent
+                  onChange={(value) => session.setUvBrushOpacity(value)}
+                />
+              </div>
+            {/if}
           {/if}
         </div>
       </InspectorSection>
@@ -4070,6 +4053,13 @@
   />
 {/if}
 
+{#if brushStudioOpen}
+  <BrushStudioDialog
+    {session}
+    onClose={() => (brushStudioOpen = false)}
+  />
+{/if}
+
 
 <style>
   .inspector {
@@ -4248,17 +4238,6 @@
     font-size: var(--text-2xs);
     letter-spacing: var(--tracking-label);
     text-transform: uppercase;
-  }
-
-  .brush-presets {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: var(--space-1);
-  }
-
-  .brush-presets :global(.action-button) {
-    width: 100%;
-    padding: 0 var(--space-1);
   }
 
   .space-label {
