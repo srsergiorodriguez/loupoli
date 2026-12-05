@@ -57,7 +57,11 @@ export type CommandId =
   | 'paint.rectangle'
   | 'paint.ellipse'
   | 'paint.gradient'
-  | 'paint.fill';
+  | 'paint.fill'
+  | 'paint.sizeDown'
+  | 'paint.sizeUp'
+  | 'paint.hardnessDown'
+  | 'paint.hardnessUp';
 
 /** One command's presentation and ownership metadata. */
 /** One keyboard binding attached to a command. */
@@ -130,7 +134,11 @@ const definitions: Record<CommandId, Omit<CommandDefinition, 'id'>> = {
   'paint.rectangle': { label: 'Rectangle', scope: 'paint', presentation: 'icon', bindings: [{ key: 'r' }] },
   'paint.ellipse': { label: 'Ellipse', scope: 'paint', presentation: 'icon', bindings: [{ key: 'o' }] },
   'paint.gradient': { label: 'Gradient', scope: 'paint', presentation: 'icon', bindings: [{ key: 'g' }] },
-  'paint.fill': { label: 'Fill', scope: 'paint', presentation: 'icon', bindings: [{ key: 'f' }] }
+  'paint.fill': { label: 'Fill', scope: 'paint', presentation: 'icon', bindings: [{ key: 'f' }] },
+  'paint.sizeDown': { label: 'Decrease brush size', scope: 'paint', presentation: 'text', bindings: [{ key: '[', shift: false }] },
+  'paint.sizeUp': { label: 'Increase brush size', scope: 'paint', presentation: 'text', bindings: [{ key: ']', shift: false }] },
+  'paint.hardnessDown': { label: 'Decrease brush hardness', scope: 'paint', presentation: 'text', bindings: [{ key: '[', shift: true }] },
+  'paint.hardnessUp': { label: 'Increase brush hardness', scope: 'paint', presentation: 'text', bindings: [{ key: ']', shift: true }] }
 };
 
 /** Canonical mapping from mesh action kind to its registered command. */

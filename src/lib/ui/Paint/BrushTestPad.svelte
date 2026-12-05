@@ -40,7 +40,7 @@
     colorAlpha,
     secondaryColor: color,
     secondaryColorAlpha: colorAlpha,
-    radius: Math.max(1, Math.min(128, size / 2)),
+    radius: Math.max(1, Math.min(512, size / 2)),
     opacity,
     hardness: character.hardness,
     smoothing: character.smoothing,
@@ -158,6 +158,36 @@
     }
   }
 
+  function pressureRamp(): void {
+    if (activePointer !== null || width <= 0 || height <= 0) {
+      return;
+    }
+    clearCanvas();
+    random = strokeRandom(41);
+    const ramp = new StrokeSampler({
+      ...settings,
+      random
+    });
+    const first: PaintSample = {
+      x: width * 0.08,
+      y: height * 0.62,
+      pressure: 0.06
+    };
+    paintDabs(ramp.begin(first));
+    const samples = 36;
+    for (let index = 1; index <= samples; index += 1) {
+      const t = index / samples;
+      paintDabs(
+        ramp.add({
+          x: width * (0.08 + t * 0.84),
+          y: height * (0.62 - Math.sin(t * Math.PI) * 0.28),
+          pressure: 0.06 + t * 0.94
+        })
+      );
+    }
+    paintDabs(ramp.finish());
+  }
+
   function clear(): void {
     clearCanvas();
   }
@@ -185,7 +215,10 @@
   ></canvas>
   <div class="test-pad-bar">
     <span>Test stroke</span>
-    <button type="button" onclick={clear}>Clear</button>
+    <div class="test-actions">
+      <button type="button" onclick={pressureRamp}>Pressure test</button>
+      <button type="button" onclick={clear}>Clear</button>
+    </div>
   </div>
 </div>
 
@@ -225,8 +258,14 @@
     pointer-events: none;
   }
 
+  .test-actions {
+    display: flex;
+    gap: var(--space-1);
+    pointer-events: auto;
+  }
+
   .test-pad-bar button {
-    min-height: 24px;
+    min-height: var(--control-h);
     padding: 0 var(--space-2);
     border: var(--hairline) solid var(--border-subtle);
     border-radius: var(--radius-xs);
@@ -235,5 +274,11 @@
     font: inherit;
     pointer-events: auto;
     cursor: pointer;
+  }
+
+  @media (pointer: coarse) {
+    .test-pad-bar button {
+      min-height: var(--hit-min);
+    }
   }
 </style>

@@ -83,6 +83,14 @@ describe('command registry', () => {
     expect(commandForKeyboardEvent(key('d', { metaKey: true }))).toBe(
       'edit.duplicate'
     );
+    expect(commandForKeyboardEvent(key('['))).toBe('paint.sizeDown');
+    expect(commandForKeyboardEvent(key(']'))).toBe('paint.sizeUp');
+    expect(commandForKeyboardEvent(key('[', { shiftKey: true }))).toBe(
+      'paint.hardnessDown'
+    );
+    expect(commandForKeyboardEvent(key(']', { shiftKey: true }))).toBe(
+      'paint.hardnessUp'
+    );
   });
 
   it('registers the Paint clone stamp tool and shortcut', () => {
@@ -156,7 +164,11 @@ describe('command registry', () => {
       'uv.axisV',
       'uv.fine',
       'uv.fit',
-      'uv.clamp'
+      'uv.clamp',
+      'paint.sizeDown',
+      'paint.sizeUp',
+      'paint.hardnessDown',
+      'paint.hardnessUp'
     ];
     for (const id of ids) {
       expect(command(id).id).toBe(id);

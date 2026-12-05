@@ -231,6 +231,7 @@ export const DOCUMENTATION: readonly DocumentationPage[] = [
           'Selection Bar: Face, Island, Rectangle, or Lasso; click/drag in the texture or model viewport. With Subdivision, the domain badge shows whether the current workspace edits the cage or displays the result.',
           'Paint tools: always clipped to the active texture selection; All/None/Multi stay in the Selection Bar',
           'Brush Studio: Edit brush… opens the character editor, test pad, and built-in/custom library; selecting a brush does not switch paint tools',
+          '[: decrease brush size; ]: increase brush size; Shift+[: decrease hardness; Shift+]: increase hardness (Paint canvas focused)',
           'Invert selection / Frame selection: Selection Inspector',
           'C: Clone stamp; click/tap once to set source, then paint to clone',
           'Left drag: paint when no selection mode is active; middle/right drag: pan the texture pane',

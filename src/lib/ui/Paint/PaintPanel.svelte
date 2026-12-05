@@ -9,6 +9,7 @@
   import NumberField from '../Primitives/NumberField.svelte';
   import { paintPressure, type PaintSample } from '../../paint/types';
   import { paintBounds } from '../../texture/paintView';
+  import { commandForKeyboardEvent } from '../../input/commands';
 
   /** Session projection for the dedicated texture-paint workspace. */
   interface Props {
@@ -1302,6 +1303,23 @@
     if (event.key === 'Escape' && session.snapshot.paintSelectionMode) {
       event.preventDefault();
       session.setPaintSelectionMode(null);
+      return;
+    }
+    const brushCommand = commandForKeyboardEvent(event);
+    if (brushCommand === 'paint.sizeDown' || brushCommand === 'paint.sizeUp') {
+      event.preventDefault();
+      const direction = brushCommand === 'paint.sizeDown' ? -1 : 1;
+      session.setUvBrushSize(
+        Math.min(512, Math.max(1, session.snapshot.uvBrushSize + direction))
+      );
+      return;
+    }
+    if (brushCommand === 'paint.hardnessDown' || brushCommand === 'paint.hardnessUp') {
+      event.preventDefault();
+      const direction = brushCommand === 'paint.hardnessDown' ? -1 : 1;
+      session.setPaintHardness(
+        Math.min(1, Math.max(0, session.snapshot.paintHardness + direction * 0.05))
+      );
       return;
     }
     const paintKey: Record<string, 'brush' | 'eraser' | 'clone' | 'line' | 'rectangle' | 'ellipse' | 'gradient' | 'fill'> = {

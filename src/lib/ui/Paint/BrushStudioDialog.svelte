@@ -448,6 +448,12 @@
     font-size: var(--text-2xs);
   }
 
+  @media (pointer: coarse) {
+    .library-row {
+      min-height: var(--hit-min);
+    }
+  }
+
   .library-empty {
     margin: 0;
     padding: var(--space-1) var(--space-2);
