@@ -6262,9 +6262,18 @@ export class EditorRuntime {
       return [];
     }
     const evaluated = node.getEvaluatedMesh();
-    const evaluatedFaces = new Set<number>(
-      this.renderer.lassoSelect('face', polygon)
-    );
+    const evaluatedFaces = new Set<number>();
+    for (const face of this.renderer.lassoSelect('face', polygon)) {
+      const center = this.renderer.faceCenterClient(face);
+      const visible =
+        center === null
+          ? null
+          : this.renderer.pickFaceAcrossScene(center.x, center.y);
+      // Reject faces whose centroid is hidden by another scene object.
+      if (visible === null || visible.nodeId === node.id) {
+        evaluatedFaces.add(face);
+      }
+    }
     let minX = Infinity;
     let minY = Infinity;
     let maxX = -Infinity;
@@ -6284,9 +6293,9 @@ export class EditorRuntime {
         if (!this.pointInPolygon(x, y, polygon)) {
           continue;
         }
-        const face = this.renderer.pickFace(x, y);
-        if (face !== null) {
-          evaluatedFaces.add(face);
+        const hit = this.renderer.pickFaceAcrossScene(x, y);
+        if (hit !== null && hit.nodeId === node.id) {
+          evaluatedFaces.add(hit.face);
         }
       }
     }

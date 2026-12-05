@@ -1240,19 +1240,64 @@ export class MeshNodeView {
     camera: Camera,
     canvas: HTMLCanvasElement
   ): number | null {
+    return this.pickFaceWithDistance(clientX, clientY, camera, canvas)?.face ?? null;
+  }
+
+  /** Pick the frontmost face and its camera distance for scene-depth tests. */
+  pickFaceWithDistance(
+    clientX: number,
+    clientY: number,
+    camera: Camera,
+    canvas: HTMLCanvasElement
+  ): { face: number; distance: number } | null {
     if (!this.setRayFromPointer(clientX, clientY, camera, canvas)) {
       return null;
     }
     this.group.updateMatrixWorld(true);
     const intersections = this.raycaster.intersectObject(this.pickingMesh, false);
-    if (intersections.length === 0) {
+    const hit = intersections[0];
+    if (!hit || hit.faceIndex === undefined || hit.faceIndex === null) {
       return null;
     }
-    const triangle = intersections[0].faceIndex;
-    if (triangle === undefined || triangle === null) {
+    const face = this.mesh.faceFromRenderTriangle(hit.faceIndex);
+    if (face < 0) {
       return null;
     }
-    return this.mesh.faceFromRenderTriangle(triangle);
+    return { face, distance: hit.distance };
+  }
+
+  /** Project one face centroid into client coordinates for selection tests. */
+  faceCenterClient(
+    face: number,
+    camera: Camera,
+    canvas: HTMLCanvasElement
+  ): { x: number; y: number } | null {
+    if (face < 0 || face >= this.mesh.faceCount) {
+      return null;
+    }
+    const rect = canvas.getBoundingClientRect();
+    let x = 0;
+    let y = 0;
+    let count = 0;
+    const start = this.mesh.faceHalfEdge[face];
+    let halfEdge = start;
+    do {
+      const point = this.projectVertex(
+        this.mesh.heOrigin[halfEdge],
+        camera,
+        rect
+      );
+      if (point) {
+        x += point.x;
+        y += point.y;
+        count += 1;
+      }
+      halfEdge = this.mesh.heNext[halfEdge];
+    } while (halfEdge !== start);
+    if (count === 0) {
+      return null;
+    }
+    return { x: rect.left + x / count, y: rect.top + y / count };
   }
 
   /**

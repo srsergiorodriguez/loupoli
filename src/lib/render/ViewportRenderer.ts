@@ -1964,6 +1964,38 @@ export class ViewportRenderer {
     );
   }
 
+  /** Pick the frontmost face across visible scene objects. */
+  pickFaceAcrossScene(
+    clientX: number,
+    clientY: number
+  ): { nodeId: string; face: number; distance: number } | null {
+    let best: { nodeId: string; face: number; distance: number } | null = null;
+    for (const [nodeId, view] of this.nodeViews) {
+      if (view.node.reference || !view.group.visible) {
+        continue;
+      }
+      const hit = view.pickFaceWithDistance(
+        clientX,
+        clientY,
+        this.cameraRig.camera,
+        this.canvas
+      );
+      if (hit && (best === null || hit.distance < best.distance)) {
+        best = { nodeId, face: hit.face, distance: hit.distance };
+      }
+    }
+    return best;
+  }
+
+  /** Project the active view's face centroid into client coordinates. */
+  faceCenterClient(face: number): { x: number; y: number } | null {
+    const view = this.activeView();
+    if (!view) {
+      return null;
+    }
+    return view.faceCenterClient(face, this.cameraRig.camera, this.canvas);
+  }
+
   /** Pick the frontmost face on the active node. */
   pickFace(clientX: number, clientY: number): number | null {
     const view = this.activeView();
