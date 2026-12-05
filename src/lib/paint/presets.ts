@@ -91,7 +91,7 @@ export const BRUSH_PRESETS: readonly BrushPreset[] = [
   },
   {
     id: 'eraser',
-    label: 'Eraser',
+    label: 'Eraser tip',
     hardness: 0.75,
     smoothing: 0.15,
     spacing: 0.15,

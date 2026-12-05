@@ -224,7 +224,15 @@ export function commandShortcutReference(): readonly ShortcutReferenceEntry[] {
 
 function bindingMatches(binding: KeyBinding, event: KeyboardEvent): boolean {
   const key = event.key.toLowerCase();
-  if (key !== binding.key) {
+  // Shifted bracket keys often arrive as `{` and `}`; fall back to the
+  // physical key so size/hardness bindings remain layout-robust.
+  const codeKey =
+    event.code === 'BracketLeft'
+      ? '['
+      : event.code === 'BracketRight'
+        ? ']'
+        : key;
+  if (key !== binding.key && codeKey !== binding.key) {
     return false;
   }
   const mod = event.metaKey || event.ctrlKey;

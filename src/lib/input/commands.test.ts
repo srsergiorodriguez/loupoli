@@ -91,6 +91,16 @@ describe('command registry', () => {
     expect(commandForKeyboardEvent(key(']', { shiftKey: true }))).toBe(
       'paint.hardnessUp'
     );
+    expect(
+      commandForKeyboardEvent(
+        key('{', { shiftKey: true, code: 'BracketLeft' })
+      )
+    ).toBe('paint.hardnessDown');
+    expect(
+      commandForKeyboardEvent(
+        key('}', { shiftKey: true, code: 'BracketRight' })
+      )
+    ).toBe('paint.hardnessUp');
   });
 
   it('registers the Paint clone stamp tool and shortcut', () => {

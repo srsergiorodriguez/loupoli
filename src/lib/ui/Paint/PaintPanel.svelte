@@ -28,6 +28,8 @@
   let brushX = $state(0);
   let brushY = $state(0);
   let brushVisible = $state(false);
+  let brushReading = $state<{ label: string; value: string } | null>(null);
+  let brushReadingTimer = 0;
   let brushAspect = $state(1);
   let brushAngle = $state(0);
   let panning = false;
@@ -283,11 +285,20 @@
   });
 
   onDestroy(() => {
+    window.clearTimeout(brushReadingTimer);
     discardPaintSamples();
     cancelSelectionGesture();
     detachPointer();
     detachTouchTracking();
   });
+
+  function showBrushReading(label: string, value: string): void {
+    window.clearTimeout(brushReadingTimer);
+    brushReading = { label, value };
+    brushReadingTimer = window.setTimeout(() => {
+      brushReading = null;
+    }, 1200);
+  }
 
   function schedulePaintFrame(): void {
     if (paintFrame !== 0) {
@@ -1309,17 +1320,23 @@
     if (brushCommand === 'paint.sizeDown' || brushCommand === 'paint.sizeUp') {
       event.preventDefault();
       const direction = brushCommand === 'paint.sizeDown' ? -1 : 1;
-      session.setUvBrushSize(
-        Math.min(512, Math.max(1, session.snapshot.uvBrushSize + direction))
+      const nextSize = Math.min(
+        512,
+        Math.max(1, session.snapshot.uvBrushSize + direction)
       );
+      session.setUvBrushSize(nextSize);
+      showBrushReading('Size', `${nextSize} texels`);
       return;
     }
     if (brushCommand === 'paint.hardnessDown' || brushCommand === 'paint.hardnessUp') {
       event.preventDefault();
       const direction = brushCommand === 'paint.hardnessDown' ? -1 : 1;
-      session.setPaintHardness(
-        Math.min(1, Math.max(0, session.snapshot.paintHardness + direction * 0.05))
+      const nextHardness = Math.min(
+        1,
+        Math.max(0, session.snapshot.paintHardness + direction * 0.05)
       );
+      session.setPaintHardness(nextHardness);
+      showBrushReading('Hardness', `${Math.round(nextHardness * 100)}%`);
       return;
     }
     const paintKey: Record<string, 'brush' | 'eraser' | 'clone' | 'line' | 'rectangle' | 'ellipse' | 'gradient' | 'fill'> = {
@@ -1485,6 +1502,12 @@
       onwheel={wheel}
       oncontextmenu={(event) => event.preventDefault()}
     ></canvas>
+    {#if brushReading}
+      <div class="brush-reading" aria-live="polite">
+        <span>{brushReading.label}</span>
+        <strong>{brushReading.value}</strong>
+      </div>
+    {/if}
     {#if selecting && paintSelectionMode === 'rectangle' && selectionStart && selectionCurrent}
       <svg class="paint-marquee-overlay" aria-hidden="true">
         <rect
@@ -1580,6 +1603,32 @@
 
   .paint-canvas.selection-mode {
     cursor: crosshair;
+  }
+
+  .brush-reading {
+    position: absolute;
+    z-index: 4;
+    top: var(--space-3);
+    left: 50%;
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-2);
+    padding: var(--space-1) var(--space-3);
+    border: var(--hairline) solid var(--border-subtle);
+    border-radius: var(--radius-pill);
+    background: var(--bg-panel);
+    color: var(--text-tertiary);
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    pointer-events: none;
+    transform: translateX(-50%);
+    -webkit-backdrop-filter: blur(var(--blur-panel));
+    backdrop-filter: blur(var(--blur-panel));
+  }
+
+  .brush-reading strong {
+    color: var(--text-primary);
+    font-weight: var(--weight-medium);
   }
 
   .paint-marquee-overlay {

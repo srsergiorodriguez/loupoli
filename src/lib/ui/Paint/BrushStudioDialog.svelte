@@ -186,6 +186,7 @@
         <span>Library</span>
         <span class="library-count">{brushes.length}</span>
       </div>
+      <div class="library-list">
       <div class="library-group">
         <span class="library-label">Built-in</span>
         {#each builtIns as brush (brush.id)}
@@ -217,6 +218,7 @@
             </button>
           {/each}
         {/if}
+      </div>
       </div>
       <div class="library-actions">
         <ActionButton label="New" icon="plus" onActivate={startNew} />
@@ -357,7 +359,7 @@
     <ActionButton label="Reset" icon="undo" onActivate={resetDraft} />
     <ActionButton
       label={selectedBrush?.builtIn ? 'Save as new brush' : 'Save brush'}
-      icon="checker"
+      icon="save"
       disabled={!dirty}
       onActivate={save}
     />
@@ -399,6 +401,15 @@
     color: var(--text-tertiary);
     font-family: var(--font-mono);
     font-weight: var(--weight-regular);
+  }
+
+  .library-list {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-height: 0;
+    overflow-y: auto;
+    gap: var(--space-3);
   }
 
   .library-group {
@@ -530,10 +541,15 @@
     }
 
     .brush-library {
+      max-height: 34dvh;
       padding-right: 0;
       border-right: 0;
       border-bottom: var(--hairline) solid var(--border-subtle);
       padding-bottom: var(--space-2);
+    }
+
+    .library-list {
+      overflow-y: auto;
     }
 
     .library-group {
