@@ -32,6 +32,7 @@
   let height = $state(0);
   let sampler: StrokeSampler | null = null;
   let activePointer: number | null = null;
+  let previewMode = $state(true);
   let random = strokeRandom(17);
 
   const settings = $derived({
@@ -125,6 +126,10 @@
     if (activePointer !== null || event.button !== 0) {
       return;
     }
+    if (previewMode) {
+      previewMode = false;
+      clearCanvas();
+    }
     canvas.setPointerCapture(event.pointerId);
     activePointer = event.pointerId;
     random = strokeRandom(Math.floor(Math.random() * 0x7fffffff));
@@ -158,39 +163,77 @@
     }
   }
 
-  function pressureRamp(): void {
+  /**
+   * Draw a deterministic curved sample that exercises the brush's pressure
+   * response, spacing, smoothing, taper, and tilt over a full stroke.
+   */
+  function drawSample(): void {
     if (activePointer !== null || width <= 0 || height <= 0) {
       return;
     }
     clearCanvas();
     random = strokeRandom(41);
-    const ramp = new StrokeSampler({
+    const sample = new StrokeSampler({
       ...settings,
       random
     });
-    const first: PaintSample = {
-      x: width * 0.08,
-      y: height * 0.62,
-      pressure: 0.06
-    };
-    paintDabs(ramp.begin(first));
-    const samples = 36;
-    for (let index = 1; index <= samples; index += 1) {
-      const t = index / samples;
-      paintDabs(
-        ramp.add({
-          x: width * (0.08 + t * 0.84),
-          y: height * (0.62 - Math.sin(t * Math.PI) * 0.28),
-          pressure: 0.06 + t * 0.94
-        })
+    const bezier = (a: number, b: number, c: number, d: number, t: number): number => {
+      const inverse = 1 - t;
+      return (
+        inverse ** 3 * a +
+        3 * inverse ** 2 * t * b +
+        3 * inverse * t ** 2 * c +
+        t ** 3 * d
       );
+    };
+    const pointAt = (t: number): PaintSample => {
+      // Two cubic segments make a readable S with continuous direction at the
+      // midpoint. Pressure rises to the center and falls at both ends so both
+      // pressure size and taper are visible without a test stroke.
+      const first = t <= 0.5;
+      const local = first ? t * 2 : (t - 0.5) * 2;
+      const x0 = first ? 0.78 : 0.5;
+      const y0 = first ? 0.16 : 0.5;
+      const x1 = first ? 0.35 : 0.75;
+      const y1 = first ? 0.08 : 0.66;
+      const x2 = first ? 0.25 : 0.68;
+      const y2 = first ? 0.32 : 0.9;
+      const x3 = first ? 0.5 : 0.3;
+      const y3 = first ? 0.5 : 0.82;
+      return {
+        x: bezier(x0, x1, x2, x3, local) * width,
+        y: bezier(y0, y1, y2, y3, local) * height,
+        pressure: 0.08 + 0.92 * Math.sin(t * Math.PI) ** 0.72
+      };
+    };
+    paintDabs(sample.begin(pointAt(0)));
+    const samples = 52;
+    for (let index = 1; index <= samples; index += 1) {
+      paintDabs(sample.add(pointAt(index / samples)));
     }
-    paintDabs(ramp.finish());
+    paintDabs(sample.finish());
+  }
+
+  function showSample(): void {
+    previewMode = true;
+    drawSample();
   }
 
   function clear(): void {
+    previewMode = false;
     clearCanvas();
   }
+
+  $effect(() => {
+    // Rebuild the sample whenever the brush character or render context
+    // changes, but never erase a stroke the user is testing by hand.
+    settings;
+    width;
+    height;
+    if (previewMode && activePointer === null) {
+      drawSample();
+    }
+  });
 
   onMount(() => {
     const observer = new ResizeObserver((entries) => {
@@ -216,7 +259,7 @@
   <div class="test-pad-bar">
     <span>Test stroke</span>
     <div class="test-actions">
-      <button type="button" onclick={pressureRamp}>Pressure test</button>
+      <button type="button" onclick={showSample}>S preview</button>
       <button type="button" onclick={clear}>Clear</button>
     </div>
   </div>
