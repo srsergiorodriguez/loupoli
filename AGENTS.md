@@ -122,7 +122,7 @@ See [UI map](docs/UI_MAP.md) and [UI rules](docs/UI_RULES.md). Those two documen
 - Use floating dark glass panels, hairlines, warm text, a single lime signal color, and conventional X/Y/Z axis colors.
 - No hover-only actions on touch. Icon-only actions need accessible labels and tooltips where appropriate. Focus states are always visible.
 - Do not leave dead controls or disabled future features in the UI. Build components when their feature arrives.
-- The interface should feel like a compact professional DCC editor, not a dashboard.
+- The interface should feel like a compact professional DCC editor, not a dashboard. Inspector titles and labels state what a control does; hints state only consequences or constraints, in one sentence where possible. Longer explanations belong in the Guide.
 - Future timeline, modifier panels, texture layers, and save states must use the same token/component system.
 
 ---

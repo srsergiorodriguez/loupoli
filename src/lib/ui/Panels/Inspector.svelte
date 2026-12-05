@@ -1206,12 +1206,11 @@
         </ActionRow>
         {#if activeGroupId !== null && activeGroup?.sourceGroupId}
           <p class="hint">
-            This instance renders {activeGroup.sourceGroupName ?? 'its source'} live.
-            Edit the source to change child geometry, modifiers, and membership.
+            Live source instance. Edit the source group to change its children.
           </p>
         {:else if activeGroupId === null && activeNodeLinked}
           <p class="hint">
-            Editable topology is shared across {activeLinkGroupSize} linked copies.
+            Topology is shared across {activeLinkGroupSize} linked copies.
           </p>
         {/if}
         {#if activeGroupId === null && activeNodeId !== null}
@@ -1418,7 +1417,7 @@
           {/if}
           {#if shapeKeys.length === 0}
             <p class="hint">
-              Add a key, edit its target, then key its weight in the timeline.
+              Add a key, edit its target, then key its weight.
             </p>
           {:else}
             <div class="shape-key-list">
@@ -1496,10 +1495,9 @@
                   </ActionRow>
                   <p class="hint">
                     {#if activeShapeWeightTrack}
-                      {plural(activeShapeWeightTrack.keyframes.length, 'weight key')}
-                      in the timeline.
+                      {plural(activeShapeWeightTrack.keyframes.length, 'weight key')}.
                     {:else}
-                      No weight keys yet; Key weight writes one at the playhead.
+                      No weight keys. Key weight adds one at the playhead.
                     {/if}
                   </p>
                   <DangerAction
@@ -1524,6 +1522,9 @@
         onToggle={(open) => setSection('animation', open)}
       >
         <div class="module-body">
+          {#if !activeNode}
+            <p class="hint">Select a mesh object to animate it.</p>
+          {:else}
           <div class="render-look">
             <div class="render-look-head">
               <span>Mesh motion</span>
@@ -1562,16 +1563,15 @@
                 onActivate={() => session.beginMeshPoseEdit()}
               />
               <p class="hint">
-                Move elements, then Finish to store a key; Cancel discards it.
+                Move elements, then Finish to key the pose.
               </p>
               {#if activeMeshTrack && activeMeshTrack.keyframes.length > 0}
                 <p class="hint">
-                  Topology editing is locked while this object has Mesh Motion
-                  keys.
+                  Topology is locked by Mesh Motion keys.
                 </p>
               {/if}
             {:else}
-              <p class="hint">Select a mesh object to animate its shape.</p>
+              <p class="hint">Select a mesh object.</p>
             {/if}
           </div>
           <div class="render-look">
@@ -1613,7 +1613,7 @@
                 />
               {/if}
             {:else}
-              <p class="hint">Select a mesh object to animate its texture.</p>
+              <p class="hint">Select a mesh object.</p>
             {/if}
           </div>
           <div class="render-look">
@@ -1688,14 +1688,14 @@
                 onActivate={() => session.keyActiveDeform()}
               />
               <p class="hint">
-                Values preview on the mesh. Key deformation writes all four
-                values at the playhead.
+                Previewed live. Key deformation writes all four values.
               </p>
             {:else}
-              <p class="hint">Select a mesh object to deform it.</p>
+              <p class="hint">Select a mesh object.</p>
             {/if}
           </div>
           {@render shapeKeysBlock()}
+          {/if}
         </div>
       </InspectorSection>
     {/snippet}
@@ -1711,10 +1711,6 @@
       >
         <div class="module-body">
           {#if activeCamera}
-            <p class="hint">
-              Camera-targeted modulators are edited here, where the camera and
-              Render preview are visible.
-            </p>
             <ModulatorPanel
               {session}
               showHeader={false}
@@ -1730,7 +1726,7 @@
               />
             </ActionRow>
           {:else}
-            <p class="hint">Add or select a camera to animate it.</p>
+            <p class="hint">Add or select a camera.</p>
           {/if}
         </div>
       </InspectorSection>
@@ -1798,9 +1794,7 @@
               onActivate={deleteSelectedTrack}
             />
           {:else}
-            <p class="hint">
-              Select a lane in the timeline to key it, inspect its keys, or remove it.
-            </p>
+            <p class="hint">Select a timeline lane.</p>
           {/if}
         </div>
       </InspectorSection>
@@ -2124,16 +2118,7 @@
               renderShadowMode: value as 'pcf' | 'raytraced' | 'baked'
             })}
         />
-        <p class="texture-note">
-          Preview uses PCF.
-          {#if session.snapshot.renderShadowMode === 'raytraced'}
-            Final: ray traced, all lights, slower.
-          {:else if session.snapshot.renderShadowMode === 'baked'}
-            Final: existing baked lighting; static objects and lights only.
-          {:else}
-            Final: PCF viewport shadows.
-          {/if}
-        </p>
+        <p class="texture-note">Preview uses PCF shadows.</p>
         <Switch
           label="Transparent background"
           checked={session.snapshot.renderTransparent}
@@ -2148,14 +2133,9 @@
               session.updateRenderSettings({ renderBackground: value })}
           />
         {/if}
-        {#if activeCamera}
+        {#if !activeCamera}
           <p class="texture-note">
-            Camera output uses {activeCamera.name}. Render view uses the current
-            viewport framing and projection.
-          </p>
-        {:else}
-          <p class="texture-note">
-            Add a camera for camera output, or render the current view directly.
+            Add a camera for camera renders, or render the current view.
           </p>
         {/if}
         <ActionRow align="end">
@@ -2221,7 +2201,7 @@
       <div class="module-body">
         <Switch
           label="Fog"
-          description="Affects the viewport and final renders. Editor overlays remain clear."
+          description="Affects viewport and final output."
           checked={session.snapshot.fog.enabled}
           onChange={(value) => session.setFog({ enabled: value })}
         />
@@ -2485,11 +2465,11 @@
             {activeNode ? activeNode.name : 'Select an object first.'}
           </span>
           <span class="texture-note">
-            Direct light, shadows, and AO. Overlapping UVs bake into a copy.
+            Direct light, shadows, and AO · overlapping UVs use a bake copy.
           </span>
           {#if subdivisionLevel}
             <span class="texture-note">
-              Bake source: evaluated subdivision level {subdivisionLevel} result.
+              Source: evaluated result at level {subdivisionLevel}.
             </span>
           {/if}
           <ActionButton
@@ -2516,8 +2496,7 @@
         <p class="hint">{session.snapshot.applyTransformsBlockedReason}</p>
       {:else}
         <p class="hint">
-          Bakes position, rotation, and scale into the mesh and shape keys.
-          Group transforms remain.
+          Bakes position, rotation, and scale into mesh and shape keys.
         </p>
       {/if}
     {/snippet}
@@ -2556,13 +2535,13 @@
       </dl>
       <Switch
         label="Two-sided"
-        description="Render backfaces for foliage cards and other billboard planes."
+        description="Render backfaces for cards and planes."
         checked={activeNode?.doubleSided ?? false}
         onChange={(value) => session.setActiveNodeDoubleSided(value)}
       />
       <Switch
         label="Smooth shading"
-        description="Interpolate vertex normals across shared edges. Off gives faceted flat shading."
+        description="Interpolate normals; off is faceted."
         checked={activeNode?.surfaceShading === 'smooth'}
         onChange={(value) =>
           session.setActiveNodeSurfaceShading(value ? 'smooth' : 'flat')}
@@ -2591,8 +2570,8 @@
             </p>
             <p class="selection-subtitle">
               {paintSelection.active
-                ? `${Math.round(paintSelection.coveragePercent)}% of the active UV area · all paint tools are clipped`
-                : 'Face, island, rectangle, and lasso selections constrain every paint tool.'}
+                ? `${Math.round(paintSelection.coveragePercent)}% of the active UV area`
+                : 'No texels selected.'}
             </p>
           </div>
         </div>
@@ -2609,10 +2588,7 @@
             />
           </ActionRow>
         {:else}
-          <p class="hint">
-            Choose a selection mode in the Selection Bar, then drag in the
-            texture or click faces in the 3D viewport.
-          </p>
+          <p class="hint">Choose a selection mode in the Selection Bar.</p>
         {/if}
         {#if modifierDomainSummary}
           <p class="hint">{modifierDomainSummary}</p>
@@ -2648,8 +2624,7 @@
         </p>
       {:else if selectionCount === 0}
         <p class="empty-state">
-          No {modeLabel.toLowerCase()} selected. Pick one in the viewport, or
-          use the selection-mode icons.
+          No {modeLabel.toLowerCase()} selected.
         </p>
       {:else}
         <div class="selection-summary">
@@ -2703,9 +2678,7 @@
       {#if activeNodeId === null}
         <p class="empty-state">Select a mesh object to edit its topology.</p>
       {:else if selectionCount === 0}
-        <p class="hint">
-          Select {modePlural} in the viewport. Primary commands live in the Action Dock.
-        </p>
+        <p class="hint">Select components in the viewport.</p>
         <ActionRow>
           <ActionButton
             label="Subdivide all edges"
@@ -2874,8 +2847,7 @@
               <span class="brush-group-title">Clone source</span>
               {#if paintCloneSource}
                 <p class="hint">
-                  Source U {(paintCloneSource.u * 100).toFixed(1)}% · V {(paintCloneSource.v * 100).toFixed(1)}% on the active layer.
-                  Click or tap again to paint cloned pixels; Alt-click to reset the source.
+                  Source U {(paintCloneSource.u * 100).toFixed(1)}% · V {(paintCloneSource.v * 100).toFixed(1)}%. Alt-click resets.
                 </p>
                 <ActionRow>
                   <ActionButton
@@ -2885,8 +2857,7 @@
                 </ActionRow>
               {:else}
                 <p class="hint">
-                  Click or tap a source point in the texture, or in the 3D viewport.
-                  The next stroke clones from that point.
+                  Click a source in the texture or 3D viewport.
                 </p>
               {/if}
             </div>
@@ -3510,16 +3481,11 @@
                       </label>
                       <Switch
                         label="Show shaded result"
-                        description="Leave off to edit the base cage with the x-ray subdivision ghost."
+                        description="Off edits the base cage with a ghost preview."
                         checked={session.snapshot.subdivisionResultView}
                         onChange={(value) =>
                           session.setSubdivisionResultView(value)}
                       />
-                      <p class="hint">
-                        The base cage stays editable. The ghost shows the
-                        subdivided wire and silhouette without becoming
-                        selectable.
-                      </p>
                     {:else if modifier.type === 'solidify'}
                       <label class="modifier-field">
                         <span>Thickness</span>
@@ -3970,9 +3936,6 @@
         onToggle={(open) => setSection('pixel', open)}
       >
         <div class="module-body">
-          <p class="hint">
-            1 px grid with 1 px island padding. Packing keeps relative island size.
-          </p>
           {#if activeNode && pixelTexture}
             <dl class="stats">
               <div>
@@ -3981,7 +3944,7 @@
               </div>
               <div>
                 <dt>Padding</dt>
-                <dd class="text-mono">1 px</dd>
+                <dd class="text-mono">2 px</dd>
               </div>
             </dl>
             <ActionRow>
@@ -3997,8 +3960,7 @@
               />
             </ActionRow>
             <p class="hint">
-              Pack uses the current texture resolution; re-pack after resizing.
-              It expects a non-overlapping unwrap; thin cuts stay unsnapped.
+              Re-pack after resizing. Thin cuts stay unsnapped.
             </p>
           {:else if !activeNode}
             <p class="hint">Select a mesh object to use the pixel grid.</p>

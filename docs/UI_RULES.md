@@ -58,6 +58,10 @@ Paint selection is a session-only texture-space mask built inside the active obj
 
 A Subdivision modifier has two domains: the editable base cage and the evaluated result. When the active object has one, the viewport context must show a domain badge: **Cage** or **Result** in Model, **Cage UVs** in UV, **Result paint** in Paint, **Cage anim** in Animate, and **Result** in Light/Render. The badge is informational, not a toggle; switching edit domain would require applying topology and must not be implied by a dead control. Paint paints the evaluated surface but still uses cage UVs and cage-face selection masks; animation and shape keys target the cage. The badge title must state that relationship in one sentence.
 
+## 3b. Inspector copy
+
+Section titles, control labels, and action labels state **what** a control does; hints state only consequences, constraints, or unusual state. Do not repeat instructions that the control row already makes obvious. Keep each hint to one sentence where possible, and prefer a meta count or compact note over a paragraph. The Inspector is a control surface, not documentation; longer explanations belong in the Guide.
+
 ## 4. One disclosure
 
 Every Inspector Section uses `InspectorSection` (`<details>/<summary>`). No custom collapsible headers. First-run defaults: Scene, Object, and Selection open; workspace panels such as Brush and Texture open where applicable; Topology starts closed. Persist one section-state object.
