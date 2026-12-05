@@ -142,6 +142,7 @@ import { PaintEngine } from '../paint/PaintEngine';
 import {
   PaintSelection,
   emptyPaintSelectionStats,
+  rasterizeUvChartOwners,
   rasterizeUvCoverage,
   type PaintSelectionClip,
   type PaintSelectionMode,
@@ -869,6 +870,7 @@ export class EditorRuntime {
       textureId: string | null;
     }[];
     coverage: Uint8Array;
+    owners: Uint16Array | null;
   } | null = null;
   private paintSecondaryColor = '#1a1a1f';
   private paintSecondaryColorAlpha = 1;
@@ -4760,16 +4762,25 @@ export class EditorRuntime {
           nodes.map((node) => node.mesh),
           asset.width,
           asset.height
-        )
+        ),
+        owners: null
       };
     }
-    const coverage = this.paintBleedCoverageCache?.coverage;
-    if (!coverage) {
+    const cacheEntry = this.paintBleedCoverageCache;
+    if (!cacheEntry) {
       return null;
+    }
+    if (this.paintBleedPixels > 0 && cacheEntry.owners === null) {
+      cacheEntry.owners = rasterizeUvChartOwners(
+        nodes.map((node) => node.mesh),
+        asset.width,
+        asset.height
+      );
     }
     return {
       pixels: this.paintBleedPixels,
-      coverage
+      coverage: cacheEntry.coverage,
+      owners: this.paintBleedPixels > 0 ? cacheEntry.owners : null
     };
   }
 

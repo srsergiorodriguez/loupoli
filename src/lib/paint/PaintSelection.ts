@@ -1,4 +1,5 @@
 import type { HalfEdgeMesh } from '../geometry/HalfEdgeMesh';
+import { extractUvCharts } from '../geometry/uvCharts';
 
 /** Paint selection granularity exposed by the Selection Bar in Paint. */
 export type PaintSelectionMode = 'face' | 'island' | 'rectangle' | 'lasso';
@@ -206,6 +207,40 @@ export function rasterizeUvCoverage(
     }
   }
   return coverage;
+}
+
+/**
+ * Rasterize the UV chart that owns each covered texel.
+ *
+ * Chart ids are local to this map (0 is empty). Edge bleed consults the map so
+ * a gutter texel is only written by the chart that is actually nearest to it,
+ * preventing a stroke on one side of a seam from displacing the other side.
+ */
+export function rasterizeUvChartOwners(
+  meshes: readonly HalfEdgeMesh[],
+  width: number,
+  height: number
+): Uint16Array {
+  const owners = new Uint16Array(width * height);
+  let nextChart = 1;
+  for (const mesh of meshes) {
+    for (const chart of extractUvCharts(mesh)) {
+      if (nextChart > 65535) {
+        return owners;
+      }
+      for (const face of chart.faces) {
+        const polygon = uvFacePolygon(mesh, face, width, height);
+        if (!polygon) {
+          continue;
+        }
+        fillPolygon(polygon, width, height, (index) => {
+          owners[index] = nextChart;
+        });
+      }
+      nextChart += 1;
+    }
+  }
+  return owners;
 }
 
 function pointInPolygon(x: number, y: number, points: readonly Point[]): boolean {

@@ -210,4 +210,38 @@ describe('paint edge bleed', () => {
     expect(painted[gap]).toBe(0);
     expect(painted[gap + 3]).toBe(0);
   });
+
+  it('lets each UV chart own its nearest gutter texels', () => {
+    const width = 5;
+    const height = 3;
+    const coverage = new Uint8Array(width * height);
+    const owners = new Uint16Array(width * height);
+    coverage[1 * width + 0] = 255;
+    coverage[1 * width + 4] = 255;
+    owners[1 * width + 0] = 1;
+    owners[1 * width + 4] = 2;
+    const painted = new Uint8ClampedArray(width * height * 4);
+    const committed = new Uint8ClampedArray(width * height * 4);
+    for (const [x, value] of [[0, 10], [4, 200]] as const) {
+      const offset = (1 * width + x) * 4;
+      painted[offset] = value;
+      painted[offset + 3] = 255;
+    }
+    bleedChangedPixels(
+      painted,
+      committed,
+      0,
+      0,
+      width,
+      height,
+      width,
+      height,
+      coverage,
+      2,
+      owners
+    );
+    expect(painted[(1 * width + 1) * 4]).toBe(10);
+    expect(painted[(1 * width + 2) * 4]).toBe(0);
+    expect(painted[(1 * width + 3) * 4]).toBe(200);
+  });
 });

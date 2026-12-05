@@ -934,7 +934,8 @@ export class TextureAsset {
       this.width,
       this.height,
       bleed.coverage,
-      passes
+      passes,
+      bleed.owners ?? null
     );
     if (!result) {
       return;

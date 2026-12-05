@@ -3,6 +3,8 @@ export interface PaintBleedContext {
   readonly pixels: number;
   /** UV coverage for every mesh bound to the active texture. */
   readonly coverage: Uint8Array;
+  /** UV chart ownership per texel, or null for owner-agnostic dilation. */
+  readonly owners?: Uint16Array | null;
 }
 
 /** Texture-space bounds of the pixels written by an edge bleed. */
@@ -37,7 +39,8 @@ export function bleedChangedPixels(
   textureWidth: number,
   textureHeight: number,
   coverage: Uint8Array,
-  pixels: number
+  pixels: number,
+  owners: Uint16Array | null = null
 ): PaintBleedBounds | null {
   const passes = Math.max(0, Math.floor(pixels));
   if (
@@ -46,13 +49,15 @@ export function bleedChangedPixels(
     height <= 0 ||
     painted.length < width * height * 4 ||
     committed.length < width * height * 4 ||
-    coverage.length < textureWidth * textureHeight
+    coverage.length < textureWidth * textureHeight ||
+    (owners !== null && owners.length < textureWidth * textureHeight)
   ) {
     return null;
   }
 
   const visited = new Uint8Array(width * height);
   let current: number[] = [];
+  let currentOwners: number[] = [];
   let minX = Infinity;
   let minY = Infinity;
   let maxX = -Infinity;
@@ -80,6 +85,59 @@ export function bleedChangedPixels(
       y + 1 < height &&
       covered(x, y - 1) &&
       covered(x, y + 1));
+
+  /**
+   * The nearest UV chart to a gutter texel, or 0 when none is nearby.
+   *
+   * Ties are treated as unowned so neither side of a one-texel channel wins by
+   * scan order. The search radius is the bleed depth: deeper texels are not
+   * written by this gesture anyway.
+   */
+  const nearestOwner = (gx: number, gy: number, radius: number): number => {
+    if (!owners) {
+      return 0;
+    }
+    let best = 0;
+    let bestDistance = Infinity;
+    let tied = false;
+    const extent = Math.min(radius, Math.max(width, height));
+    for (let oy = -extent; oy <= extent; oy += 1) {
+      const ty = gy + oy;
+      if (ty < 0 || ty >= height || top + ty >= textureHeight) {
+        continue;
+      }
+      for (let ox = -extent; ox <= extent; ox += 1) {
+        const tx = gx + ox;
+        if (tx < 0 || tx >= width || left + tx >= textureWidth) {
+          continue;
+        }
+        if (!covered(tx, ty)) {
+          continue;
+        }
+        const owner = owners[(top + ty) * textureWidth + left + tx];
+        if (owner === 0) {
+          continue;
+        }
+        const distance = ox * ox + oy * oy;
+        if (distance < bestDistance) {
+          best = owner;
+          bestDistance = distance;
+          tied = false;
+        } else if (distance === bestDistance && owner !== best) {
+          tied = true;
+        }
+      }
+    }
+    return tied ? 0 : best;
+  };
+
+  const targetAllowed = (gx: number, gy: number, donor: number): boolean => {
+    if (!owners || donor === 0) {
+      return true;
+    }
+    const owner = nearestOwner(gx, gy, passes);
+    return owner === donor;
+  };
 
   // Refresh every covered boundary pixel in the dirty rectangle. Changed
   // pixels seed first, then unchanged edges fill only untouched gutter. A
@@ -125,9 +183,16 @@ export function bleedChangedPixels(
             if (visited[target] !== 0 || contested(nx, ny)) {
               continue;
             }
+            const donor = owners
+              ? owners[(top + y) * textureWidth + left + x]
+              : 0;
+            if (!targetAllowed(nx, ny, donor)) {
+              continue;
+            }
             visited[target] = 1;
             copy(x, y, nx, ny);
             current.push(target);
+            currentOwners.push(donor);
             minX = Math.min(minX, left + nx);
             minY = Math.min(minY, top + ny);
             maxX = Math.max(maxX, left + nx);
@@ -142,7 +207,10 @@ export function bleedChangedPixels(
 
   for (let depth = 1; depth < passes && current.length > 0; depth += 1) {
     const next: number[] = [];
-    for (const source of current) {
+    const nextOwners: number[] = [];
+    for (let index = 0; index < current.length; index += 1) {
+      const source = current[index];
+      const donor = currentOwners[index] ?? 0;
       const sx = source % width;
       const sy = Math.floor(source / width);
       for (let oy = -1; oy <= 1; oy += 1) {
@@ -164,9 +232,13 @@ export function bleedChangedPixels(
           if (visited[target] !== 0 || contested(nx, ny)) {
             continue;
           }
+          if (!targetAllowed(nx, ny, donor)) {
+            continue;
+          }
           visited[target] = 1;
           copy(sx, sy, nx, ny);
           next.push(target);
+          nextOwners.push(donor);
           minX = Math.min(minX, left + nx);
           minY = Math.min(minY, top + ny);
           maxX = Math.max(maxX, left + nx);
@@ -175,6 +247,7 @@ export function bleedChangedPixels(
       }
     }
     current = next;
+    currentOwners = nextOwners;
   }
 
   if (!Number.isFinite(minX)) {
