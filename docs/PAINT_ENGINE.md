@@ -117,7 +117,7 @@ Pane and projected painting share one pressure policy: pen pressure is clamped t
 
 ### Commit and undo
 
-The stroke remains a scratch-layer transaction. On pointer-up, the existing localized `TexturePaintPatch` is captured; `.lpoli` and undo do not know which view produced the stroke. Paint edge bleed runs after selection clipping and before the patch is captured, so the copied gutter belongs to the same undoable patch. Bleed seeds every covered boundary pixel in the dirty rectangle, so it cannot leave a stale gutter behind an unchanged or already-transparent edge. Target pixels are outside the UV coverage of every mesh bound to the asset; the default 2 px is a device preference, not project data. Gutter texels are owned by their nearest UV chart, so a stroke on one side of a seam cannot push color into the other side’s sampling footprint; a tie is left untouched.
+The stroke remains a scratch-layer transaction. On pointer-up, the existing localized `TexturePaintPatch` is captured; `.lpoli` and undo do not know which view produced the stroke. Paint edge bleed runs after selection clipping and before the patch is captured, so the copied gutter belongs to the same undoable patch. Bleed seeds every covered boundary pixel in the dirty rectangle, so it cannot leave a stale gutter behind an unchanged or already-transparent edge. Target pixels are outside the UV coverage of every mesh bound to the asset; the default 2 px is a device preference, not project data. Gutter texels are owned by their nearest UV chart, so a stroke on one side of a seam cannot push color into another chart’s sampling footprint. At a chart boundary corner the fill blends the nearest boundary colors from both directions instead of choosing one side by scan order.
 
 ## Invariants
 
@@ -131,7 +131,7 @@ The stroke remains a scratch-layer transaction. On pointer-up, the existing loca
 8. Paint selection is session-only and never serialized; it cannot affect a different object or texture.
 9. Selection modes live in the Selection Bar, paint tools live in the Paint toolbar, and selection operations live in the Selection Inspector.
 10. Clone Stamp samples the active layer's committed canvas, keeps a fixed source-to-destination offset for the stroke, and obeys the same selection clip as every other paint tool.
-11. Every paint tool applies the same configurable edge bleed after selection clipping; boundary pixels are refreshed from the current transaction. Gutter ownership follows the nearest UV chart, so a seam cannot shift a line toward one side. The gutter copy is part of the same undo patch and never overwrites covered pixels of another island bound to the texture.
+11. Every paint tool applies the same configurable edge bleed after selection clipping; boundary pixels are refreshed from the current transaction. Gutter ownership follows the nearest UV chart, and boundary colors are distance-blended at corners, so a seam corner cannot shift a line toward one side. The gutter copy is part of the same undo patch and never overwrites covered pixels of another island bound to the texture.
 12. Texture-space Bucket Fill is clipped to UV coverage as well as the paint mask, so a transparent atlas cannot flood across seam gutters.
 
 ## Tests

@@ -244,4 +244,44 @@ describe('paint edge bleed', () => {
     expect(painted[(1 * width + 2) * 4]).toBe(0);
     expect(painted[(1 * width + 3) * 4]).toBe(200);
   });
+
+  it('mixes boundary colors at a seam corner instead of picking one side', () => {
+    const width = 5;
+    const height = 5;
+    const coverage = new Uint8Array(width * height);
+    const owners = new Uint16Array(width * height);
+    for (const [x, y] of [
+      [1, 2],
+      [2, 1]
+    ] as const) {
+      coverage[y * width + x] = 255;
+      owners[y * width + x] = 1;
+    }
+    const painted = new Uint8ClampedArray(width * height * 4);
+    const committed = new Uint8ClampedArray(width * height * 4);
+    for (const [x, y, value] of [
+      [1, 2, 20],
+      [2, 1, 220]
+    ] as const) {
+      const offset = (y * width + x) * 4;
+      painted[offset] = value;
+      painted[offset + 3] = 255;
+    }
+    bleedChangedPixels(
+      painted,
+      committed,
+      0,
+      0,
+      width,
+      height,
+      width,
+      height,
+      coverage,
+      2,
+      owners
+    );
+    const corner = painted[(2 * width + 2) * 4];
+    expect(corner).toBeGreaterThan(20);
+    expect(corner).toBeLessThan(220);
+  });
 });

@@ -65,15 +65,6 @@ export function bleedChangedPixels(
   const offset = (x: number, y: number): number => (y * width + x) * 4;
   const covered = (x: number, y: number): boolean =>
     coverage[(top + y) * textureWidth + left + x] !== 0;
-  const copy = (fromX: number, fromY: number, toX: number, toY: number): void => {
-    const from = offset(fromX, fromY);
-    const to = offset(toX, toY);
-    painted[to] = painted[from];
-    painted[to + 1] = painted[from + 1];
-    painted[to + 2] = painted[from + 2];
-    painted[to + 3] = painted[from + 3];
-  };
-
   // A one-texel channel with coverage on both sides belongs to two islands.
   // Leave it untouched rather than choosing a winner by scan order.
   const contested = (x: number, y: number): boolean =>
@@ -85,6 +76,12 @@ export function bleedChangedPixels(
       y + 1 < height &&
       covered(x, y - 1) &&
       covered(x, y + 1));
+
+  const isBoundary = (x: number, y: number): boolean =>
+    (x > 0 && !covered(x - 1, y)) ||
+    (x + 1 < width && !covered(x + 1, y)) ||
+    (y > 0 && !covered(x, y - 1)) ||
+    (y + 1 < height && !covered(x, y + 1));
 
   /**
    * The nearest UV chart to a gutter texel, or 0 when none is nearby.
@@ -131,12 +128,84 @@ export function bleedChangedPixels(
     return tied ? 0 : best;
   };
 
-  const targetAllowed = (gx: number, gy: number, donor: number): boolean => {
-    if (!owners || donor === 0) {
-      return true;
+  /**
+   * Blend the nearest covered colors around a gutter texel.
+   *
+   * A single nearest donor still wins on a straight seam. At a reflex corner
+   * two boundaries are equally close; averaging them avoids a one-sided copy
+   * and keeps the corner transition continuous.
+   */
+  const blendTarget = (
+    gx: number,
+    gy: number,
+    donor: number
+  ): boolean => {
+    if (owners && donor !== 0) {
+      const owner = nearestOwner(gx, gy, passes);
+      if (owner !== donor) {
+        return false;
+      }
     }
-    const owner = nearestOwner(gx, gy, passes);
-    return owner === donor;
+    const radius = Math.min(passes, 3);
+    let weightSum = 0;
+    let boundaryDonors = 0;
+    let alphaWeight = 0;
+    let red = 0;
+    let green = 0;
+    let blue = 0;
+    for (let oy = -radius; oy <= radius; oy += 1) {
+      const sy = gy + oy;
+      if (sy < 0 || sy >= height) {
+        continue;
+      }
+      for (let ox = -radius; ox <= radius; ox += 1) {
+        const sx = gx + ox;
+        if (
+          sx < 0 ||
+          sx >= width ||
+          !covered(sx, sy) ||
+          !isBoundary(sx, sy)
+        ) {
+          continue;
+        }
+        if (owners && donor !== 0) {
+          const owner =
+            owners[(top + sy) * textureWidth + left + sx];
+          if (owner !== donor) {
+            continue;
+          }
+        }
+        const at = offset(sx, sy);
+        boundaryDonors += 1;
+        const alpha = painted[at + 3] / 255;
+        if (alpha <= 0) {
+          continue;
+        }
+        const distance = Math.hypot(ox, oy);
+        const weight = (1 / (0.5 + distance)) * alpha;
+        weightSum += weight;
+        alphaWeight += alpha * weight;
+        red += painted[at] * weight;
+        green += painted[at + 1] * weight;
+        blue += painted[at + 2] * weight;
+      }
+    }
+    const to = offset(gx, gy);
+    if (weightSum <= 0) {
+      if (boundaryDonors > 0) {
+        painted[to] = 0;
+        painted[to + 1] = 0;
+        painted[to + 2] = 0;
+        painted[to + 3] = 0;
+        return true;
+      }
+      return false;
+    }
+    painted[to] = Math.round(red / weightSum);
+    painted[to + 1] = Math.round(green / weightSum);
+    painted[to + 2] = Math.round(blue / weightSum);
+    painted[to + 3] = Math.round((alphaWeight / weightSum) * 255);
+    return true;
   };
 
   // Refresh every covered boundary pixel in the dirty rectangle. Changed
@@ -186,11 +255,10 @@ export function bleedChangedPixels(
             const donor = owners
               ? owners[(top + y) * textureWidth + left + x]
               : 0;
-            if (!targetAllowed(nx, ny, donor)) {
+            if (!blendTarget(nx, ny, donor)) {
               continue;
             }
             visited[target] = 1;
-            copy(x, y, nx, ny);
             current.push(target);
             currentOwners.push(donor);
             minX = Math.min(minX, left + nx);
@@ -232,11 +300,10 @@ export function bleedChangedPixels(
           if (visited[target] !== 0 || contested(nx, ny)) {
             continue;
           }
-          if (!targetAllowed(nx, ny, donor)) {
+          if (!blendTarget(nx, ny, donor)) {
             continue;
           }
           visited[target] = 1;
-          copy(sx, sy, nx, ny);
           next.push(target);
           nextOwners.push(donor);
           minX = Math.min(minX, left + nx);
