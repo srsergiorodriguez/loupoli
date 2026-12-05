@@ -6290,13 +6290,20 @@ export class EditorRuntime {
         }
       }
     }
-    const displayIsBase = this.isSubdivisionCageNode(node);
+    const displayIsBase =
+      evaluated.mesh === node.mesh || this.isSubdivisionCageNode(node);
     const provenance = evaluated.provenance;
     const bases = new Set<number>();
     for (const face of evaluatedFaces) {
-      const base = displayIsBase
-        ? face
-        : (provenance?.faceBase[face] ?? face);
+      // Without a provenance map the view and base topology are not the same;
+      // drop the face instead of selecting an unrelated base index.
+      if (!displayIsBase && !provenance) {
+        continue;
+      }
+      const base =
+        displayIsBase || provenance === null
+          ? face
+          : provenance.faceBase[face];
       if (base >= 0 && base < node.mesh.faceCount) {
         bases.add(base);
       }
@@ -14642,6 +14649,7 @@ export class EditorRuntime {
       return;
     }
     let value: number;
+    let rawSign = 1;
     if (drag.kind === 'bevel') {
       const travel =
         drag.startY -
@@ -14666,6 +14674,7 @@ export class EditorRuntime {
         (sample.clientX - drag.startX) * 0.5;
       if (drag.kind === 'extrude') {
         const raw = drag.startValue + travel * 0.005;
+        rawSign = raw < 0 ? -1 : 1;
         const bounded = Math.min(8, Math.max(-8, raw));
         value =
           Math.abs(bounded) < 0.001
@@ -14684,7 +14693,7 @@ export class EditorRuntime {
     } else if (drag.kind === 'extrude') {
       value = this.snapActionValue('extrude', value, -8, 8);
       if (Math.abs(value) < 0.001) {
-        value = value < 0 ? -0.001 : 0.001;
+        value = rawSign < 0 ? -0.001 : 0.001;
       }
     } else {
       value = this.snapActionValue('inset', value, 0.01, 0.9);
@@ -17019,7 +17028,11 @@ export class EditorRuntime {
   }
 
   private cancelToolPointer(): void {
-    this.paintScreenSelection = null;
+    if (this.paintScreenSelection !== null) {
+      this.paintScreenSelection = null;
+      this.publish();
+      return;
+    }
     if (this.annotationStroke) {
       this.cancelAnnotationStroke();
       return;

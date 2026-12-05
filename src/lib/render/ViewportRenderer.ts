@@ -783,8 +783,20 @@ export class ViewportRenderer {
             levels = Math.max(levels, modifier.levels);
           }
         }
-        const next = new SubdivisionGhostView(evaluated.mesh, levels);
+        const generatedCopies = view.node.modifiers.some(
+          (modifier) =>
+            modifier.enabled &&
+            (modifier.type === 'mirror' ||
+              modifier.type === 'grid-array' ||
+              modifier.type === 'radial-array')
+        );
+        const next = new SubdivisionGhostView(
+          evaluated.mesh,
+          levels,
+          generatedCopies
+        );
         parent.add(next.group);
+        next.group.visible = view.group.visible;
         next.group.position.copy(view.group.position);
         next.group.quaternion.copy(view.group.quaternion);
         next.group.scale.copy(view.group.scale);

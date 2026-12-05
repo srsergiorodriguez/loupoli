@@ -82,8 +82,8 @@ export function bleedChangedPixels(
       covered(x, y + 1));
 
   // Refresh every covered boundary pixel in the dirty rectangle. Changed
-  // pixels seed first so the current stroke always wins contested gutter;
-  // unchanged edges refresh stale gutter afterwards without overwriting it.
+  // pixels seed first, then unchanged edges fill only untouched gutter. A
+  // one-texel channel between islands is skipped rather than picking a side.
   const seedBoundary = (changedOnly: boolean): void => {
     for (let y = 0; y < height; y += 1) {
       const textureY = top + y;
