@@ -55,7 +55,6 @@ import { InputRouter, type InputRouterHost, type PointerSample } from '../input/
 import type { AxisName } from '../render/CameraRig';
 import { ViewportRenderer } from '../render/ViewportRenderer';
 import type { GizmoHit, GizmoMode } from '../render/ObjectGizmo';
-import { snapActionAmount } from './actionSnapping';
 import {
   GIZMO_AXIS_VECTORS,
   angleAroundAxis,
@@ -84,6 +83,7 @@ import {
   transformPivot,
   type TransformPivotMode
 } from './transformPivot';
+import { SnapPolicy } from './snapPolicy';
 import { screenScaleFactor } from './modalScale';
 import { exceedsVertexDragThreshold } from './dragThreshold';
 import {
@@ -7205,10 +7205,9 @@ export class EditorRuntime {
       } else if (drag.axisLock === 'v') {
         du = 0;
       }
-      if (this.snapEnabled) {
-        du = snapScalar(du, this.uvSnapStep);
-        dv = snapScalar(dv, this.uvSnapStep);
-      }
+      const snap = this.snapPolicy;
+      du = snap.uv(du);
+      dv = snap.uv(dv);
       for (let index = 0; index < next.length; index += 1) {
         next[index][0] += du;
         next[index][1] += dv;
@@ -7220,12 +7219,7 @@ export class EditorRuntime {
       );
       let radians = shortestAngleDelta(drag.startAngle, angle);
       radians *= precision * pivotSensitivity;
-      if (this.snapEnabled) {
-        radians = snapScalar(
-          radians,
-          (this.rotationSnapStep * Math.PI) / 180
-        );
-      }
+      radians = this.snapPolicy.rotation(radians);
       for (let index = 0; index < next.length; index += 1) {
         next[index] = rotateUv(drag.before[index], drag.pivot, radians);
       }
@@ -7239,12 +7233,7 @@ export class EditorRuntime {
       const radius = distance * projection.scale;
       let factor = uvScaleFactor(startRadius, radius, precision);
       this.uvDragScale = factor;
-      if (this.snapEnabled) {
-        factor = Math.max(
-          1e-3,
-          snapScalar(factor, Math.max(this.uvSnapStep, 1e-3))
-        );
-      }
+      factor = this.snapPolicy.scale(factor);
       for (let index = 0; index < next.length; index += 1) {
         next[index] = scaleUv(
           drag.before[index],
@@ -14675,6 +14664,46 @@ export class EditorRuntime {
     return { x: dx / length, y: dy / length, length };
   }
 
+  /** One policy snapshot for every pointer-driven snap domain. */
+  private get snapPolicy(): SnapPolicy {
+    return new SnapPolicy({
+      enabled: this.snapEnabled,
+      worldStep: this.snapStep,
+      uvStep: this.uvSnapStep,
+      rotationStep: this.rotationSnapStep,
+      scaleStep: this.scaleSnapStep
+    });
+  }
+
+  /** Snap a world-space point used by camera, target, and light handles. */
+  private snapWorldPoint(point: Vector3): Vector3 {
+    const policy = this.snapPolicy;
+    if (!policy.enabled) {
+      return point;
+    }
+    const snapped = policy.worldPoint({ x: point.x, y: point.y, z: point.z });
+    return new Vector3(snapped.x, snapped.y, snapped.z);
+  }
+
+  /** Snap a light direction in azimuth/elevation to the rotation increment. */
+  private snapLightDirection(direction: Vector3): Vector3 {
+    const policy = this.snapPolicy;
+    if (!policy.enabled) {
+      return direction;
+    }
+    const azimuth = Math.atan2(direction.y, direction.x);
+    const elevation = Math.asin(
+      Math.max(-1, Math.min(1, direction.z))
+    );
+    const nextAzimuth = policy.rotation(azimuth);
+    const nextElevation = policy.rotation(elevation);
+    return new Vector3(
+      Math.cos(nextElevation) * Math.cos(nextAzimuth),
+      Math.cos(nextElevation) * Math.sin(nextAzimuth),
+      Math.sin(nextElevation)
+    );
+  }
+
   /** Apply grid/normalized snapping to a pointer-driven action amount. */
   private snapActionValue(
     kind: MeshActionKind,
@@ -14682,12 +14711,7 @@ export class EditorRuntime {
     minimum: number,
     maximum: number
   ): number {
-    const snapped = snapActionAmount(
-      kind,
-      value,
-      this.snapEnabled,
-      this.snapStep
-    );
+    const snapped = this.snapPolicy.action(kind, value);
     return Math.min(maximum, Math.max(minimum, snapped));
   }
 
@@ -16263,7 +16287,8 @@ export class EditorRuntime {
     if (!hit) {
       return;
     }
-    drag.camera.target = [hit.x, hit.y, hit.z];
+    const snapped = this.snapWorldPoint(hit);
+    drag.camera.target = [snapped.x, snapped.y, snapped.z];
     this.syncScene();
     this.publish();
   }
@@ -16312,7 +16337,8 @@ export class EditorRuntime {
       return;
     }
     hit.add(drag.offset);
-    drag.camera.position = [hit.x, hit.y, hit.z];
+    const snapped = this.snapWorldPoint(hit);
+    drag.camera.position = [snapped.x, snapped.y, snapped.z];
     this.syncScene();
     this.publish();
   }
@@ -16459,7 +16485,8 @@ export class EditorRuntime {
       return;
     }
     direction.normalize();
-    drag.light.direction = [direction.x, direction.y, direction.z];
+    const snapped = this.snapLightDirection(direction);
+    drag.light.direction = [snapped.x, snapped.y, snapped.z];
     this.syncScene();
     this.publish();
   }
@@ -16508,7 +16535,8 @@ export class EditorRuntime {
       return;
     }
     hit.add(drag.offset);
-    drag.light.position = [hit.x, hit.y, hit.z];
+    const snapped = this.snapWorldPoint(hit);
+    drag.light.position = [snapped.x, snapped.y, snapped.z];
     this.syncScene();
     this.publish();
   }

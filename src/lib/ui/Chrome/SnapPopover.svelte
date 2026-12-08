@@ -125,10 +125,10 @@
     onChange={(value) => session.setScaleSnapStep(Number(value))}
   />
   <p class="snap-hint">
-    World applies to grid rounding, object and vertex moves, and action
-    amounts. Geometry takes priority when a target lies inside the snap radius;
-    Auto prefers vertices, then midpoints, edges, and face centers. UV,
-    rotation, and scale factors have independent steps.
+    World applies to object, camera, light, and vertex positions, plus world
+    action amounts. UV position, rotation, and scale factors use their own
+    steps. Image placement snaps to whole texels plus the rotation and scale
+    steps. Geometry takes priority when a target is inside the snap radius.
   </p>
 </div>
 

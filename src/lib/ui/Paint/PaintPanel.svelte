@@ -10,6 +10,7 @@
   import { paintPressure, type PaintSample } from '../../paint/types';
   import { paintBounds } from '../../texture/paintView';
   import { commandForKeyboardEvent } from '../../input/commands';
+  import { SnapPolicy } from '../../editor/snapPolicy';
 
   /** Session projection for the dedicated texture-paint workspace. */
   interface Props {
@@ -119,6 +120,15 @@
   const placementAngle = $derived(
     imagePlacement ? (imagePlacement.rotation * 180) / Math.PI : 0
   );
+  const placementSnap = $derived(
+    new SnapPolicy({
+      enabled: session.snapshot.snapEnabled,
+      worldStep: session.snapshot.snapStep,
+      uvStep: session.snapshot.uvSnapStep,
+      rotationStep: session.snapshot.rotationSnapStep,
+      scaleStep: session.snapshot.scaleSnapStep
+    })
+  );
 
   const cloneSourceFrame = $derived.by(() => {
     if (!cloneSource || !activeAsset || width <= 0 || height <= 0) {
@@ -226,6 +236,8 @@
     startClientY: number;
     startX: number;
     startY: number;
+    originX: number;
+    originY: number;
     startWidth: number;
     startHeight: number;
     startRotation: number;
@@ -498,6 +510,8 @@
   function placementTouchDown(event: PointerEvent): void {
     const point = localPoint(event);
     placementTouches.set(event.pointerId, point);
+    window.addEventListener('pointerup', placementTouchUp);
+    window.addEventListener('pointercancel', placementTouchUp);
     if (placementTouches.size === 1) {
       beginPlacementPointer(event);
       return;
@@ -506,6 +520,11 @@
       return;
     }
     event.preventDefault();
+    try {
+      canvas?.setPointerCapture(event.pointerId);
+    } catch {
+      // Best effort; window listeners still receive the gesture.
+    }
     if (placementDrag) {
       window.removeEventListener('pointermove', placementMove);
       window.removeEventListener('pointerup', placementUp);
@@ -544,8 +563,6 @@
       textureHeight: placement.textureHeight
     };
     window.addEventListener('pointermove', placementTouchMove);
-    window.addEventListener('pointerup', placementTouchUp);
-    window.addEventListener('pointercancel', placementTouchUp);
   }
 
   function placementTouchMove(event: PointerEvent): void {
@@ -577,19 +594,21 @@
     let deltaAngle = angle - pinch.startAngle;
     while (deltaAngle > Math.PI) deltaAngle -= Math.PI * 2;
     while (deltaAngle < -Math.PI) deltaAngle += Math.PI * 2;
-    const scale = distance / pinch.startDistance;
+    const scale = placementSnap.scale(distance / pinch.startDistance);
     session.updateImagePlacement({
-      x:
+      x: placementSnap.texel(
         pinch.startX +
-        ((center.x - pinch.startCenter.x) / pinch.boundsWidth) *
-          pinch.textureWidth,
-      y:
+          ((center.x - pinch.startCenter.x) / pinch.boundsWidth) *
+            pinch.textureWidth
+      ),
+      y: placementSnap.texel(
         pinch.startY +
-        ((center.y - pinch.startCenter.y) / pinch.boundsHeight) *
-          pinch.textureHeight,
-      width: pinch.startWidth * scale,
-      height: pinch.startHeight * scale,
-      rotation: pinch.startRotation + deltaAngle
+          ((center.y - pinch.startCenter.y) / pinch.boundsHeight) *
+            pinch.textureHeight
+      ),
+      width: placementSnap.texel(pinch.startWidth * scale),
+      height: placementSnap.texel(pinch.startHeight * scale),
+      rotation: placementSnap.rotation(pinch.startRotation + deltaAngle)
     });
   }
 
@@ -599,12 +618,12 @@
     }
     placementTouches.delete(event.pointerId);
     if (placementPinch && placementTouches.size < 2) {
-      window.removeEventListener('pointermove', placementTouchMove);
-      window.removeEventListener('pointerup', placementTouchUp);
-      window.removeEventListener('pointercancel', placementTouchUp);
       placementPinch = null;
     }
     if (placementTouches.size === 0) {
+      window.removeEventListener('pointermove', placementTouchMove);
+      window.removeEventListener('pointerup', placementTouchUp);
+      window.removeEventListener('pointercancel', placementTouchUp);
       placementTouches.clear();
     }
   }
@@ -693,6 +712,8 @@
       startClientY: point.y,
       startX: texturePoint.x,
       startY: texturePoint.y,
+      originX: placement.x,
+      originY: placement.y,
       startWidth: placement.width,
       startHeight: placement.height,
       startRotation: placement.rotation,
@@ -724,11 +745,9 @@
         return;
       }
       session.updateImagePlacement({
-        x: placement.x + current.x - drag.startX,
-        y: placement.y + current.y - drag.startY
+        x: placementSnap.texel(drag.originX + current.x - drag.startX),
+        y: placementSnap.texel(drag.originY + current.y - drag.startY)
       });
-      drag.startX = current.x;
-      drag.startY = current.y;
       return;
     }
     const frame = placementFrame;
@@ -738,13 +757,12 @@
     const dx = point.x - frame.centerX;
     const dy = point.y - frame.centerY;
     if (drag.mode === 'scale') {
-      const factor = Math.max(
-        0.05,
-        Math.hypot(dx, dy) / drag.startDistance
+      const factor = placementSnap.scale(
+        Math.max(0.05, Math.hypot(dx, dy) / drag.startDistance)
       );
       session.updateImagePlacement({
-        width: drag.startWidth * factor,
-        height: drag.startHeight * factor
+        width: placementSnap.texel(drag.startWidth * factor),
+        height: placementSnap.texel(drag.startHeight * factor)
       });
       return;
     }
@@ -753,7 +771,7 @@
     while (delta > Math.PI) delta -= Math.PI * 2;
     while (delta < -Math.PI) delta += Math.PI * 2;
     session.updateImagePlacement({
-      rotation: drag.startRotation + delta
+      rotation: placementSnap.rotation(drag.startRotation + delta)
     });
   }
 
@@ -772,6 +790,15 @@
       // Capture may already be released.
     }
     placementDrag = null;
+    if (event.pointerType === 'touch') {
+      placementTouches.delete(event.pointerId);
+      if (placementTouches.size === 0) {
+        window.removeEventListener('pointermove', placementTouchMove);
+        window.removeEventListener('pointerup', placementTouchUp);
+        window.removeEventListener('pointercancel', placementTouchUp);
+        placementPinch = null;
+      }
+    }
   }
 
   function updateBrushTilt(event: PointerEvent): void {

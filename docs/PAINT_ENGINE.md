@@ -104,7 +104,7 @@ The Paint color popover has a one-shot Pick action for the primary and gradient 
 
 ### Image placement
 
-Image import is previewed with an initial Contain/Cover/Stretch/Native fit, then placed directly in the Paint pane. Placement supports drag-to-move, uniform corner scaling, top-handle or two-finger rotation, two-finger pinch/translation, exact angle/opacity fields, and new-layer or raster-layer replacement. Fit is chosen in the import modal; blend is changed in the Inspector after commit. Commit is one undoable operation; cancel discards the bitmap preview.
+Image import is previewed with an initial Contain/Cover/Stretch/Native fit, then placed directly in the Paint pane. Placement supports drag-to-move, uniform corner scaling, top-handle or two-finger rotation, two-finger pinch/translation, exact angle/opacity fields, and new-layer or raster-layer replacement. Fit is chosen in the import modal; blend is changed in the Inspector after commit. With Snapping active, pointer movement and size round to whole texels, rotation rounds to the session rotation step, and pointer scaling rounds to the scale step; the typed angle field remains exact. Single-finger touch uses the same placement gesture as Pencil, while two fingers pinch and rotate together. Commit is one undoable operation; cancel discards the bitmap preview.
 
 ### Input parity
 

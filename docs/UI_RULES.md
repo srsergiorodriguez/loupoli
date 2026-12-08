@@ -123,7 +123,7 @@ Additional rules:
 
 Texture asset actions use visible commands: New and Duplicate sit together; Delete texture is a separate end-aligned danger action, disabled while assigned or last. Layer-local actions (including Import image and effect creation) live under Add layer. Do not use a three-dot asset menu for these actions.
 
-Snapping is global session state. Its compact status-bar control opens a single popover for world, UV, rotation, and scale-factor steps; the Transform section must not duplicate those controls. PS1 look is a preset inside the Render effects section under Render, not a standalone Inspector section.
+Snapping is global session state. Its compact status-bar control opens a single popover for world, UV, rotation, and scale-factor steps; the Transform section must not duplicate those controls. Pointer-driven object, group, element, camera, light, UV, image-placement, and Action Dock transforms all resolve through the same session snap policy. Typed numeric values remain exact. PS1 look is a preset inside the Render effects section under Render, not a standalone Inspector section.
 
 Project **Display units** live once in **Settings & information → General** (`m`, `cm`, `mm`). Internal geometry is always meters; all user-facing length fields, dimensions, snap labels, and action amounts convert at the presentation boundary. Import/export units are explicit and default to meters. Transform shows **Dimensions** as a read-only row; do not fake an editable size control. There is no unit toggle in the status bar, the Scene Inspector, or a pane. OBJ import asks for source units; GLB is always meters. Background autosave is also a General setting; its top-bar label remains status-only.
 
