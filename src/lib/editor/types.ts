@@ -6,6 +6,7 @@ import type { PaintSelectionMode, PaintSelectionStats } from '../paint/PaintSele
 import type { FogSettings } from '../render/fog';
 import type { NodeSummary, NodeTransform, SelectionMode } from '../scene/MeshNode';
 import type { GroupSummary } from '../scene/SceneGroup';
+import type { RigAssetSummary } from '../scene/RigAsset';
 import type { LightSummary } from '../scene/SceneLight';
 import type { CameraSummary } from '../scene/SceneCamera';
 import type {
@@ -531,6 +532,7 @@ export interface EditorSnapshot {
   readonly selectedNodeIds: readonly string[];
   readonly additiveNodeSelection: boolean;
   readonly nodes: readonly NodeSummary[];
+  readonly rigAssets: readonly RigAssetSummary[];
   readonly projectName: string;
   readonly autosaveStatus: AutosaveStatus;
   readonly autosaveEnabled: boolean;

@@ -8,6 +8,7 @@ These are implementation constraints, not style suggestions. A change that viola
 
 1. [One action, one home](#1-one-action-one-home)
 2. [Context is explicit](#2-context-is-explicit)
+2a. [Render-only rigged assets](#2a-render-only-rigged-assets)
 3. [Selection combination is one model](#3-selection-combination-is-one-model)
 4. [One disclosure](#4-one-disclosure)
 5. [One numeric control](#5-one-numeric-control)
@@ -37,6 +38,19 @@ Every command has exactly one visible home. Contextual behavior changes the targ
 Do not add a duplicate button to a pane because it is convenient. Shared primitives (`InspectorSection`, `SegmentedControl`, `NumberField`, `Vector3Field`, `ToolButton`, `IconButton`) cover repeated structures.
 
 ## 2. Context is explicit
+## 2a. Render-only rigged assets
+
+A rigged GLB is one whole scene object, never a DCEL mesh in disguise.
+
+- Import through **Import rigged GLB…**; a normal GLB import that contains a skin must fail with a pointer to this command.
+- The outliner row uses the **Rig** kind and a lock glyph. Viewport clicks select the whole rig; object gizmos and numeric transforms edit the whole object.
+- The Object section owns the clip binding for the current project clip, the material policy, and the optional project texture. It has no bone, skin-weight, topology, UV, paint, mesh, modifier, or shape-key controls.
+- The Inspector hides Selection, Topology, Mesh, Modifiers, UV, Paint, Brush, Pixel art, and Texture sections for an active rig. UV and Paint workspace entry refuses a rig and names the reason.
+- The renderer owns the skinned hierarchy, mixer, clip time, material adapter, and selection bounds. The hidden DCEL proxy exists only for scene bounds, transforms, and command compatibility.
+- The status bar replaces mesh counts with the rig clip count and source size.
+- Rigged assets are excluded from mesh joins, atlas merges, bakes, and OBJ/GLB model export. They remain in render stills, frames, video, and ray-traced shadow casting.
+- Persist the source GLB bytes and clip bindings in `.lpoli`; never serialize Three.js objects or base64.
+
 
 `activeEditor` is the pane last clicked. Shared commands target it. The active pane gets a lime dot and title accent; no full-pane border.
 

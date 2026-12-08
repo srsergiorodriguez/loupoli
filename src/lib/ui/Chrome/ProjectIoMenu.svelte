@@ -115,6 +115,12 @@
       onSelect: () => void session.importGlb()
     },
     {
+      label: 'Import rigged GLB…',
+      icon: 'open' as const,
+      disabled: session.snapshot.fileBusy,
+      onSelect: () => void session.importRiggedGlb()
+    },
+    {
       label: 'Export OBJ…',
       icon: 'save' as const,
       separatorBefore: true,

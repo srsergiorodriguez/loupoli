@@ -15,6 +15,7 @@ import {
 } from './SceneCamera';
 import { AudioAsset } from '../audio/AudioAsset';
 import { SceneAnimation } from './SceneAnimation';
+import { RigAsset, type RigAssetSummary } from './RigAsset';
 import { SceneAnnotations } from './SceneAnnotations';
 import {
   DEFAULT_AMBIENT_OCCLUSION,
@@ -43,6 +44,7 @@ export class SceneDocument {
   readonly audioAssets: AudioAsset[] = [];
   readonly animation = new SceneAnimation();
   readonly annotations = new SceneAnnotations();
+  readonly rigAssets: RigAsset[] = [];
   ambientColor = '#ffffff';
   ambientIntensity = 0.22;
   ambientOcclusion: AmbientOcclusionSettings = {
@@ -73,6 +75,50 @@ export class SceneDocument {
       return undefined;
     }
     return this.nodes.find((node) => node.id === id);
+  }
+
+  /** Find one imported rigged asset by id. */
+  getRigAsset(id: string | null): RigAsset | null {
+    if (id === null) {
+      return null;
+    }
+    return this.rigAssets.find((asset) => asset.id === id) ?? null;
+  }
+
+  /** Insert one project-level rig asset. */
+  insertRigAsset(asset: RigAsset): void {
+    if (this.getRigAsset(asset.id)) {
+      throw new Error('A rigged asset with that id already exists.');
+    }
+    this.rigAssets.push(asset);
+  }
+
+  /** Remove one rig asset and detach any nodes that reference it. */
+  removeRigAsset(id: string): RigAsset | null {
+    const index = this.rigAssets.findIndex((asset) => asset.id === id);
+    if (index < 0) {
+      return null;
+    }
+    const [asset] = this.rigAssets.splice(index, 1);
+    for (const node of this.nodes) {
+      if (node.rig?.assetId === id) {
+        node.setRig(null);
+      }
+    }
+    return asset;
+  }
+
+  /** Replace imported rig assets on project load or recovery. */
+  replaceRigAssets(assets: readonly RigAsset[]): void {
+    this.rigAssets.length = 0;
+    for (const asset of assets) {
+      this.rigAssets.push(asset);
+    }
+  }
+
+  /** Reactive-safe rig asset metadata. */
+  rigAssetSummaries(): RigAssetSummary[] {
+    return this.rigAssets.map((asset) => asset.summary());
   }
 
   /** Find a group by stable id. */
@@ -428,6 +474,13 @@ export class SceneDocument {
       linkGroupSize: node.linkedGroupSize,
       reference: node.reference
         ? { opacity: node.reference.opacity, inFront: node.reference.inFront }
+        : null,
+      rig: node.rig
+        ? {
+            assetId: node.rig.assetId,
+            clipBindings: { ...node.rig.clipBindings },
+            materialMode: node.rig.materialMode
+          }
         : null
     }));
   }

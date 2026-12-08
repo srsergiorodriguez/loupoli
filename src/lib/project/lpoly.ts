@@ -19,6 +19,7 @@ import { SceneGroup } from '../scene/SceneGroup';
 import { SceneDocument } from '../scene/SceneDocument';
 import { SceneLight, type LightKind, type LightSnapshot } from '../scene/SceneLight';
 import { SceneCamera, type CameraSnapshot } from '../scene/SceneCamera';
+import { RigAsset } from '../scene/RigAsset';
 import {
   AudioAsset,
   AUDIO_PEAK_COUNT,
@@ -73,7 +74,7 @@ import {
 import { isLengthUnit, type LengthUnit } from '../units/units';
 
 const MAGIC = new Uint8Array([0x4c, 0x50, 0x4f, 0x4c, 0x59, 0x00, 0x00, 0x00]); // LPOLY\0\0\0
-const FORMAT_VERSION = 13;
+const FORMAT_VERSION = 14;
 const MIN_SUPPORTED_VERSION = 3;
 const HEADER_BYTES = 28;
 const MAX_FILE_BYTES = 128 * 1024 * 1024;
@@ -96,6 +97,9 @@ const MAX_TEXTURE_LAYERS = 8;
 const MAX_TEXTURE_ASSETS = 32;
 const MAX_TEXTURE_PNG_BYTES = 32 * 1024 * 1024;
 const MAX_TOTAL_AUDIO_BYTES = 64 * 1024 * 1024;
+const MAX_RIG_ASSETS = 16;
+const MAX_RIG_ASSET_BYTES = 48 * 1024 * 1024;
+const MAX_TOTAL_RIG_BYTES = 96 * 1024 * 1024;
 
 /** Project-level settings saved with a document but not part of its DCEL. */
 export interface ProjectSettings {
@@ -146,6 +150,7 @@ export interface NodeSnapshot {
   readonly textureOwned?: boolean;
   readonly linkGroupId?: string | null;
   readonly reference?: import('../scene/MeshNode').ReferenceSettings | null;
+  readonly rig?: import('../scene/RigAsset').RigNodeSettings | null;
   readonly doubleSided?: boolean;
   readonly surfaceShading?: import('../scene/MeshNode').SurfaceShading;
   readonly scatterBatchId?: string | null;
@@ -189,6 +194,7 @@ interface NodeManifest {
   readonly textureOwned?: boolean;
   readonly linkGroupId?: string | null;
   readonly reference?: import('../scene/MeshNode').ReferenceSettings | null;
+  readonly rig?: import('../scene/RigAsset').RigNodeSettings | null;
   readonly doubleSided?: boolean;
   readonly surfaceShading?: import('../scene/MeshNode').SurfaceShading;
   readonly scatterBatchId?: string | null;
@@ -271,6 +277,25 @@ interface AudioManifest {
   readonly assets: readonly AudioAssetManifest[];
 }
 
+interface RigAssetManifest {
+  readonly id: string;
+  readonly name: string;
+  readonly byteLength: number;
+  readonly clips: readonly {
+    readonly index: number;
+    readonly name: string;
+    readonly duration: number;
+  }[];
+  readonly bounds: {
+    readonly min: Vec3;
+    readonly max: Vec3;
+  };
+}
+
+interface RigManifest {
+  readonly assets: readonly RigAssetManifest[];
+}
+
 interface Manifest {
   readonly format: 'lpoly';
   readonly version: number;
@@ -282,6 +307,7 @@ interface Manifest {
   readonly cameras?: readonly CameraSnapshot[];
   readonly animation?: AnimationSnapshot;
   readonly audio?: AudioManifest;
+  readonly rigs?: RigManifest;
   readonly annotations?: readonly import('../scene/SceneAnnotations').AnnotationStrokeSnapshot[];
 }
 
@@ -582,6 +608,9 @@ export function snapshotNode(node: MeshNode): NodeSnapshot {
     textureOwned: node.textureOwned,
     linkGroupId: node.linkGroupId,
     reference: node.reference,
+    rig: node.rig
+      ? { ...node.rig, clipBindings: { ...node.rig.clipBindings } }
+      : null,
     doubleSided: node.doubleSided,
     surfaceShading: node.surfaceShading,
     scatterBatchId: node.scatterBatchId,
@@ -669,6 +698,7 @@ export function restoreNode(snapshot: NodeSnapshot): MeshNode {
   node.transform = validateTransform(snapshot.transform);
   node.parentId = snapshot.parentId ?? null;
   node.setReference(snapshot.reference ?? null);
+  node.setRig(snapshot.rig ?? null);
   node.setModifiers(validateModifiers(snapshot.modifiers));
   return node;
 }
@@ -902,6 +932,76 @@ function validateAudioManifest(value: unknown): AudioManifest {
   });
   if (totalAudioBytes > MAX_TOTAL_AUDIO_BYTES) {
     throw new Error('The .lpoli audio payload is too large.');
+  }
+  return { assets };
+}
+
+function validateRigManifest(value: unknown): RigManifest {
+  if (typeof value !== 'object' || value === null) {
+    throw new Error('The .lpoli rig manifest is invalid.');
+  }
+  const rigs = value as Partial<RigManifest>;
+  if (
+    !Array.isArray(rigs.assets) ||
+    rigs.assets.length < 1 ||
+    rigs.assets.length > MAX_RIG_ASSETS
+  ) {
+    throw new Error('The .lpoli rig asset count is invalid.');
+  }
+  const ids = new Set<string>();
+  let totalBytes = 0;
+  const assets: RigAssetManifest[] = rigs.assets.map((raw) => {
+    if (typeof raw !== 'object' || raw === null) {
+      throw new Error('The .lpoli contains an invalid rig asset.');
+    }
+    const asset = raw as Partial<RigAssetManifest>;
+    if (
+      typeof asset.id !== 'string' ||
+      asset.id.length === 0 ||
+      ids.has(asset.id) ||
+      typeof asset.name !== 'string' ||
+      asset.name.length === 0 ||
+      asset.name.length > MAX_NAME_LENGTH ||
+      !Number.isInteger(asset.byteLength) ||
+      (asset.byteLength as number) < 1 ||
+      (asset.byteLength as number) > MAX_RIG_ASSET_BYTES ||
+      !Array.isArray(asset.clips) ||
+      asset.clips.length > 32 ||
+      asset.clips.some(
+        (clip) =>
+          typeof clip !== 'object' ||
+          clip === null ||
+          !Number.isInteger(clip.index) ||
+          clip.index < 0 ||
+          clip.index > 31 ||
+          typeof clip.name !== 'string' ||
+          clip.name.length === 0 ||
+          clip.name.length > MAX_NAME_LENGTH ||
+          typeof clip.duration !== 'number' ||
+          !Number.isFinite(clip.duration) ||
+          clip.duration < 0
+      ) ||
+      !asset.bounds ||
+      !isVec3(asset.bounds.min) ||
+      !isVec3(asset.bounds.max)
+    ) {
+      throw new Error('The .lpoli rig asset metadata is invalid.');
+    }
+    ids.add(asset.id);
+    totalBytes += asset.byteLength as number;
+    return {
+      id: asset.id,
+      name: asset.name,
+      byteLength: asset.byteLength as number,
+      clips: asset.clips.map((clip) => ({ ...clip })),
+      bounds: {
+        min: [...asset.bounds.min] as Vec3,
+        max: [...asset.bounds.max] as Vec3
+      }
+    };
+  });
+  if (totalBytes > MAX_TOTAL_RIG_BYTES) {
+    throw new Error('The .lpoli rig payload is too large.');
   }
   return { assets };
 }
@@ -1804,6 +1904,9 @@ function encodeInternal(
     textureOwned: node.textureOwned,
     linkGroupId: node.linkGroupId,
     reference: node.reference,
+    rig: node.rig
+      ? { ...node.rig, clipBindings: { ...node.rig.clipBindings } }
+      : null,
     doubleSided: node.doubleSided,
     surfaceShading: node.surfaceShading,
     scatterBatchId: node.scatterBatchId,
@@ -1844,6 +1947,21 @@ function encodeInternal(
   const audioSnapshots = document.audioAssets.map((asset) => asset.snapshot());
   const audioManifest =
     audioSnapshots.length > 0 ? buildAudioManifest(audioSnapshots) : null;
+  const rigManifest: RigManifest | null =
+    document.rigAssets.length > 0
+      ? {
+          assets: document.rigAssets.map((asset) => ({
+            id: asset.id,
+            name: asset.name,
+            byteLength: asset.byteLength,
+            clips: asset.clips.map((clip) => ({ ...clip })),
+            bounds: {
+              min: [...asset.bounds.min] as Vec3,
+              max: [...asset.bounds.max] as Vec3
+            }
+          }))
+        }
+      : null;
   const manifest: Manifest = {
     format: 'lpoly',
     version: FORMAT_VERSION,
@@ -1861,10 +1979,24 @@ function encodeInternal(
     },
     ...(textureManifest ? { textures: textureManifest.manifest } : {}),
     ...(audioManifest ? { audio: audioManifest.manifest } : {}),
+    ...(rigManifest ? { rigs: rigManifest } : {}),
     ...(document.annotations.all.length > 0
       ? { annotations: document.annotations.snapshot() }
       : {})
   };
+  if (document.rigAssets.length > MAX_RIG_ASSETS) {
+    throw new Error(`Projects support at most ${MAX_RIG_ASSETS} rigged assets.`);
+  }
+  let rigBytes = 0;
+  for (const asset of document.rigAssets) {
+    if (asset.byteLength > MAX_RIG_ASSET_BYTES) {
+      throw new Error('A rigged asset exceeds the project size limit.');
+    }
+    rigBytes += asset.byteLength;
+  }
+  if (rigBytes > MAX_TOTAL_RIG_BYTES) {
+    throw new Error('The rigged asset payload is too large for a project.');
+  }
   const manifestBytes = new TextEncoder().encode(JSON.stringify(manifest));
   if (manifestBytes.length > 16 * 1024 * 1024) {
     throw new Error('Project manifest is too large.');
@@ -1915,6 +2047,15 @@ function encodeInternal(
     }
   }
   for (const asset of audioSnapshots) {
+    const padding = (4 - (payloadLength % 4)) % 4;
+    if (padding > 0) {
+      chunks.push(new Uint8Array(padding));
+      payloadLength += padding;
+    }
+    chunks.push(asset.bytes);
+    payloadLength += asset.bytes.byteLength;
+  }
+  for (const asset of document.rigAssets) {
     const padding = (4 - (payloadLength % 4)) % 4;
     if (padding > 0) {
       chunks.push(new Uint8Array(padding));
@@ -2146,6 +2287,11 @@ export function decodeLpoly(bytes: Uint8Array): DecodedProject {
   const textureAssetIds = new Set(
     textureManifest?.assets.map((asset) => asset.id) ?? []
   );
+  const rigManifest =
+    manifest.rigs !== undefined ? validateRigManifest(manifest.rigs) : null;
+  const rigAssetIds = new Set(
+    rigManifest?.assets.map((asset) => asset.id) ?? []
+  );
   const settings = manifest.settings as Partial<ProjectSettings>;
   if (
     !isShadingMode(settings.shading) ||
@@ -2270,6 +2416,22 @@ export function decodeLpoly(bytes: Uint8Array): DecodedProject {
           node.reference.opacity < 0 ||
           node.reference.opacity > 1 ||
           typeof node.reference.inFront !== 'boolean')) ||
+      (node.rig !== undefined &&
+        node.rig !== null &&
+        (typeof node.rig !== 'object' ||
+          typeof node.rig.assetId !== 'string' ||
+          !rigAssetIds.has(node.rig.assetId) ||
+          (node.rig.materialMode !== 'source' &&
+            node.rig.materialMode !== 'loupoli') ||
+          typeof node.rig.clipBindings !== 'object' ||
+          node.rig.clipBindings === null ||
+          Object.entries(node.rig.clipBindings).some(
+            ([key, value]) =>
+              typeof key !== 'string' ||
+              typeof value !== 'number' ||
+              !Number.isInteger(value) ||
+              value < 0
+          ))) ||
       (node.materialPalette !== undefined &&
         (!Array.isArray(node.materialPalette) ||
           node.materialPalette.length > 64 ||
@@ -2347,6 +2509,7 @@ export function decodeLpoly(bytes: Uint8Array): DecodedProject {
     restored.textureOwned = node.textureOwned === true;
     restored.linkGroupId = node.linkGroupId ?? null;
     restored.setReference(node.reference ?? null);
+    restored.setRig(node.rig ?? null);
     restored.setMaterialPalette(node.materialPalette ?? []);
     if (node.shapeKeys && node.shapeKeys.length > 0) {
       const keys = [];
@@ -2500,6 +2663,30 @@ export function decodeLpoly(bytes: Uint8Array): DecodedProject {
           Float32Array.from(asset.peaks),
           asset.id
         )
+      );
+    }
+  }
+
+  if (rigManifest) {
+    for (const asset of rigManifest.assets) {
+      const padding = (4 - (cursor % 4)) % 4;
+      cursor += padding;
+      if (
+        cursor + asset.byteLength > bytes.byteLength ||
+        cursor + asset.byteLength > payloadStart + payloadLength
+      ) {
+        throw new Error('The .lpoli payload ended inside a rigged asset chunk.');
+      }
+      const source = bytes.slice(cursor, cursor + asset.byteLength);
+      cursor += asset.byteLength;
+      document.insertRigAsset(
+        new RigAsset({
+          id: asset.id,
+          name: asset.name,
+          bytes: source,
+          clips: asset.clips,
+          bounds: asset.bounds
+        })
       );
     }
   }

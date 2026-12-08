@@ -131,6 +131,11 @@ export type JournalPatch =
       readonly reference: import('../scene/MeshNode').ReferenceSettings | null;
     }
   | {
+      readonly type: 'set-node-rig';
+      readonly nodeId: string;
+      readonly rig: import('../scene/RigAsset').RigNodeSettings | null;
+    }
+  | {
       readonly type: 'insert-linked-node';
       readonly index: number;
       readonly nodeId: string;
@@ -556,6 +561,9 @@ export function journalPatchBytes(patch: JournalPatch): number {
   }
   if (patch.type === 'set-node-visible') {
     return patch.nodeId.length * 2 + 24;
+  }
+  if (patch.type === 'set-node-rig') {
+    return 256 + JSON.stringify(patch.rig).length;
   }
   if (patch.type === 'set-node-name') {
     return patch.nodeId.length * 2 + patch.name.length * 2 + 16;

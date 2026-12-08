@@ -133,8 +133,8 @@ See [docs/PWA.md](docs/PWA.md) for the full deployment and browser limitations.
 - **Animation and render:** transform/shape-weight/texture/camera/light tracks,
   multiple clips, mesh-motion poses, scene cameras, clip audio with waveform
   playback and WebM/MP4 muxing, clean still/frame/MP4 rendering, and cancellable jobs.
-- **Persistence and interchange:** `.lpoli` v11 with binary texture and audio chunks,
-  IndexedDB autosave/recovery, shared OBJ/GLB export options, export-time texture atlases, evaluated animation, and native file I/O.
+- **Persistence and interchange:** `.lpoli` v14 with binary texture, audio, and rigged-GLB chunks,
+  IndexedDB autosave/recovery, shared OBJ/GLB export options, render-only skinned GLB assets, export-time texture atlases, evaluated animation, and native file I/O.
 - **Platforms:** installable PWA, Tauri desktop shell, and signed iPad
   development build.
 

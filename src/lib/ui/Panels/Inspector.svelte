@@ -185,6 +185,17 @@
       animationClips[0] ??
       null
   );
+  const rigAssets = $derived(session.snapshot.rigAssets);
+  const activeRigAsset = $derived(
+    activeNode?.rig
+      ? (rigAssets.find((asset) => asset.id === activeNode?.rig?.assetId) ?? null)
+      : null
+  );
+  const activeRigClip = $derived(
+    activeNode?.rig && activeClip
+      ? (activeNode.rig.clipBindings[activeClip.id] ?? null)
+      : null
+  );
   const meshPoseEditing = $derived(session.snapshot.meshPoseEditing);
   const meshPoseFrame = $derived(session.snapshot.meshPoseFrame);
   const activeMeshTrack = $derived(
@@ -265,6 +276,9 @@
   };
 
   function itemKind(node: (typeof nodes)[number]): string {
+    if (node.rig) {
+      return 'Rig';
+    }
     return node.linked
       ? `Linked · ${node.linkGroupSize}`
       : PRIMITIVE_ITEM_KIND[node.primitive];
@@ -491,9 +505,14 @@
         (activeReference === null ||
           !['selection', 'mesh', 'modifiers', 'clip', 'animation', 'modulators', 'effects', 'brush', 'pixel', 'texture'].includes(
             section
+          )) &&
+        (!activeIsRig ||
+          !['selection', 'topology', 'mesh', 'modifiers', 'animation', 'track', 'modulators', 'brush', 'pixel', 'texture'].includes(
+            section
           ))
     )
   );
+  const activeIsRig = $derived(activeNode?.rig != null);
   const canEdit3d = $derived(session.can('edit3d'));
 
   const paintCloneSource = $derived(session.snapshot.paintCloneSource);
@@ -797,7 +816,7 @@
       separatorBefore?: boolean;
       onSelect: () => void;
     }> = [];
-    if (activeReference) {
+    if (activeReference || activeNode?.rig) {
       return options;
     }
     if (activeGroupId !== null) {
@@ -1029,7 +1048,14 @@
             )}
         >
           <span class="object-glyph">
-            <Icon name={node.linked ? 'stack' : primitiveGlyph[node.primitive]} size={14} />
+            <Icon
+              name={node.rig
+                ? 'lock'
+                : node.linked
+                  ? 'stack'
+                  : primitiveGlyph[node.primitive]}
+              size={14}
+            />
           </span>
           <span class="object-name">{node.name}</span>
           <span class="object-kind">{itemKind(node)}</span>
@@ -1199,6 +1225,75 @@
             />
           </ActionRow>
           <p class="hint">Editor-only; excluded from renders and exports.</p>
+        </div>
+      {/if}
+
+      {#if activeNode?.rig}
+        <div class="texture-block">
+          <div class="render-look-head">
+            <span>Rigged asset</span>
+            <span>
+              {activeRigAsset
+                ? `${activeRigAsset.clips.length} clip${activeRigAsset.clips.length === 1 ? '' : 's'} · render-only`
+                : 'Missing source'}
+            </span>
+          </div>
+          {#if activeRigAsset}
+            <SelectField
+              label="Clip"
+              value={activeRigClip === null ? '' : String(activeRigClip)}
+              options={[
+                { value: '', label: 'No animation' },
+                ...activeRigAsset.clips.map((clip) => ({
+                  value: String(clip.index),
+                  label: `${clip.name} · ${clip.duration.toFixed(1)}s`
+                }))
+              ]}
+              onChange={(value) => {
+                if (!activeClip) return;
+                session.setRigClipBinding(
+                  activeNode.id,
+                  activeClip.id,
+                  value === '' ? null : Number(value)
+                );
+              }}
+            />
+            <SelectField
+              label="Materials"
+              value={activeNode.rig.materialMode}
+              options={[
+                { value: 'loupoli', label: 'Loupoli-compatible' },
+                { value: 'source', label: 'Source glTF' }
+              ]}
+              onChange={(value) =>
+                session.setRigMaterialMode(
+                  activeNode.id,
+                  value === 'source' ? 'source' : 'loupoli'
+                )}
+            />
+            <SelectField
+              label="Texture"
+              value={activeNode.textureId ?? ''}
+              disabled={activeNode.rig.materialMode === 'source'}
+              options={[
+                { value: '', label: 'Imported material' },
+                ...textureAssets
+                  .filter((asset) => (asset.role ?? 'model') === 'model')
+                  .map((asset) => ({
+                    value: asset.id,
+                    label: asset.name
+                  }))
+              ]}
+              onChange={(value) =>
+                session.assignTextureToSelection(value === '' ? null : value)}
+            />
+            <p class="hint">
+              Clip time follows the current project animation clip. Bones are not editable.
+              Source glTF materials are Lit-only.
+            </p>
+          {:else}
+            <p class="hint">The imported GLB asset is missing.</p>
+          {/if}
         </div>
       {/if}
 
@@ -2492,7 +2587,7 @@
           <ActionButton
             label={session.snapshot.bakeBusy ? 'Baking…' : 'Bake lighting'}
             icon="lit"
-            disabled={activeNode === null || session.snapshot.bakeBusy}
+            disabled={activeNode === null || activeIsRig || session.snapshot.bakeBusy}
             onActivate={() => void session.bakeLighting()}
           />
         </div>
@@ -3041,7 +3136,7 @@
               />
             {/if}
           </div>
-          {#if activeNodeId !== null}
+          {#if activeNodeId !== null && !activeIsRig}
             {@render applyTransformsAction()}
             {#if activeNode && !activeNode.reference}
               <div class="origin-block">

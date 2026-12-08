@@ -73,6 +73,8 @@ import {
   ScatterBatchView,
   type ScatterBatchInstance
 } from './ScatterBatchView';
+import { RigNodeView } from './RigNodeView';
+import type { RigAsset } from '../scene/RigAsset';
 import { MeshNodeView } from './MeshNodeView';
 import type { OutlineModifier } from '../geometry/modifiers';
 import { LightGizmos } from './LightGizmos';
@@ -149,8 +151,12 @@ export class ViewportRenderer {
   private readonly grid: ViewportGrid;
   private readonly materials: ViewportMaterials;
   private fog: FogSettings = { ...DEFAULT_FOG };
+  private ps1Snap = false;
+  private ps1Affine = false;
+  private ps1Resolution: readonly [number, number] = [320, 240];
   private outlineMaskMaterial!: MeshBasicMaterial;
   private readonly nodeViews = new Map<string, MeshNodeView>();
+  private readonly rigViews = new Map<string, RigNodeView>();
   private readonly subdivisionGhosts = new Map<string, SubdivisionGhostView>();
   private readonly scatterBatches = new Map<string, ScatterBatchView>();
   private lastSyncedNodes: readonly MeshNode[] = [];
@@ -548,7 +554,9 @@ export class ViewportRenderer {
     transformOrientation: TransformOrientation,
     showEditHandles = true,
     animationPose: ReadonlyMap<string, NodeTransform> = new Map(),
-    subdivisionCageNodeId: string | null = null
+    subdivisionCageNodeId: string | null = null,
+    rigAssets: ReadonlyMap<string, RigAsset> = new Map(),
+    rigPoses: ReadonlyMap<string, { clipIndex: number | null; time: number }> = new Map()
   ): void {
     const incoming = new Set(nodes.map((node) => node.id));
 
@@ -562,6 +570,12 @@ export class ViewportRenderer {
       if (!incoming.has(id)) {
         ghost.dispose();
         this.subdivisionGhosts.delete(id);
+      }
+    }
+    for (const [id, view] of this.rigViews) {
+      if (!incoming.has(id)) {
+        view.dispose();
+        this.rigViews.delete(id);
       }
     }
 
@@ -590,6 +604,10 @@ export class ViewportRenderer {
     }
 
     for (const node of nodes) {
+      if (node.rig !== null) {
+        this.syncRigNode(node, rigAssets.get(node.rig.assetId) ?? null, rigPoses.get(node.id), animationPose);
+        continue;
+      }
       let view = this.nodeViews.get(node.id);
       const evaluated = node.getEvaluatedMesh();
       const cageEditing = node.id === subdivisionCageNodeId;
@@ -771,6 +789,66 @@ export class ViewportRenderer {
     this.activeView()?.setPreviewLine(this.actionPreviewLine);
   }
 
+  /** Synchronize one render-only skinned asset without creating a DCEL view. */
+  private syncRigNode(
+    node: MeshNode,
+    asset: RigAsset | null,
+    pose: { clipIndex: number | null; time: number } | undefined,
+    animationPose: ReadonlyMap<string, NodeTransform>
+  ): void {
+    const rig = node.rig;
+    if (rig === null || asset === null) {
+      const stale = this.rigViews.get(node.id);
+      if (stale) {
+        stale.dispose();
+        this.rigViews.delete(node.id);
+      }
+      return;
+    }
+    let view = this.rigViews.get(node.id);
+    if (view && view.assetId !== asset.id) {
+      view.dispose();
+      this.rigViews.delete(node.id);
+      view = undefined;
+    }
+    if (!view) {
+      view = new RigNodeView(
+        node,
+        asset,
+        () => {
+          this.schedule();
+          if (this.activeNodeId === node.id) {
+            this.frameActiveNode();
+          }
+        },
+        (message) => console.error('Rigged asset failed:', message),
+        this.materials.wire.color
+      );
+      this.rigViews.set(node.id, view);
+      view.setShadingMode(this.currentMode);
+      view.setMaterialMode(rig.materialMode);
+      view.setPs1Options(this.ps1Snap, this.ps1Affine, this.ps1Resolution);
+      view.setFog(this.fog);
+    }
+    const parent =
+      node.parentId !== null
+        ? (this.groupViews.get(node.parentId) ?? this.scene)
+        : this.scene;
+    if (view.group.parent !== parent) {
+      parent.add(view.group);
+    }
+    view.setTransform(animationPose.get(node.id) ?? node.transform);
+    view.setVisible(node.visible);
+    view.setTextureOverride(this.resolveNodeTexture(node));
+    view.setMaterialMode(rig.materialMode);
+    view.setShadingMode(this.currentMode);
+    view.setPs1Options(this.ps1Snap, this.ps1Affine, this.ps1Resolution);
+    view.setFog(this.fog);
+    if (pose) {
+      view.setPose(pose.clipIndex, pose.time);
+    }
+  }
+
   /** Refresh one node after a direct runtime edit such as a drag preview. */
   refreshNode(nodeId: string, scheduleRender = true): void {
     const view = this.nodeViews.get(nodeId);
@@ -854,6 +932,12 @@ export class ViewportRenderer {
     }
 
     if (this.activeNodeId !== null) {
+      const rig = this.rigViews.get(this.activeNodeId);
+      if (rig) {
+        this.cameraRig.frame(rig.getWorldBounds());
+        this.markCameraChanged();
+        return;
+      }
       const view = this.nodeViews.get(this.activeNodeId);
       if (view) {
         this.cameraRig.frame(this.viewWorldBounds(view));
@@ -1007,7 +1091,6 @@ export class ViewportRenderer {
     this.cameraOrbitGizmo.group.visible = false;
     this.annotations.group.visible = false;
     this.snapMarker.visible = false;
-
     const target = new WebGLRenderTarget(width, height, {
       depthBuffer: true,
       stencilBuffer: true
@@ -1304,6 +1387,18 @@ export class ViewportRenderer {
     const maskIds: number[] = [];
     const masks: (FinalAlphaMask | null)[] = [];
     const point = new Vector3();
+    for (const view of this.rigViews.values()) {
+      if (!view.node.visible) {
+        continue;
+      }
+      const start = positions.length;
+      view.collectWorldTriangles(positions);
+      const added = (positions.length - start) / 9;
+      for (let index = 0; index < added; index += 1) {
+        uvs.push(0, 0, 0, 0, 0, 0);
+        maskIds.push(-1);
+      }
+    }
     for (const view of this.nodeViews.values()) {
       if (view.isReference || !this.isViewVisible(view)) {
         continue;
@@ -1444,7 +1539,13 @@ export class ViewportRenderer {
         Math.max(1, resolution[1])
       );
     };
+    this.ps1Snap = snap;
+    this.ps1Affine = affine;
+    this.ps1Resolution = [resolution[0], resolution[1]];
     apply(this.materials.ps1);
+    for (const view of this.rigViews.values()) {
+      view.setPs1Options(snap, affine, resolution);
+    }
     // Textured nodes use cloned per-asset materials, so the base material
     // alone is not what the viewport draws.
     for (const record of this.textureMaterials.values()) {
@@ -1487,6 +1588,9 @@ export class ViewportRenderer {
       apply(record.materials.ps1);
     }
     for (const view of this.nodeViews.values()) {
+      view.setFog(fog);
+    }
+    for (const view of this.rigViews.values()) {
       view.setFog(fog);
     }
   }
@@ -1675,6 +1779,11 @@ export class ViewportRenderer {
         bounds.union(view.getWorldBounds());
       }
     }
+    for (const view of this.rigViews.values()) {
+      if (view.node.visible) {
+        bounds.union(view.getWorldBounds());
+      }
+    }
     const center = bounds.isEmpty()
       ? new Vector3()
       : bounds.getCenter(new Vector3());
@@ -1813,11 +1922,15 @@ export class ViewportRenderer {
       return { origin, quaternion, size };
     }
     const view = this.activeView();
+    const rigView =
+      this.activeNodeId !== null
+        ? this.rigViews.get(this.activeNodeId)
+        : undefined;
     const group =
       this.activeGroupId !== null
         ? this.groupViews.get(this.activeGroupId)
         : undefined;
-    const target = group ?? view?.group;
+    const target = group ?? view?.group ?? rigView?.group;
     if (!target) {
       return null;
     }
@@ -1963,6 +2076,28 @@ export class ViewportRenderer {
       this.cameraRig.camera,
       this.canvas
     );
+  }
+
+  /** Pick the nearest visible imported rig surface for whole-object selection. */
+  pickRigNode(
+    clientX: number,
+    clientY: number
+  ): { nodeId: string; distance: number } | null {
+    if (!this.setRayFromPointer(clientX, clientY)) {
+      return null;
+    }
+    let best: { nodeId: string; distance: number } | null = null;
+    for (const [nodeId, view] of this.rigViews) {
+      if (!view.ready || !view.node.visible) {
+        continue;
+      }
+      view.group.updateMatrixWorld(true);
+      const hit = this.raycaster.intersectObject(view.group, true)[0];
+      if (hit && (best === null || hit.distance < best.distance)) {
+        best = { nodeId, distance: hit.distance };
+      }
+    }
+    return best;
   }
 
   /** Pick the frontmost face across visible scene objects. */
@@ -2544,6 +2679,9 @@ export class ViewportRenderer {
       if (mode === 'texture-wire') {
         view.updateFrontWire(this.cameraRig.camera);
       }
+    }
+    for (const view of this.rigViews.values()) {
+      view.setShadingMode(mode);
     }
 
     const solid = mode === 'solid';

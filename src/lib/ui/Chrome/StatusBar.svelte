@@ -18,17 +18,40 @@
       ? session.snapshot.evaluatedCounts
       : session.snapshot.counts
   );
+  const activeRig = $derived.by(() => {
+    const node = session.snapshot.nodes.find(
+      (item) => item.id === session.snapshot.activeNodeId
+    );
+    if (!node?.rig) {
+      return null;
+    }
+    return (
+      session.snapshot.rigAssets.find(
+        (asset) => asset.id === node.rig?.assetId
+      ) ?? null
+    );
+  });
 </script>
 
 <footer class="status-bar" aria-label="Status">
-  <div class="status-cell status-counts text-mono" aria-label="Mesh counts">
-    <span>{counts.vertices} V</span>
-    <span class="count-separator">·</span>
-    <span>{counts.edges} E</span>
-    <span class="count-separator">·</span>
-    <span>{counts.faces} F</span>
-    <span class="count-separator">·</span>
-    <span>{counts.triangles} T</span>
+  <div class="status-cell status-counts text-mono" aria-label={activeRig ? 'Rigged asset' : 'Mesh counts'}>
+    {#if activeRig}
+      <span>Rigged asset</span>
+      <span class="count-separator">·</span>
+      <span>
+        {activeRig.clips.length} clip{activeRig.clips.length === 1 ? '' : 's'}
+      </span>
+      <span class="count-separator">·</span>
+      <span>{Math.round(activeRig.byteLength / 1024)} KB</span>
+    {:else}
+      <span>{counts.vertices} V</span>
+      <span class="count-separator">·</span>
+      <span>{counts.edges} E</span>
+      <span class="count-separator">·</span>
+      <span>{counts.faces} F</span>
+      <span class="count-separator">·</span>
+      <span>{counts.triangles} T</span>
+    {/if}
   </div>
 
   <div class="status-cell status-state" aria-label="Input and snapping">

@@ -220,6 +220,9 @@ import { ElementSelection } from './ElementSelection';
 import type { GeometrySnapTarget, GeometrySnapCandidate } from './snapping';
 import { History, type HistoryEvent } from './History';
 import { CreateMeshNodeCommand } from './commands/CreateMeshNodeCommand';
+import { CreateRigAssetCommand } from './commands/RigAssetCommand';
+import { RigSettingsCommand } from './commands/RigSettingsCommand';
+import { rigProxyMesh } from './rigProxy';
 import {
   CreateLinkedNodeCommand,
   MakeNodeUniqueCommand
@@ -239,6 +242,7 @@ import {
   type ObjTextureFile
 } from '../io/obj';
 import { exportGlb, importGlb } from '../io/gltf';
+import { inspectRiggedGlb, rigAssetFromImport } from '../io/rigImport';
 import { buildExportAtlas, type ExportAtlasResult } from '../texture/exportAtlas';
 import type { ModelExportOptions } from '../io/exportOptions';
 import { SetAnimationCommand } from './commands/AnimationCommands';
@@ -1408,6 +1412,7 @@ export class EditorRuntime {
       selectedNodeIds: [...this.selectedNodeIds],
       additiveNodeSelection: this.additiveNodeSelection,
       nodes: this.document.summaries(),
+      rigAssets: this.document.rigAssetSummaries(),
       projectName: this.projectName,
       autosaveStatus: this.autosaveStatus,
       autosaveEnabled: this.autosaveEnabled,
@@ -2123,8 +2128,8 @@ export class EditorRuntime {
     if (this.fileBusy || this.bakeBusy) {
       return;
     }
-    const nodes = this.document.nodes.filter((node) =>
-      this.selectedNodeIds.has(node.id)
+    const nodes = this.document.nodes.filter(
+      (node) => !node.rig && this.selectedNodeIds.has(node.id)
     );
     const entries = nodes.flatMap((node) => {
       if (node.reference || !node.textureId) {
@@ -3395,6 +3400,17 @@ export class EditorRuntime {
   setWorkspace(
     workspace: 'model' | 'light' | 'uv' | 'paint' | 'animation' | 'render'
   ): void {
+    if (
+      (workspace === 'uv' || workspace === 'paint') &&
+      this.getActiveNode()?.rig
+    ) {
+      this.notify(
+        'warning',
+        'Select a mesh object',
+        'Rigged assets are render-only and have no editable UVs or paint surface.'
+      );
+      return;
+    }
     if (workspace !== this.workspace) {
       this.workspacePaneHidden = false;
     }
@@ -8738,6 +8754,7 @@ export class EditorRuntime {
     if (
       activeNode &&
       !activeNode.reference &&
+      !activeNode.rig &&
       this.workspace === 'animation' &&
       !this.document.animation.getTextureTrack(activeNode.id)
     ) {
@@ -8771,6 +8788,7 @@ export class EditorRuntime {
     if (
       activeNode &&
       !activeNode.reference &&
+      !activeNode.rig &&
       this.workspace === 'animation' &&
       !this.document.animation.getDeformTrack(activeNode.id)
     ) {
@@ -11017,7 +11035,7 @@ export class EditorRuntime {
     if (
       this.animationPlaying ||
       this.meshPoseEdit ||
-      !this.document.animation.hasActiveContent()
+      !this.hasAnimationContent()
     ) {
       return;
     }
@@ -12015,6 +12033,143 @@ export class EditorRuntime {
     }
   }
 
+  /** Import a skinned GLB as a render-only animated scene node. */
+  async importRiggedGlb(): Promise<void> {
+    if (this.fileBusy) {
+      return;
+    }
+    this.fileBusy = true;
+    this.projectError = null;
+    this.publish();
+    try {
+      const file = await openModelFile(['glb'], 'Rigged binary glTF');
+      if (!file) {
+        return;
+      }
+      const buffer = file.bytes.buffer.slice(
+        file.bytes.byteOffset,
+        file.bytes.byteOffset + file.bytes.byteLength
+      ) as ArrayBuffer;
+      const imported = await inspectRiggedGlb(
+        buffer,
+        file.name.replace(/\.[^.]+$/, '')
+      );
+      if (this.workspace === 'uv' || this.workspace === 'paint') {
+        this.setWorkspace('model');
+      }
+      const asset = rigAssetFromImport(imported);
+      const proxy = rigProxyMesh(asset.bounds);
+      const node = new MeshNode(
+        proxy,
+        'imported',
+        this.document.uniqueNodeName(asset.name)
+      );
+      node.setRig({
+        assetId: asset.id,
+        clipBindings:
+          asset.clips.length > 0
+            ? Object.fromEntries(
+                this.document.animation.clips.map((clip) => [
+                  clip.id,
+                  asset.clips[0].index
+                ])
+              )
+            : {},
+        materialMode: 'loupoli'
+      });
+      const start = this.document.nodes.length;
+      this.history.execute(
+        new CompositeCommand('Import rigged GLB', [
+          new CreateRigAssetCommand(this.document, asset),
+          new CreateMeshNodeCommand(this.document, node, start)
+        ])
+      );
+      this.activeGroupId = null;
+      this.activeNodeId = node.id;
+      this.selectedNodeIds.clear();
+      this.selectedNodeIds.add(node.id);
+      this.selection.setContext(node.id, 'vertex');
+      this.animationFrame = this.document.animation.startFrame;
+      this.applyAnimationPose();
+      this.syncScene();
+      this.renderer.frameActiveNode();
+      this.publish();
+      void this.autosave.resume();
+      this.notify(
+        'success',
+        'Rigged asset imported',
+        `${asset.clips.length} clip${asset.clips.length === 1 ? '' : 's'} · render-only`
+      );
+    } catch (error) {
+      const message = this.errorMessage(error);
+      this.projectError = message;
+      this.notify('error', 'Rigged GLB import failed', message);
+    } finally {
+      this.fileBusy = false;
+      this.publish();
+    }
+  }
+
+  /** Bind one imported rig clip to the current project animation clip. */
+  setRigClipBinding(
+    nodeId: string,
+    projectClipId: string,
+    clipIndex: number | null
+  ): void {
+    const node = this.document.getNode(nodeId);
+    if (!node?.rig) {
+      return;
+    }
+    const asset = this.document.getRigAsset(node.rig.assetId);
+    if (!asset) {
+      return;
+    }
+    const bindings = { ...node.rig.clipBindings };
+    if (clipIndex === null) {
+      delete bindings[projectClipId];
+    } else if (asset.clips[clipIndex]) {
+      bindings[projectClipId] = clipIndex;
+    } else {
+      return;
+    }
+    const before = node.rig;
+    const after = { ...before, clipBindings: bindings };
+    this.history.execute(new RigSettingsCommand(node, before, after));
+    this.applyAnimationPose();
+    this.publish();
+  }
+
+  /** Switch imported rigs between source materials and loupoli-compatible materials. */
+  setRigMaterialMode(nodeId: string, mode: 'source' | 'loupoli'): void {
+    const node = this.document.getNode(nodeId);
+    if (!node?.rig || node.rig.materialMode === mode) {
+      return;
+    }
+    const before = node.rig;
+    const after = { ...before, materialMode: mode };
+    this.history.execute(new RigSettingsCommand(node, before, after));
+    this.syncScene();
+    this.publish();
+  }
+
+  /** Whether the active project clip has any playable content. */
+  private hasAnimationContent(): boolean {
+    if (this.document.animation.hasActiveContent()) {
+      return true;
+    }
+    return this.document.nodes.some((node) => {
+      if (!node.rig) {
+        return false;
+      }
+      const asset = this.document.getRigAsset(node.rig.assetId);
+      return (
+        asset !== null &&
+        asset.clips.length > 0 &&
+        Object.keys(node.rig.clipBindings).length > 0
+      );
+    });
+  }
+
   /** Dispatch the shared export dialog to OBJ or GLB. */
   async exportModel(options: ModelExportOptions): Promise<void> {
     if (options.format === 'obj') {
@@ -12386,7 +12541,7 @@ export class EditorRuntime {
           this.document.getGroup(node.parentId)?.visible === true)
     );
     if (scope === 'active') {
-      if (active && !active.reference) {
+      if (active && !active.reference && !active.rig) {
         return [active];
       }
       if (this.activeGroupId !== null) {
@@ -12399,7 +12554,8 @@ export class EditorRuntime {
         return proxies.filter((node) => node.parentId === this.activeGroupId);
       }
       return this.document.nodes.filter(
-        (node) => !node.reference && this.selectedNodeIds.has(node.id)
+        (node) =>
+          !node.reference && !node.rig && this.selectedNodeIds.has(node.id)
       );
     }
     const instanceSources = new Set(
@@ -12411,6 +12567,7 @@ export class EditorRuntime {
       ...this.document.nodes.filter(
         (node) =>
           !node.reference &&
+          !node.rig &&
           (node.parentId === null || !instanceSources.has(node.parentId))
       ),
       ...proxies
@@ -13549,6 +13706,18 @@ export class EditorRuntime {
 
   selectNode(nodeId: string, additive = false): void {
     const previousActiveNodeId = this.activeNodeId;
+    const candidate = this.document.getNode(nodeId);
+    if (
+      candidate?.rig &&
+      (this.workspace === 'uv' || this.workspace === 'paint')
+    ) {
+      this.notify(
+        'warning',
+        'Select a mesh object',
+        'Rigged assets are render-only and have no editable UVs or paint surface.'
+      );
+      return;
+    }
     if (this.meshPoseEdit && nodeId !== this.activeNodeId) {
       return;
     }
@@ -13970,6 +14139,11 @@ export class EditorRuntime {
       this.selectedNodeIds.has(node.id)
     );
     if (selected.length < 2) {
+      return;
+    }
+    if (selected.some((node) => node.rig)) {
+      this.projectError = 'Rigged assets cannot be joined.';
+      this.publish();
       return;
     }
     if (selected.some((node) => node.parentId !== null)) {
@@ -15923,6 +16097,14 @@ export class EditorRuntime {
       const lightId = this.renderer.pickLight(clientX, clientY);
       if (lightId) {
         this.selectLight(lightId);
+        return;
+      }
+    }
+    const rigHit = this.renderer.pickRigNode(clientX, clientY);
+    if (rigHit) {
+      const staticHit = this.renderer.pickFaceAcrossScene(clientX, clientY);
+      if (!staticHit || rigHit.distance < staticHit.distance) {
+        this.selectNode(rigHit.nodeId, additive);
         return;
       }
     }
@@ -19540,6 +19722,29 @@ export class EditorRuntime {
 
   private syncScene(): void {
     this.updateSelectionGizmoFrame();
+    const rigAssets = new Map(
+      this.document.rigAssets.map((asset) => [asset.id, asset])
+    );
+    const activeClip = this.document.animation.activeClip;
+    const clipTime = Math.max(
+      0,
+      (this.animationFrame - activeClip.startFrame) /
+        Math.max(1, this.document.animation.fps)
+    );
+    const rigPoses = new Map<
+      string,
+      { clipIndex: number | null; time: number }
+    >();
+    for (const node of this.document.nodes) {
+      if (node.rig === null) {
+        continue;
+      }
+      const binding = node.rig.clipBindings[activeClip.id] ?? null;
+      rigPoses.set(node.id, {
+        clipIndex: binding !== null && binding >= 0 ? binding : null,
+        time: clipTime
+      });
+    }
     this.renderer.setLighting(
       this.posedLightSummaries(),
       this.document.ambientColor,
@@ -19564,7 +19769,9 @@ export class EditorRuntime {
       this.animationPose,
       this.isSubdivisionCageNode(this.getActiveNode())
         ? this.activeNodeId
-        : null
+        : null,
+      rigAssets,
+      rigPoses
     );
     this.renderer.setCameraGizmos(
       this.posedCameraSummaries(),
@@ -19583,6 +19790,22 @@ export class EditorRuntime {
     const node = this.activeGroupId === null ? this.getActiveNode() : null;
     if (!node || node.reference) {
       return null;
+    }
+    if (node.rig) {
+      const asset = this.document.getRigAsset(node.rig.assetId);
+      if (!asset) {
+        return null;
+      }
+      const scale = poseScale ?? node.transform.scale;
+      const dimensions: [number, number, number] = [
+        Math.abs(asset.bounds.max[0] - asset.bounds.min[0]) *
+          Math.abs(scale[0]),
+        Math.abs(asset.bounds.max[1] - asset.bounds.min[1]) *
+          Math.abs(scale[1]),
+        Math.abs(asset.bounds.max[2] - asset.bounds.min[2]) *
+          Math.abs(scale[2])
+      ];
+      return dimensions.every(Number.isFinite) ? dimensions : null;
     }
     const evaluated = node.getEvaluatedMesh();
     if (evaluated.error) {
@@ -19682,6 +19905,7 @@ export class EditorRuntime {
     this.paintSelectionOverlayCache = null;
     this.renderer.clearAllTextureMaterials();
     this.textureLibrary.reset(512);
+    this.document.replaceRigAssets(decoded.document.rigAssets);
     this.document.replaceNodes(decoded.document.nodes);
     this.document.replaceGroups(decoded.document.groups);
     this.document.replaceLights(decoded.document.lights);

@@ -18,6 +18,21 @@ Native builds are currently development builds and are not published as executab
 
 The native and web builds use the same editor and `.lpoli` format. Move work between them by saving a project and opening it in the other app.
 
+## Rigged assets
+
+Rig a model externally after exporting it from loupoli as GLB. Animate it in Blender, Mixamo, or another DCC, then export a GLB that contains the skin and animation clips.
+
+Use **Import rigged GLB…** in the Application Bar. The asset becomes a render-only scene object:
+
+- It is selectable from the outliner or viewport and transforms as a whole object.
+- Bones, skin weights, and rig animation are not editable in loupoli.
+- It is excluded from topology, UV, Paint, Texture, mesh joins, atlas merges, and OBJ/GLB model exports.
+- Its clip is bound per project animation clip in Object → Rigged asset. Clip time follows the project timeline.
+- Materials can use the converted loupoli-compatible look or the source glTF materials. An optional project texture can replace the base map.
+- Lit lighting, fog, PCF shadows, render effects, and final video apply. Ray-traced finals collect skinned shadow casters. Static baked lighting is not evaluated for a moving rig.
+
+The imported GLB bytes are stored in the `.lpoli` project, so the asset reopens with the project. If the source is re-rigged or retextured, import the updated GLB as a replacement workflow in a future pass.
+
 ## First steps
 
 - The first-run scene and New Project both create an editable cube.

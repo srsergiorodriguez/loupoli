@@ -207,6 +207,106 @@ function createPs1Material(texture: Texture): ShaderMaterial {
   return material;
 }
 
+/** PS1 unlit material with skeletal position deformation enabled. */
+export function createSkinnedPs1Material(
+  texture: Texture,
+  tint: Color
+): ShaderMaterial {
+  return new ShaderMaterial({
+    name: 'loupoli-ps1-skinned',
+    side: FrontSide,
+    transparent: false,
+    toneMapped: false,
+    vertexShader: /* glsl */ `
+      #include <common>
+      #include <skinning_pars_vertex>
+      uniform vec2 uSnapResolution;
+      uniform float uSnapEnabled;
+
+      varying vec2 vUv;
+      varying vec2 vAffineUv;
+      varying float vAffineW;
+      varying float vFogDepth;
+
+      void main() {
+        vec3 transformed = position;
+        #ifdef USE_SKINNING
+          #include <skinbase_vertex>
+          #include <skinning_vertex>
+        #endif
+        vec4 localPosition = vec4(transformed, 1.0);
+        vec4 mvPosition = modelViewMatrix * localPosition;
+        vec4 clip = projectionMatrix * mvPosition;
+
+        if (uSnapEnabled > 0.5) {
+          vec2 halfResolution = max(uSnapResolution * 0.5, vec2(1.0));
+          vec2 ndc = clip.xy / max(clip.w, 0.00001);
+          ndc = floor(ndc * halfResolution + 0.5) / halfResolution;
+          clip.xy = ndc * clip.w;
+        }
+
+        vUv = uv;
+        vAffineUv = uv * clip.w;
+        vAffineW = clip.w;
+        vFogDepth = -mvPosition.z;
+        gl_Position = clip;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform sampler2D uMap;
+      uniform vec3 uTint;
+      uniform float uAffineEnabled;
+      uniform float uAlphaCutoff;
+      uniform float uAlphaBlend;
+      uniform float uFogEnabled;
+      uniform vec3 uFogColor;
+      uniform float uFogNear;
+      uniform float uFogFar;
+      uniform float uFogDensity;
+      uniform float uFogMode;
+
+      varying vec2 vUv;
+      varying vec2 vAffineUv;
+      varying float vAffineW;
+      varying float vFogDepth;
+
+      void main() {
+        vec2 uv = uAffineEnabled > 0.5 ? vAffineUv / vAffineW : vUv;
+        vec4 texel = texture2D(uMap, uv);
+        if (uAlphaCutoff > 0.0 && texel.a < uAlphaCutoff) {
+          discard;
+        }
+        float outAlpha = uAlphaBlend > 0.5 ? texel.a : 1.0;
+        vec3 color = texel.rgb * uTint;
+        if (uFogEnabled > 0.5) {
+          float fog = uFogMode > 0.5
+            ? 1.0 - exp(-uFogDensity * uFogDensity * vFogDepth * vFogDepth)
+            : clamp((vFogDepth - uFogNear) / max(uFogFar - uFogNear, 0.0001), 0.0, 1.0);
+          color = mix(color, uFogColor, fog);
+        }
+        gl_FragColor = vec4(color, outAlpha);
+
+        #include <colorspace_fragment>
+      }
+    `,
+    uniforms: {
+      uMap: { value: texture },
+      uTint: { value: tint.clone() },
+      uSnapResolution: { value: new Vector2(320, 240) },
+      uSnapEnabled: { value: 0 },
+      uAffineEnabled: { value: 0 },
+      uAlphaCutoff: { value: 0 },
+      uAlphaBlend: { value: 0 },
+      uFogEnabled: { value: 0 },
+      uFogColor: { value: new Color('#20242a') },
+      uFogNear: { value: 4 },
+      uFogFar: { value: 28 },
+      uFogDensity: { value: 0.08 },
+      uFogMode: { value: 0 }
+    } satisfies Ps1Uniforms & Record<string, unknown>
+  });
+}
+
 /** Construct the four viewport material paths plus their shared helpers. */
 export function createViewportMaterials(theme: Theme): ViewportMaterials {
   const ps1Texture = createCheckerTexture(theme, true);

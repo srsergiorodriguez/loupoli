@@ -17,14 +17,14 @@ The non-negotiable engine, persistence, precision, modifier, PS1, UI, and qualit
 - **UV and paint:** seam charts, LSCM unwrap, pinned unwrap, pixel-art layout, layered textures, texture-space and projected painting, shared brush engine, and paint selection.
 - **Lighting:** directional/point/ambient lights, Lit shadows, AO preview, direct-light and AO texture baking, and bake-atlas preparation.
 - **Animation and render:** transform/shape-weight/texture/camera/light tracks, keyed deformation, mesh motion, multiple clips, clip audio, scene cameras, live preview, still/frame/video export, and deterministic render effects.
-- **Persistence and interchange:** `.lpoli` v13 with binary texture/audio chunks, IndexedDB autosave/recovery, native file I/O, OBJ/GLB import/export, and glTF animation/camera/light round-trip.
+- **Persistence and interchange:** `.lpoli` v14 with binary texture/audio/rigged-GLB chunks, IndexedDB autosave/recovery, native file I/O, OBJ/GLB import/export, glTF animation/camera/light round-trip, and render-only skinned GLB assets with clip binding and skinned material paths.
 - **Platforms:** browser/PWA, Tauri desktop shell, and a signed iPad development build smoke-tested on hardware.
 
 ## Next work
 
 1. **Release packaging.** Produce reproducible macOS, Windows, and Linux installers; complete App Store/TestFlight packaging and signing; document installation and update paths.
 2. **iPad release validation.** Keep the confirmed hardware smoke test current and add repeatable long-session memory, thermal, and touch regression checks before public distribution.
-3. **Interchange depth.** glTF texture import, glTF skin round-trip, external OBJ texture maps, and additional importer validation fixtures.
+3. **Interchange depth.** glTF texture-library import, rigged-asset replacement fixtures, external OBJ texture maps, and additional importer validation fixtures.
 4. **Autosave efficiency.** Add bounded texture-pixel deltas so texture-heavy edits do not require a full checkpoint.
 5. **Paint verification.** Add a repeatable multi-angle projected-paint tolerance test and representative texture-atlas fixtures.
 6. **Topology follow-ups.** Span/Offset Grid Fill for ambiguous single loops, nested-hole Tri Fill, bevel segments/profile/clamp controls, and increasingly general seam propagation.

@@ -267,6 +267,11 @@ export async function importGlb(
   const cameraBindings: GlbCameraBinding[] = [];
   const lightBindings: GlbLightBinding[] = [];
   gltf.scene.traverse((object) => {
+    if ((object as { isSkinnedMesh?: boolean }).isSkinnedMesh) {
+      throw new Error(
+        'This GLB contains a skinned rig. Use Import rigged GLB to keep its animation and bones.'
+      );
+    }
     if (object instanceof PerspectiveCamera || object instanceof OrthographicCamera) {
       const position = new Vector3()
         .setFromMatrixPosition(object.matrixWorld)

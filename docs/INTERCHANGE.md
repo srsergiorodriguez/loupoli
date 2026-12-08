@@ -67,14 +67,17 @@ Implemented with Three's GLTF loader/exporter:
 - Camera/light animation imports and exports as node position/rotation channels
 - Object/group transform, shape-weight, and Mesh Motion animation export
 - Exported evaluated, textured GLB opened successfully in Blender 5.1
+- Render-only rigged GLB import through **Import rigged GLB…**: GLTF skin, skeleton, embedded textures, and animation clips remain outside the DCEL domain. The source bytes are stored once in `.lpoli` v14 and a proxy node provides scene bounds, transforms, grouping, picking, and status. Clips bind per project animation clip; rendering supports Lit, Solid, PS1/Texture, Texture + Wire, source/loupoli material modes, optional project texture override, PCF shadows, and ray-traced shadow casters. Rigged assets are excluded from topology, UV, Paint, joins, atlas merges, and OBJ/GLB model exports. A normal GLB import rejects skinned files and points to this path.
 
 Limitations:
 
 - PBR material complexity is reduced to base color plus the assigned composite texture; roughness/metalness remain defaults.
-- GLTF textures and skins are not imported yet. Object, morph, camera, and light animations are imported. Morph targets import into shape keys and export as relative GLB morph targets with influences when exporting the unmodified base mesh.
+- The skinned PS1/Texture path currently evaluates skeletal animation but not morph-target facial animation; Lit still evaluates morph targets through the imported material path.
+- Static bake and AO passes do not rasterize a deforming imported rig. Use Lit or ray-traced finals for animated characters; the rig still participates in PCF and ray-traced shadow casting.
+- GLTF textures are not imported into the editable texture library. Skinned files use the render-only rig path; object, morph, camera, and light animations are imported for DCEL objects. Morph targets import into shape keys and export as relative GLB morph targets with influences when exporting the unmodified base mesh.
 - Camera FOV and light intensity are fixed in the GLB because glTF node animation cannot animate camera/light properties; the project file retains their full animation.
 - Procedural texture animation is project-only; glTF has no standard texture-binding animation channel.
-- Audio, annotations, reference planes, and render-only Outline effects are not part of model interchange.
+- Audio, annotations, reference planes, render-only Outline effects, and render-only rigged assets are not part of OBJ/GLB model export.
 - glTF stores camera orientation but not the original target distance, so imported camera targets are placed five meters ahead along the view direction.
 - Non-manifold GLB triangle soup is rejected with a clear error.
 - Export uses the evaluated modifier mesh and simple per-face colors.

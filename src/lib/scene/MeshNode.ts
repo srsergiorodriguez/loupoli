@@ -1,4 +1,5 @@
 import type { HalfEdgeMesh, Vec3 } from '../geometry/HalfEdgeMesh';
+import type { RigNodeSettings } from './RigAsset';
 import { PRIMITIVE_LABELS, type PrimitiveKind } from '../geometry/primitives';
 import {
   cloneModifiers,
@@ -78,6 +79,8 @@ export class MeshNode {
   shapeBasePositions: Float32Array | null = null;
   /** Non-null only for editor-only reference image planes. */
   reference: ReferenceSettings | null = null;
+  /** Render-only imported skin, clip bindings, and material policy. */
+  rig: RigNodeSettings | null = null;
   /** Set by the editor while any clip animates this node's vertices. */
   motionTracked = false;
   /** Shared editable-mesh group id, or null for an independent mesh. */
@@ -210,6 +213,17 @@ export class MeshNode {
     this.id = id;
     this.textureId = textureId;
     this.setMaterialPalette(materialPalette);
+  }
+
+  /** Set or clear the render-only imported rig attached to this node. */
+  setRig(rig: RigNodeSettings | null): void {
+    this.rig = rig
+      ? {
+          assetId: rig.assetId,
+          clipBindings: { ...rig.clipBindings },
+          materialMode: rig.materialMode === 'source' ? 'source' : 'loupoli'
+        }
+      : null;
   }
 
   /** Set the editor-only reference presentation, or clear it. */
@@ -703,6 +717,7 @@ export interface NodeSummary {
   readonly doubleSided: boolean;
   readonly surfaceShading: SurfaceShading;
   readonly reference: ReferenceSettings | null;
+  readonly rig: RigNodeSettings | null;
   readonly linked: boolean;
   readonly linkGroupSize: number;
 }

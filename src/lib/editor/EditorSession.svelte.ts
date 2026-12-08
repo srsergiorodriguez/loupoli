@@ -245,6 +245,7 @@ const INITIAL_SNAPSHOT: EditorSnapshot = {
   selectedNodeIds: [],
   additiveNodeSelection: false,
   nodes: [],
+  rigAssets: [],
   projectName: 'Untitled',
   autosaveStatus: 'idle',
   autosaveEnabled: true,
@@ -1473,6 +1474,22 @@ export class EditorSession {
 
   importGlb(): Promise<void> {
     return this.runtime?.importGlb() ?? Promise.resolve();
+  }
+
+  importRiggedGlb(): Promise<void> {
+    return this.runtime?.importRiggedGlb() ?? Promise.resolve();
+  }
+
+  setRigClipBinding(
+    nodeId: string,
+    projectClipId: string,
+    clipIndex: number | null
+  ): void {
+    this.runtime?.setRigClipBinding(nodeId, projectClipId, clipIndex);
+  }
+
+  setRigMaterialMode(nodeId: string, mode: 'source' | 'loupoli'): void {
+    this.runtime?.setRigMaterialMode(nodeId, mode);
   }
 
   exportGlb(): Promise<void> {

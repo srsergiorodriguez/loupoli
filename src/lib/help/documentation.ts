@@ -136,6 +136,21 @@ export const DOCUMENTATION: readonly DocumentationPage[] = [
         ]
       },
       {
+        heading: 'Rigged assets',
+        paragraphs: [
+          'Export a model as GLB, rig and animate it in Blender, Mixamo, or another DCC, then use Import / Export → Import rigged GLB. The result is a render-only object: it can be selected, grouped, moved, rotated, scaled, hidden, duplicated, and deleted as a whole, but its bones and skin cannot be edited. It is excluded from topology, UV, Paint, mesh joins, atlas merges, and OBJ/GLB model exports. A regular GLB import refuses skinned files and points to this path.',
+          'In Object → Rigged asset, bind one imported glTF clip per project animation clip. Clip time follows the project timeline; the timeline play button works even when the imported rig is the only animated content. Materials can use the loupoli-compatible Lambert/PS1 path or the source glTF materials in Lit. An optional project texture replaces the imported base map. Lit lighting, fog, PCF shadows, post effects, stills, frames, video, and ray-traced finals include the rig. Static baked lighting and AO baking do not evaluate a deforming rig; use Lit or ray-traced finals for characters.',
+          'The imported GLB bytes are stored in the project, so reopening does not need the original file. Undo and redo cover import and object transforms; rig settings are document changes. A new export from the DCC must be imported as a new asset; there is no live Blender link.'
+        ],
+        controls: [
+          'Import / Export → Import rigged GLB…: store a skinned GLB as a render-only asset',
+          'Object → Rigged asset → Clip: bind the imported clip to the active project clip',
+          'Object → Rigged asset → Materials: loupoli-compatible or source glTF',
+          'Object → Rigged asset → Texture: optional repeated project texture override',
+          'Project save: embedded GLB source and bindings round-trip in .lpoli v14'
+        ]
+      },
+      {
         heading: 'Screenshot notes',
         paragraphs: [
           'The screenshot shows the sample character on a separate grid plane. Vertex mode is active, and the white handles mark selectable vertices across the mesh. The Scene outliner lists the ground and the character as separate objects. The Model Action Dock is visible with its four primary actions, with no operation armed.'
