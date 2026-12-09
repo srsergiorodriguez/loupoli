@@ -318,7 +318,87 @@ function glbJson(bytes: Uint8Array): {
   );
 }
 
+
+interface GlbAccessorData {
+  readonly positions: Float32Array;
+  readonly indices: Uint32Array;
+}
+
+function readGlbMeshData(bytes: Uint8Array): GlbAccessorData {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const jsonLength = view.getUint32(12, true);
+  const json = JSON.parse(
+    new TextDecoder().decode(bytes.subarray(20, 20 + jsonLength))
+  ) as {
+    meshes: { primitives: { attributes: Record<string, number>; indices: number }[] }[];
+    accessors: { bufferView: number; byteOffset?: number; count: number; componentType: number }[];
+    bufferViews: { byteOffset?: number; byteLength: number }[];
+  };
+  const binStart = 20 + jsonLength + 8;
+  const primitive = json.meshes[0].primitives[0];
+  const readAccessor = (index: number): Float32Array | Uint32Array => {
+    const accessor = json.accessors[index];
+    const bufferView = json.bufferViews[accessor.bufferView];
+    const offset =
+      binStart + (bufferView.byteOffset ?? 0) + (accessor.byteOffset ?? 0);
+    if (accessor.componentType === 5126) {
+      return new Float32Array(
+        bytes.buffer.slice(
+          bytes.byteOffset + offset,
+          bytes.byteOffset + offset + accessor.count * 12
+        )
+      );
+    }
+    return new Uint32Array(
+      bytes.buffer.slice(
+        bytes.byteOffset + offset,
+        bytes.byteOffset + offset + accessor.count * 4
+      )
+    );
+  };
+  return {
+    positions: readAccessor(primitive.attributes.POSITION) as Float32Array,
+    indices: readAccessor(primitive.indices) as Uint32Array
+  };
+}
+
 describe('GLB mesh export', () => {
+
+  it('exports a watertight topology triangulation', async () => {
+    const mesh = createCubeMesh(1);
+    mesh.setVertexPosition(0, [-0.7, -0.5, -0.5]);
+    const node = new MeshNode(mesh, 'cube', 'Watertight', 'node-watertight');
+    const bytes = await exportGlb([node], [], new Map(), undefined, {
+      watertight: true
+    });
+    const { positions, indices } = readGlbMeshData(bytes);
+    expect(indices.length).toBe(36);
+    const unique = new Map<string, number>();
+    const edgeCounts = new Map<string, number>();
+    for (let triangle = 0; triangle < indices.length; triangle += 3) {
+      const vertices: number[] = [];
+      for (let corner = 0; corner < 3; corner += 1) {
+        const base = indices[triangle + corner] * 3;
+        const key = `${positions[base]},${positions[base + 1]},${positions[base + 2]}`;
+        let index = unique.get(key);
+        if (index === undefined) {
+          index = unique.size;
+          unique.set(key, index);
+        }
+        vertices.push(index);
+      }
+      for (const [a, b] of [
+        [vertices[0], vertices[1]],
+        [vertices[1], vertices[2]],
+        [vertices[2], vertices[0]]
+      ]) {
+        const key = `${Math.min(a, b)}:${Math.max(a, b)}`;
+        edgeCounts.set(key, (edgeCounts.get(key) ?? 0) + 1);
+      }
+    }
+    expect([...edgeCounts.values()].every((count) => count === 2)).toBe(true);
+  });
+
   it('shares identical exported triangle vertices', async () => {
     const node = new MeshNode(
       createGridMesh(2, 2),

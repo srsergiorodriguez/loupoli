@@ -132,7 +132,8 @@ export const DOCUMENTATION: readonly DocumentationPage[] = [
           'Transform → Dimensions: read-only local XYZ size in the selected unit',
           'Import OBJ: choose the source unit before import',
           'Export OBJ: choose the target unit; Scale multiplies the converted coordinates',
-          'GLB: linear distances are always meters'
+          'GLB: linear distances are always meters',
+          'GLB → Watertight topology: triangulate the editable surface for external rigging instead of adaptive render patches'
         ]
       },
       {

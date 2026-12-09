@@ -868,6 +868,76 @@ export interface GlbExportOptions {
     }
   >;
   readonly atlasTextureId?: string;
+  /** Triangulate editable topology instead of adaptive render patches. */
+  readonly watertight?: boolean;
+}
+
+/** Number of triangles a face contributes in topology (non-adaptive) mode. */
+function topologyTriangleCountForFace(
+  mesh: HalfEdgeMesh,
+  face: number
+): number {
+  return Math.max(0, mesh.faceVertexCount(face) - 2);
+}
+
+/** Number of triangle corners in topology mode. */
+function topologyTriangleVertexCount(mesh: HalfEdgeMesh): number {
+  let total = 0;
+  for (let face = 0; face < mesh.faceCount; face += 1) {
+    total += topologyTriangleCountForFace(mesh, face) * 3;
+  }
+  return total;
+}
+
+/**
+ * Write a face-fan triangulation from the editable topology.
+ *
+ * Unlike the adaptive render tessellation, every triangle edge is shared by
+ * the same vertices as its neighbor. That gives export tools a geometrically
+ * closed surface instead of T-junctions that open into cracks when skinned.
+ */
+function writeTopologyTriangles(
+  mesh: HalfEdgeMesh,
+  outPositions: Float32Array,
+  outNormals: Float32Array,
+  outUvs: Float32Array,
+  baseVertexByRender: Uint32Array,
+  vertexNormals: Float32Array | null
+): void {
+  let cursor = 0;
+  for (let face = 0; face < mesh.faceCount; face += 1) {
+    const faceNormal = mesh.computeFaceNormal(face);
+    const first = mesh.faceHalfEdge[face];
+    const corners: number[] = [];
+    let halfEdge = first;
+    do {
+      corners.push(halfEdge);
+      halfEdge = mesh.heNext[halfEdge];
+    } while (halfEdge !== first);
+    for (let index = 1; index < corners.length - 1; index += 1) {
+      for (const corner of [corners[0], corners[index], corners[index + 1]]) {
+        const vertex = mesh.heOrigin[corner];
+        const source = vertex * 3;
+        const target = cursor * 3;
+        outPositions[target] = mesh.positions[source];
+        outPositions[target + 1] = mesh.positions[source + 1];
+        outPositions[target + 2] = mesh.positions[source + 2];
+        if (vertexNormals) {
+          outNormals[target] = vertexNormals[source];
+          outNormals[target + 1] = vertexNormals[source + 1];
+          outNormals[target + 2] = vertexNormals[source + 2];
+        } else {
+          outNormals[target] = faceNormal[0];
+          outNormals[target + 1] = faceNormal[1];
+          outNormals[target + 2] = faceNormal[2];
+        }
+        outUvs[cursor * 2] = mesh.heUv[corner * 2];
+        outUvs[cursor * 2 + 1] = mesh.heUv[corner * 2 + 1];
+        baseVertexByRender[cursor] = vertex;
+        cursor += 1;
+      }
+    }
+  }
 }
 
 /** Export visible nodes as a binary GLB with textures and animation clips. */
@@ -960,13 +1030,31 @@ export async function exportGlb(
     const palette = node.materialPalette.length
       ? node.materialPalette
       : ['#c8c2ad'];
-    const vertexCount = mesh.triangleVertexCount;
+    const watertight = exportOptions.watertight === true;
+    const vertexCount = watertight
+      ? topologyTriangleVertexCount(mesh)
+      : mesh.triangleVertexCount;
+    if (vertexCount === 0) {
+      continue;
+    }
     const positions = new Float32Array(vertexCount * 3);
     const normals = new Float32Array(vertexCount * 3);
     const uvs = new Float32Array(vertexCount * 2);
     const vertexNormals =
       node.surfaceShading === 'smooth' ? mesh.computeVertexNormals() : null;
-    mesh.writeTriangleData(positions, normals, uvs, vertexNormals);
+    const baseVertexByRender = new Uint32Array(vertexCount);
+    if (watertight) {
+      writeTopologyTriangles(
+        mesh,
+        positions,
+        normals,
+        uvs,
+        baseVertexByRender,
+        vertexNormals
+      );
+    } else {
+      mesh.writeTriangleData(positions, normals, uvs, vertexNormals);
+    }
     const uvTransform = exportOptions.uvTransforms?.get(node.id) ?? null;
     if (uvTransform) {
       for (let vertex = 0; vertex < vertexCount; vertex += 1) {
@@ -977,8 +1065,7 @@ export async function exportGlb(
           uvTransform.offsetV + uvs[offset + 1] * uvTransform.scale;
       }
     }
-    const baseVertexByRender = new Uint32Array(vertexCount);
-    {
+    if (!watertight) {
       let renderCursor = 0;
       for (let face = 0; face < mesh.faceCount; face += 1) {
         const loop: number[] = [];
@@ -1093,7 +1180,11 @@ export async function exportGlb(
     }
     for (const [materialIndex, faces] of materialFaces) {
       const triangleCount = faces.reduce(
-        (sum, face) => sum + mesh.renderTriangleCountForFace(face),
+        (sum, face) =>
+          sum +
+          (watertight
+            ? topologyTriangleCountForFace(mesh, face)
+            : mesh.renderTriangleCountForFace(face)),
         0
       );
       const subsetPositions = new Float32Array(triangleCount * 3 * 3);
@@ -1102,7 +1193,10 @@ export async function exportGlb(
       let sourceVertex = 0;
       let targetVertex = 0;
       for (let face = 0; face < mesh.faceCount; face += 1) {
-        const count = mesh.renderTriangleCountForFace(face) * 3;
+        const count =
+          (watertight
+            ? topologyTriangleCountForFace(mesh, face)
+            : mesh.renderTriangleCountForFace(face)) * 3;
         if (faces.includes(face)) {
           subsetPositions.set(
             positions.subarray(sourceVertex * 3, (sourceVertex + count) * 3),
@@ -1152,7 +1246,10 @@ export async function exportGlb(
           const subset = new Float32Array(triangleCount * 3 * 3);
           let target = 0;
           for (let face = 0; face < mesh.faceCount; face += 1) {
-            const count = mesh.renderTriangleCountForFace(face) * 3;
+            const count =
+              (watertight
+                ? topologyTriangleCountForFace(mesh, face)
+                : mesh.renderTriangleCountForFace(face)) * 3;
             if (faces.includes(face)) {
               subset.set(
                 morph.subarray(source * 3, (source + count) * 3),

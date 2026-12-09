@@ -12260,12 +12260,15 @@ export class EditorRuntime {
               }
             : {})
         },
-        atlas
-          ? {
-              uvTransforms: atlas.transforms,
-              atlasTextureId: atlas.textureId
-            }
-          : {}
+        {
+          ...(options?.watertight ? { watertight: true } : {}),
+          ...(atlas
+            ? {
+                uvTransforms: atlas.transforms,
+                atlasTextureId: atlas.textureId
+              }
+            : {})
+        }
       );
       const saved = await saveBinaryFile(
         bytes,

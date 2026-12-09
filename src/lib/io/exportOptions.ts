@@ -36,4 +36,6 @@ export interface ModelExportOptions {
   readonly includeCameras: boolean;
   readonly includeLights: boolean;
   readonly bakeModulators: boolean;
+  /** Triangulate editable topology instead of adaptive render patches (GLB). */
+  readonly watertight?: boolean;
 }

@@ -62,6 +62,7 @@
   let includeCameras = $state(true);
   let includeLights = $state(true);
   let bakeModulators = $state(true);
+  let watertight = $state(false);
 
   const activeClip = $derived(
     clips.find((clip) => clip.id === clipId) ??
@@ -119,6 +120,9 @@
     if (includeLights) {
       parts.push('lights');
     }
+    if (watertight) {
+      parts.push('watertight');
+    }
     return parts.join(' · ');
   });
 
@@ -144,7 +148,8 @@
       sampleFps,
       includeCameras,
       includeLights,
-      bakeModulators
+      bakeModulators,
+      watertight
     });
   }
 </script>
@@ -211,6 +216,12 @@
 
   {#if format === 'glb'}
     <p class="hint">GLB linear distances are exported in metres, per the glTF standard.</p>
+    <Switch
+      label="Watertight topology"
+      description="Triangulates the editable topology instead of adaptive render patches. Better for rigging; non-planar quads may look slightly different."
+      checked={watertight}
+      onChange={(value) => (watertight = value)}
+    />
   {/if}
 
   {#if hasTexture}
