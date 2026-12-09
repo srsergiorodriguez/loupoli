@@ -106,5 +106,6 @@ export type IconName =
   | 'prev-key'
   | 'next-key'
   | 'key'
+  | 'check'
   | 'info'
   | 'book';

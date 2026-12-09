@@ -353,6 +353,8 @@
     <path d="M20 12a8 8 0 1 1-2.3-5.7" />
     <path d="M20 3v5h-5" />
     <path d="M12 8v4l2.5 1.8" />
+  {:else if name === 'check'}
+    <path d="m4.5 12.5 4.5 4.5L19.5 6.5" />
   {:else if name === 'key'}
     <path d="M12 3.2 20.8 12 12 20.8 3.2 12 12 3.2Z" />
     <path d="M12 8.4 15.6 12 12 15.6 8.4 12 12 8.4Z" fill="currentColor" stroke="none" />

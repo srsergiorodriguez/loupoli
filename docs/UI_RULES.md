@@ -212,7 +212,7 @@ These are mandatory reuse rules. A new surface that duplicates one of these patt
 | Deformation | — | axis, twist, stretch, bend, taper, Key deformation | — |
 | Camera | Add from view above list | selected camera name/position/target/FOV; compact Frame/From view/Through toggle on one row | Delete camera isolated last/right |
 | Camera animation | Add modulator | camera-targeted modulators, orbit pivot/radius/height/rate/phase; Show timeline | Remove modulator |
-| Keying | — | Auto-key, transform-channel keying set, selected-lane Key at playhead, channel coverage, and interpolation; available in Animate, Render, and Light | Delete track |
+| Keying | — | Auto-key, checked transform-channel keying set, selected-lane Key at playhead, channel coverage, and interpolation; available in Animate, Render, and Light | Delete track |
 | Render effects | preset buttons + Add effect | material/post cards with enable, parameters, reorder | Remove effect |
 | Render | — | output settings below header; Render action in the final row; live preview lives in the pane | — |
 | Shape keys | Add shape key | selected key: name, weight, Key weight, Edit target, Capture current mesh; rows support visibility and drag reorder | Delete shape key, last/right |

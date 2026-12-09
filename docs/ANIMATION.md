@@ -39,8 +39,8 @@ The `Animate` workspace is a 3D workspace with a bottom timeline.
 - Scene outliner remains available for target selection.
 - Inspector sections are ordered **Scene**, **Object**, **Clip**, **Playback**, **Keying**, **Transform**, **Shape keys**, **Mesh motion**, **Deformation**, **Texture animation**, **Modulators**, and **Selection**. Animate does not expose Mesh, Modifiers, or PS1 look, and it does not show the ActionDock. Channel sections are collapsed by default so the keying surface stays near the top of the Inspector.
 - **Clip** owns the active clip name, actions, start/end frame, and audio. Project timing is not clip data: **Playback** owns project FPS, the interpolation used for new keys, loop playback, and playback preferences.
-- **Keying** is the selected-lane and key context. It exposes Auto-key, Key at playhead, Delete key, selected-key interpolation, and Delete track. Without a selected lane it offers Key transform for the active object or group. A stale lane is cleared when the active target changes.
-- **Transform** exposes Key transform and Delete key beside the transform values, with the current key state for the playhead. It keys position, rotation, and scale together. Modeling-only Apply transforms and Set origin controls stay in Model.
+- **Keying** is the selected-lane and key context. It exposes Auto-key, the transform-channel keying set, Key at playhead, Delete key, selected-key interpolation, and Delete track. Without a selected lane it points to the Transform section's direct key control. A stale lane is cleared when the active target changes.
+- **Transform** exposes Key transform and Delete key beside the transform values, with the current key state and channel coverage for the playhead. It writes the active keying-set channels. Modeling-only Apply transforms and Set origin controls stay in Model.
 - **Shape keys**, **Mesh motion**, **Deformation**, and **Texture animation** are separate channel sections with their own key counts and key actions. Shape-weight key editing and interpolation use Keying.
 - **Modulators** owns object-targeted modulators. Camera-targeted modulators live in Render → Camera animation.
 - Keying is available in Animate, Render, and Light so pending camera and light lanes can be keyed where they are authored.
@@ -76,7 +76,6 @@ The `Animate` workspace is a 3D workspace with a bottom timeline.
   - Selected key frame and interpolation
   - Delete track
   - Edit in Render for camera tracks
-  - Key transform when no lane is selected and an animatable target is active
 - **Channel Inspector**:
   - Mesh motion: Edit mesh pose, Finish/Cancel, key count
   - Deformation: Axis, Twist, Stretch, Bend, Taper, preview, Key deformation, key count

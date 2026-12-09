@@ -2014,23 +2014,38 @@
           {#if activeTransform && (!selectedAnimationTrack || selectedAnimationTrack.kind === 'transform')}
             <div class="keying-set">
               <span class="keying-set-label">Keying set</span>
-              <ActionRow>
+              <div
+                class="keying-set-channels"
+                role="group"
+                aria-label="Transform keying set"
+              >
                 {#each TRANSFORM_CHANNELS as channel (channel)}
-                  <ActionButton
-                    label={channel === 'position'
-                      ? 'Position'
-                      : channel === 'rotation'
-                        ? 'Rotation'
-                        : 'Scale'}
-                    active={keyingChannels.includes(channel)}
+                  <button
+                    type="button"
+                    class="keying-channel"
+                    class:is-on={keyingChannels.includes(channel)}
+                    aria-pressed={keyingChannels.includes(channel)}
                     disabled={meshPoseEditing ||
                       (keyingChannels.length === 1 &&
                         keyingChannels.includes(channel))}
-                    onActivate={() => toggleKeyingChannel(channel)}
-                  />
+                    onclick={() => toggleKeyingChannel(channel)}
+                  >
+                    <span class="keying-channel-box" aria-hidden="true">
+                      {#if keyingChannels.includes(channel)}
+                        <Icon name="check" size={10} />
+                      {/if}
+                    </span>
+                    <span>
+                      {channel === 'position'
+                        ? 'Position'
+                        : channel === 'rotation'
+                          ? 'Rotation'
+                          : 'Scale'}
+                    </span>
+                  </button>
                 {/each}
-              </ActionRow>
-              <p class="hint">Key and Auto-key write only the selected channels.</p>
+              </div>
+              <p class="hint">Key and Auto-key write only the checked channels.</p>
             </div>
           {/if}
           {#if selectedAnimationTrack}
@@ -2102,15 +2117,8 @@
             />
           {:else if activeTransform && !activeReference}
             <p class="hint">
-              Select a timeline lane to edit its keys, or key the active transform now.
+              Select a timeline lane to edit its keys, or use Key transform in Transform.
             </p>
-            <ActionButton
-              label="Key transform"
-              icon="plus"
-              variant="primary"
-              disabled={meshPoseEditing || shapeEditingId !== null}
-              onActivate={keyTransform}
-            />
           {:else}
             <p class="hint">
               Select a timeline lane or an object to start keying.
@@ -5145,8 +5153,68 @@
     text-transform: uppercase;
   }
 
-  .keying-set :global(.action-row) {
-    justify-content: flex-start;
+  .keying-set-channels {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+  }
+
+  .keying-channel {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: var(--control-h);
+    gap: var(--space-1);
+    padding: 0 var(--space-2);
+    border: var(--hairline) solid var(--border-subtle);
+    border-radius: var(--radius-sm);
+    background: var(--bg-input);
+    color: var(--text-secondary);
+    font-family: var(--font-ui);
+    font-size: var(--text-xs);
+    cursor: pointer;
+  }
+
+  .keying-channel:hover:not(:disabled) {
+    border-color: var(--border-strong);
+    color: var(--text-primary);
+    background: var(--bg-hover);
+  }
+
+  .keying-channel.is-on {
+    border-color: var(--accent-primary);
+    background: color-mix(in srgb, var(--accent-primary) 14%, var(--bg-input));
+    color: var(--accent-primary);
+  }
+
+  .keying-channel:disabled {
+    opacity: var(--opacity-disabled);
+    cursor: default;
+  }
+
+  .keying-channel:focus-visible {
+    outline: var(--focus-ring-width) solid var(--border-focus);
+    outline-offset: 1px;
+  }
+
+  .keying-channel-box {
+    display: grid;
+    place-items: center;
+    width: 14px;
+    height: 14px;
+    border: var(--hairline) solid var(--border-strong);
+    border-radius: 3px;
+    color: var(--bg-canvas);
+  }
+
+  .keying-channel.is-on .keying-channel-box {
+    border-color: var(--accent-primary);
+    background: var(--accent-primary);
+    color: var(--bg-canvas);
+  }
+
+  :global(:root[data-density='touch']) .keying-channel {
+    min-height: var(--hit-min);
   }
 
   .transform-key-row {
