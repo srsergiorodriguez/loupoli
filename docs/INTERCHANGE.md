@@ -66,7 +66,7 @@ Implemented with Three's GLTF loader/exporter:
 - Directional and point lights export with `KHR_lights_punctual`
 - Camera/light animation imports and exports as node position/rotation channels
 - Object/group transform, shape-weight, and Mesh Motion animation export
-- Exported evaluated, textured GLB opened successfully in Blender 5.1
+- Exported evaluated, textured GLB opened successfully in Blender 5.1. Export shares identical triangle vertices, preserves flat/smooth normals, nearest/linear filtering, alpha modes, and crops atlas cells to the UV range actually used by each object.
 - Render-only rigged GLB import through **Import rigged GLB…**: GLTF skin, skeleton, embedded textures, and animation clips remain outside the DCEL domain. The source bytes are stored once in `.lpoli` v14 and a proxy node provides scene bounds, transforms, grouping, picking, and status. Clips bind per project animation clip; rendering supports Lit, Solid, PS1/Texture, Texture + Wire, source/loupoli material modes, optional project texture override, PCF shadows, and ray-traced shadow casters. Rigged assets are excluded from topology, UV, Paint, joins, atlas merges, and OBJ/GLB model exports. A normal GLB import rejects skinned files and points to this path.
 
 Limitations:

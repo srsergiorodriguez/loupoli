@@ -241,7 +241,7 @@ import {
   type ObjExportScope,
   type ObjTextureFile
 } from '../io/obj';
-import { exportGlb, importGlb } from '../io/gltf';
+import { exportGlb, importGlb, type GlbTextureFile } from '../io/gltf';
 import { inspectRiggedGlb, rigAssetFromImport } from '../io/rigImport';
 import { buildExportAtlas, type ExportAtlasResult } from '../texture/exportAtlas';
 import type { ModelExportOptions } from '../io/exportOptions';
@@ -12195,12 +12195,14 @@ export class EditorRuntime {
       );
       const atlas = await this.buildAtlasForExport(exportNodes, options, base);
       const textures = options?.includeTextures === false
-        ? new Map<string, import('../io/obj').ObjTextureFile>()
+        ? new Map<string, GlbTextureFile>()
         : await this.exportTextureFiles(exportNodes, base);
       if (atlas) {
         textures.set(atlas.textureId, {
           name: atlas.fileName,
-          bytes: atlas.bytes
+          bytes: atlas.bytes,
+          filter: atlas.filter,
+          alphaMode: atlas.alphaMode
         });
       }
       const exportableClips = this.document.animation.clips.filter(
@@ -12317,7 +12319,7 @@ export class EditorRuntime {
       const atlas = await this.buildAtlasForExport(requested, options, base);
       const textures = includeTextures
         ? await this.exportTextureFiles(requested, base)
-        : new Map<string, ObjTextureFile>();
+        : new Map<string, GlbTextureFile>();
       const result = exportObj(requested, this.document.groups, {
         upAxis: options?.upAxis ?? 'y',
         scale:
@@ -12587,8 +12589,8 @@ export class EditorRuntime {
   private async exportTextureFiles(
     nodes: readonly MeshNode[],
     base: string
-  ): Promise<Map<string, ObjTextureFile>> {
-    const files = new Map<string, ObjTextureFile>();
+  ): Promise<Map<string, GlbTextureFile>> {
+    const files = new Map<string, GlbTextureFile>();
     const usedNames = new Set<string>();
     for (const node of nodes) {
       if (node.reference || !node.textureId || files.has(node.textureId)) {
@@ -12617,7 +12619,9 @@ export class EditorRuntime {
       usedNames.add(name);
       files.set(node.textureId, {
         name,
-        bytes: new Uint8Array(await blob.arrayBuffer())
+        bytes: new Uint8Array(await blob.arrayBuffer()),
+        filter: asset.textureFilter,
+        alphaMode: asset.textureAlphaMode
       });
     }
     return files;

@@ -9,8 +9,10 @@ import {
   Matrix4,
   DirectionalLight,
   DoubleSide,
+  LinearFilter,
   Mesh,
   MeshBasicMaterial,
+  NearestFilter,
   NumberKeyframeTrack,
   Object3D,
   OrthographicCamera,
@@ -762,12 +764,17 @@ function importGlbAnimation(
 export interface GlbTextureFile {
   readonly name: string;
   readonly bytes: Uint8Array;
+  /** Sampling filter to preserve the source asset's pixel-art behavior. */
+  readonly filter?: 'nearest' | 'linear';
+  /** Alpha interpretation for MASK/BLEND glTF materials. */
+  readonly alphaMode?: 'opaque' | 'cutout' | 'blend';
 }
 
 function makeMaterial(
   color: string,
   textured: boolean,
-  doubleSided: boolean
+  doubleSided: boolean,
+  alphaMode: 'opaque' | 'cutout' | 'blend' = 'opaque'
 ): MeshBasicMaterial {
   // Baked illumination is already in the texture. An unlit basic material keeps
   // a viewer from adding a second PBR highlight or metallic response.
@@ -778,7 +785,76 @@ function makeMaterial(
   if (doubleSided) {
     material.side = DoubleSide;
   }
+  if (textured && alphaMode === 'cutout') {
+    material.alphaTest = 0.5;
+  } else if (textured && alphaMode === 'blend') {
+    material.transparent = true;
+    material.depthWrite = false;
+  }
   return material;
+}
+
+/**
+ * Reuse identical position/normal/UV vertices inside one material subset.
+ *
+ * The render mesh is triangle-corner based. Exporting every corner as a unique
+ * glTF vertex is valid but needlessly fractures the surface; many downstream
+ * rigging and optimization tools then weld vertices themselves and can lose a
+ * corner's UV in the process. Exact duplicates are safe to share because the
+ * full shading key is part of the identity.
+ */
+function deduplicateTriangleVertices(
+  positions: Float32Array,
+  normals: Float32Array,
+  uvs: Float32Array
+): {
+  positions: Float32Array<ArrayBuffer>;
+  normals: Float32Array<ArrayBuffer>;
+  uvs: Float32Array<ArrayBuffer>;
+  indices: Uint32Array;
+} {
+  const vertexCount = positions.length / 3;
+  const outPositions = new Float32Array(vertexCount * 3);
+  const outNormals = new Float32Array(vertexCount * 3);
+  const outUvs = new Float32Array(vertexCount * 2);
+  const remap = new Uint32Array(vertexCount);
+  const lookup = new Map<string, number>();
+  let next = 0;
+  for (let vertex = 0; vertex < vertexCount; vertex += 1) {
+    const p = vertex * 3;
+    const n = vertex * 2;
+    const key =
+      `${positions[p]},${positions[p + 1]},${positions[p + 2]}|` +
+      `${normals[p]},${normals[p + 1]},${normals[p + 2]}|` +
+      `${uvs[n]},${uvs[n + 1]}`;
+    const existing = lookup.get(key);
+    if (existing !== undefined) {
+      remap[vertex] = existing;
+      continue;
+    }
+    const target = next;
+    remap[vertex] = target;
+    outPositions[target * 3] = positions[p];
+    outPositions[target * 3 + 1] = positions[p + 1];
+    outPositions[target * 3 + 2] = positions[p + 2];
+    outNormals[target * 3] = normals[p];
+    outNormals[target * 3 + 1] = normals[p + 1];
+    outNormals[target * 3 + 2] = normals[p + 2];
+    outUvs[target * 2] = uvs[n];
+    outUvs[target * 2 + 1] = uvs[n + 1];
+    lookup.set(key, target);
+    next += 1;
+  }
+  const indices = new Uint32Array(vertexCount);
+  for (let vertex = 0; vertex < vertexCount; vertex += 1) {
+    indices[vertex] = remap[vertex];
+  }
+  return {
+    positions: new Float32Array(outPositions.subarray(0, next * 3)),
+    normals: new Float32Array(outNormals.subarray(0, next * 3)),
+    uvs: new Float32Array(outUvs.subarray(0, next * 2)),
+    indices
+  };
 }
 
 /** Optional per-node UV remaps and shared atlas texture for an export. */
@@ -814,6 +890,10 @@ export async function exportGlb(
     texture.name = file.name;
     texture.colorSpace = SRGBColorSpace;
     texture.flipY = true;
+    const filter = file.filter === 'linear' ? LinearFilter : NearestFilter;
+    texture.magFilter = filter;
+    texture.minFilter = filter;
+    texture.generateMipmaps = false;
     texture.needsUpdate = true;
     textureCache.set(id, texture);
     textureImages.push(image);
@@ -884,7 +964,9 @@ export async function exportGlb(
     const positions = new Float32Array(vertexCount * 3);
     const normals = new Float32Array(vertexCount * 3);
     const uvs = new Float32Array(vertexCount * 2);
-    mesh.writeTriangleData(positions, normals, uvs);
+    const vertexNormals =
+      node.surfaceShading === 'smooth' ? mesh.computeVertexNormals() : null;
+    mesh.writeTriangleData(positions, normals, uvs, vertexNormals);
     const uvTransform = exportOptions.uvTransforms?.get(node.id) ?? null;
     if (uvTransform) {
       for (let vertex = 0; vertex < vertexCount; vertex += 1) {
@@ -1039,13 +1121,29 @@ export async function exportGlb(
         sourceVertex += count;
       }
       const geometry = new BufferGeometry();
-      geometry.setAttribute('position', new BufferAttribute(subsetPositions, 3));
-      geometry.setAttribute('normal', new BufferAttribute(subsetNormals, 3));
-      geometry.setAttribute('uv', new BufferAttribute(subsetUvs, 2));
-      const indices = new Uint32Array(triangleCount * 3);
-      for (let index = 0; index < indices.length; index += 1) {
-        indices[index] = index;
+      let geometryPositions = subsetPositions;
+      let geometryNormals = subsetNormals;
+      let geometryUvs = subsetUvs;
+      let indices: Uint32Array;
+      if (allMorphTargets.length === 0) {
+        const deduplicated = deduplicateTriangleVertices(
+          subsetPositions,
+          subsetNormals,
+          subsetUvs
+        );
+        geometryPositions = deduplicated.positions;
+        geometryNormals = deduplicated.normals;
+        geometryUvs = deduplicated.uvs;
+        indices = deduplicated.indices;
+      } else {
+        indices = new Uint32Array(triangleCount * 3);
+        for (let index = 0; index < indices.length; index += 1) {
+          indices[index] = index;
+        }
       }
+      geometry.setAttribute('position', new BufferAttribute(geometryPositions, 3));
+      geometry.setAttribute('normal', new BufferAttribute(geometryNormals, 3));
+      geometry.setAttribute('uv', new BufferAttribute(geometryUvs, 2));
       geometry.setIndex(new BufferAttribute(indices, 1));
       if (allMorphTargets.length > 0) {
         const morphAttributes: BufferAttribute[] = [];
@@ -1079,10 +1177,12 @@ export async function exportGlb(
       const texture = textureId
         ? textureCache.get(textureId) ?? null
         : null;
+      const textureFile = textureId ? textures.get(textureId) ?? null : null;
       const material = makeMaterial(
         palette[materialIndex] ?? palette[0],
         texture !== null,
-        node.doubleSided
+        node.doubleSided,
+        textureFile?.alphaMode ?? 'opaque'
       );
       material.name = `${node.name}_mat${materialIndex}`;
       material.map = texture;

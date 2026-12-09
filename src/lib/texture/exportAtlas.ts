@@ -1,6 +1,6 @@
 import type { HalfEdgeMesh } from '../geometry/HalfEdgeMesh';
 import { packUvChartRects } from '../geometry/lscm';
-import type { TextureAsset } from './TextureAsset';
+import type { TextureAlphaMode, TextureAsset, TextureFilter } from './TextureAsset';
 
 /** One textured object prepared for export-atlas packing. */
 export interface ExportAtlasEntry {
@@ -23,6 +23,8 @@ export interface ExportAtlasResult {
   readonly bytes: Uint8Array;
   readonly width: number;
   readonly height: number;
+  readonly filter: TextureFilter;
+  readonly alphaMode: TextureAlphaMode;
   readonly transforms: ReadonlyMap<string, ExportUvTransform>;
 }
 
@@ -90,48 +92,70 @@ async function encodePng(canvas: HTMLCanvasElement): Promise<Uint8Array> {
 function drawAtlasCell(
   context: CanvasRenderingContext2D,
   image: CanvasImageSource,
-  sourceWidth: number,
-  sourceHeight: number,
+  sourceX: number,
+  sourceY: number,
+  sourceWidthUsed: number,
+  sourceHeightUsed: number,
   x: number,
   y: number,
   width: number,
   height: number,
   bleed: number
 ): void {
-  context.drawImage(image, 0, 0, sourceWidth, sourceHeight, x, y, width, height);
+  // Only the UV range that this object actually samples belongs in its cell.
+  // Drawing the full source image would stretch it across the UV bounds and
+  // shift every painted island whenever those bounds are not [0, 1].
+  context.drawImage(
+    image,
+    sourceX,
+    sourceY,
+    sourceWidthUsed,
+    sourceHeightUsed,
+    x,
+    y,
+    width,
+    height
+  );
   if (bleed <= 0 || width <= 1 || height <= 1) {
     return;
   }
   const edge = Math.max(1, Math.min(2, Math.floor(Math.min(width, height) / 8)));
-  context.drawImage(image, 0, 0, edge, sourceHeight, x - bleed, y, bleed, height);
+  const sx = sourceX;
+  const sy = sourceY;
+  const sw = sourceWidthUsed;
+  const sh = sourceHeightUsed;
+  // Left/right strips.
+  context.drawImage(image, sx, sy, edge, sh, x - bleed, y, bleed, height);
   context.drawImage(
     image,
-    sourceWidth - edge,
-    0,
+    sx + sw - edge,
+    sy,
     edge,
-    sourceHeight,
+    sh,
     x + width,
     y,
     bleed,
     height
   );
-  context.drawImage(image, 0, 0, sourceWidth, edge, x, y - bleed, width, bleed);
+  // Top/bottom strips.
+  context.drawImage(image, sx, sy, sw, edge, x, y - bleed, width, bleed);
   context.drawImage(
     image,
-    0,
-    sourceHeight - edge,
-    sourceWidth,
+    sx,
+    sy + sh - edge,
+    sw,
     edge,
     x,
     y + height,
     width,
     bleed
   );
-  context.drawImage(image, 0, 0, edge, edge, x - bleed, y - bleed, bleed, bleed);
+  // Corner patches.
+  context.drawImage(image, sx, sy, edge, edge, x - bleed, y - bleed, bleed, bleed);
   context.drawImage(
     image,
-    sourceWidth - edge,
-    0,
+    sx + sw - edge,
+    sy,
     edge,
     edge,
     x + width,
@@ -141,8 +165,8 @@ function drawAtlasCell(
   );
   context.drawImage(
     image,
-    0,
-    sourceHeight - edge,
+    sx,
+    sy + sh - edge,
     edge,
     edge,
     x - bleed,
@@ -152,8 +176,8 @@ function drawAtlasCell(
   );
   context.drawImage(
     image,
-    sourceWidth - edge,
-    sourceHeight - edge,
+    sx + sw - edge,
+    sy + sh - edge,
     edge,
     edge,
     x + width,
@@ -219,8 +243,10 @@ export async function buildExportAtlas(
     drawAtlasCell(
       context,
       entry.entry.asset.image,
-      entry.entry.asset.image.width,
-      entry.entry.asset.image.height,
+      entry.minU * entry.entry.asset.image.width,
+      (1 - (entry.minV + entry.spanV)) * entry.entry.asset.image.height,
+      entry.spanU * entry.entry.asset.image.width,
+      entry.spanV * entry.entry.asset.image.height,
       x,
       y,
       width,
@@ -235,6 +261,13 @@ export async function buildExportAtlas(
     });
   }
   const bytes = await encodePng(canvas);
+  const filters = new Set(prepared.map((entry) => entry.entry.asset.textureFilter));
+  const alphaModes = new Set(
+    prepared.map((entry) => entry.entry.asset.textureAlphaMode ?? 'opaque')
+  );
+  const filter: TextureFilter = filters.size === 1 ? prepared[0].entry.asset.textureFilter : 'linear';
+  const alphaMode: TextureAlphaMode =
+    alphaModes.size === 1 ? prepared[0].entry.asset.textureAlphaMode ?? 'opaque' : 'opaque';
   const safeBase =
     baseName.replace(/[^a-z0-9_-]+/gi, '-').replace(/^-+|-+$/g, '') || 'loupoli';
   return {
@@ -243,6 +276,8 @@ export async function buildExportAtlas(
     bytes,
     width: dimension,
     height: dimension,
+    filter,
+    alphaMode,
     transforms
   };
 }

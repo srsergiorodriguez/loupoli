@@ -307,6 +307,36 @@ describe('GLB export fidelity', () => {
   });
 });
 
+function glbJson(bytes: Uint8Array): {
+  meshes: { primitives: { attributes: Record<string, number>; indices: number }[] }[];
+  accessors: { count: number }[];
+} {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const length = view.getUint32(12, true);
+  return JSON.parse(
+    new TextDecoder().decode(bytes.subarray(20, 20 + length))
+  );
+}
+
+describe('GLB mesh export', () => {
+  it('shares identical exported triangle vertices', async () => {
+    const node = new MeshNode(
+      createGridMesh(2, 2),
+      'grid',
+      'Dedup Grid',
+      'node-dedup'
+    );
+    const bytes = await exportGlb([node], [], new Map());
+    const json = glbJson(bytes);
+    const primitive = json.meshes[0].primitives[0];
+    const positions = json.accessors[primitive.attributes.POSITION].count;
+    const indices = json.accessors[primitive.indices].count;
+    expect(indices).toBe(24);
+    expect(positions).toBe(9);
+    expect(positions).toBeLessThan(indices);
+  });
+});
+
 describe('GLB UV export', () => {
   it('applies an export-atlas UV transform', async () => {
     const node = new MeshNode(createGridMesh(2, 2), 'grid', 'UV Grid', 'node-30');
