@@ -13,6 +13,12 @@
   import SliderField from '../Primitives/SliderField.svelte';
   import SliderNumberField from '../Primitives/SliderNumberField.svelte';
   import SelectField from '../Primitives/SelectField.svelte';
+  import {
+    OUTPUT_RESOLUTION_PRESETS,
+    VIRTUAL_RESOLUTION_PRESETS,
+    resolutionPresetById,
+    resolutionPresetValue
+  } from '../../render/renderPresets';
   import ColorField from '../Primitives/ColorField.svelte';
   import ActionButton from '../Primitives/ActionButton.svelte';
   import ActionRow from '../Primitives/ActionRow.svelte';
@@ -218,6 +224,20 @@
       (track) =>
         track.targetId === session.snapshot.activeNodeId && track.hasTrack
     ).length
+  );
+  const virtualResolutionPreset = $derived(
+    resolutionPresetValue(
+      VIRTUAL_RESOLUTION_PRESETS,
+      session.snapshot.renderVirtualWidth,
+      session.snapshot.renderVirtualHeight
+    )
+  );
+  const outputResolutionPreset = $derived(
+    resolutionPresetValue(
+      OUTPUT_RESOLUTION_PRESETS,
+      session.snapshot.renderOutputWidth,
+      session.snapshot.renderOutputHeight
+    )
   );
   const renderKindOptions = $derived.by(() => {
     const options: { value: string; label: string }[] = [
@@ -2096,6 +2116,49 @@
               renderKind: value as 'still' | 'sequence' | 'webm' | 'mp4'
             })}
         />
+        <SelectField
+          label="Virtual preset"
+          value={virtualResolutionPreset}
+          options={[
+            ...VIRTUAL_RESOLUTION_PRESETS.map((preset) => ({
+              value: preset.id,
+              label: preset.label
+            })),
+            { value: 'custom', label: 'Custom' }
+          ]}
+          onChange={(value) => {
+            const preset = resolutionPresetById(VIRTUAL_RESOLUTION_PRESETS, value);
+            if (preset) {
+              session.updateRenderSettings({
+                renderVirtualWidth: preset.width,
+                renderVirtualHeight: preset.height
+              });
+            }
+          }}
+        />
+        <SelectField
+          label="Output preset"
+          value={outputResolutionPreset}
+          options={[
+            ...OUTPUT_RESOLUTION_PRESETS.map((preset) => ({
+              value: preset.id,
+              label: preset.label
+            })),
+            { value: 'custom', label: 'Custom' }
+          ]}
+          onChange={(value) => {
+            const preset = resolutionPresetById(OUTPUT_RESOLUTION_PRESETS, value);
+            if (preset) {
+              session.updateRenderSettings({
+                renderOutputWidth: preset.width,
+                renderOutputHeight: preset.height
+              });
+            }
+          }}
+        />
+        <p class="hint">
+          Virtual sets the camera frame; Output sets the saved image size.
+        </p>
         <div class="render-field">
           <span>Virtual width</span>
           <NumberField

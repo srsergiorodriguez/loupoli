@@ -400,6 +400,7 @@ export const DOCUMENTATION: readonly DocumentationPage[] = [
         ],
         controls: [
           'Output kind: still, frame sequence, WebM, or MP4. Long exports and bakes show progress in the global strip and can be cancelled. MP4 is native on macOS/iPad; other platforms use the WebView recorder when available. Video export muxes the active clip audio and repeats it with Loop repeats.',
+          'Virtual preset / Output preset: common PS1, landscape, square, and portrait sizes; Custom keeps the current dimensions',
           'Virtual width / height: internal render size',
           'Output width / height: saved image size',
           'Play/Pause: run the animation in the live preview',
