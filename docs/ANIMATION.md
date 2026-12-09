@@ -15,12 +15,15 @@ interface AnimationTrack {
     frame: number;
     transform: NodeTransform;
     interpolation: 'step' | 'linear';
+    // Optional for older files; omitted means all three channels.
+    channels?: ('position' | 'rotation' | 'scale')[];
   }[];
 }
 ```
 
 - The project stores FPS, start/end frames, and tracks.
-- Keys store complete transform values.
+- Keys store complete transform values plus the channels they own. Position, rotation, and scale are evaluated independently; a channel with no keys falls back to the rest transform.
+- The session **Keying set** chooses which channels explicit keying and Auto-key write. Keys at the same frame merge their channel ownership.
 - A keyed deformation track stores one axis plus complete `{ twist, stretch, bend, taper }` values per key. It is evaluated after shape keys and Mesh motion and applied to the evaluated mesh, including modifier output.
 - The rest transform remains on the scene node/group.
 - Playback applies a temporary **preview pose** through the renderer; it does not mutate or journal the rest transform.
@@ -56,7 +59,7 @@ The `Animate` workspace is a 3D workspace with a bottom timeline.
   - Minus/Fit/plus zoom; Ctrl/Cmd+wheel zooms and wheel over the lane list scrolls grouped tracks
   - Key actions menu for copy/paste/delete
 - The timeline sits above the status bar and uses the full width because Animate has no ActionDock. It shows keyed/active lanes by default, with All lanes revealing empty pending tracks. Select a lane to target Keying, then use Key or Key at playhead for the first key or another key. Render and Light reveal the same Keying section for their pending camera/light lanes. Diamonds can be dragged horizontally, snap to integer frames, and commit one undo step. Ruler ticks adapt to the visible range. Key insertion rounds to the exact frame.
-- **Auto-key** is session-only and off by default. When on, transform edits in Animate and camera/light edits in Render/Light create or update a key at the playhead. When off, edits update only a key that already exists at the playhead. Shape weights, deformation, and texture changes always use their explicit key actions.
+- **Auto-key** is session-only and off by default. When on, transform edits in Animate and camera/light edits in Render/Light create or update a key at the playhead using the active Keying set; camera and light keys remain whole poses. When off, edits update only a key that already exists at the playhead. Shape weights, deformation, and texture changes always use their explicit key actions.
 - **Clip Inspector**:
   - Clip name and New/Duplicate/Delete actions
   - Start/end frame
@@ -67,7 +70,8 @@ The `Animate` workspace is a 3D workspace with a bottom timeline.
   - Loop playback (session preference)
 - **Keying Inspector**:
   - Auto-key toggle
-  - Selected lane name/kind and key count
+  - Keying set: Position, Rotation, and Scale channel toggles for transform keys
+  - Selected lane name/kind, key count, and selected-key channel coverage
   - Key at playhead and Delete key
   - Selected key frame and interpolation
   - Delete track
@@ -90,5 +94,5 @@ The `Animate` workspace is a 3D workspace with a bottom timeline.
 ## Current limitations
 
 - Material tracks are not implemented.
-- Keys are complete transforms; per-channel keying comes later. Auto-key applies to transforms, cameras, and lights only.
+- Transform keys support independent Position, Rotation, and Scale channels. Other track types remain whole-value tracks. Auto-key applies to transforms, cameras, and lights only.
 - Keyed deformation is included in the viewport, stills, frame sequences, video, and OBJ frame export. GLB export does not yet bake it into morph targets or glTF animation, so GLB keeps the rest mesh for keyed deformation.

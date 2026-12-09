@@ -355,13 +355,14 @@ describe('.lpoli', () => {
       position: [3, 0, 1],
       rotation: [0, 0.4, 0],
       scale: [1, 1, 1]
-    }, 'step');
+    }, 'step', ['position', 'rotation']);
     const decoded = decodeLpoly(encodeLpoly(document, SETTINGS));
     const restored = decoded.document.animation.getTrack(document.nodes[0].id);
     expect(restored?.keyframes).toHaveLength(2);
     expect(restored?.keyframes[1].frame).toBe(12);
     expect(restored?.keyframes[1].interpolation).toBe('step');
     expect(restored?.keyframes[1].transform.position).toEqual([3, 0, 1]);
+    expect(restored?.keyframes[1].channels).toEqual(['position', 'rotation']);
   });
 
   it('round-trips keyed deformation tracks', () => {

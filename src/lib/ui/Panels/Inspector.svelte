@@ -44,6 +44,10 @@
   import type { TextureEffect } from '../../texture/effects';
   import { formatAnimationDuration } from '../../animation/formatDuration';
   import {
+    TRANSFORM_CHANNELS,
+    type TransformChannel
+  } from '../../scene/SceneAnimation';
+  import {
     type AnimationTrackSummary,
     type AxisLock,
     type ModifierPatch
@@ -232,11 +236,13 @@
   const currentAnimationFrame = $derived(
     Math.round(session.snapshot.animationFrame)
   );
-  const activeTransformHasKey = $derived(
-    activeTransformTrack?.keyframes.some(
+  const activeTransformKey = $derived(
+    activeTransformTrack?.keyframes.find(
       (key) => key.frame === currentAnimationFrame
-    ) ?? false
+    ) ?? null
   );
+  const activeTransformHasKey = $derived(activeTransformKey !== null);
+  const keyingChannels = $derived(session.snapshot.transformKeyingChannels);
   const selectedTrackHasKey = $derived(
     selectedAnimationTrack?.keyframes.some(
       (key) => key.frame === currentAnimationFrame
@@ -797,6 +803,36 @@
     } catch {
       // Persistence is best-effort.
     }
+  }
+
+  function channelLabel(channels: readonly TransformChannel[]): string {
+    if (channels.length >= TRANSFORM_CHANNELS.length) {
+      return 'All channels';
+    }
+    return TRANSFORM_CHANNELS.filter((channel) => channels.includes(channel))
+      .map((channel) =>
+        channel === 'position'
+          ? 'Position'
+          : channel === 'rotation'
+            ? 'Rotation'
+            : 'Scale'
+      )
+      .join(' + ');
+  }
+
+  function toggleKeyingChannel(channel: TransformChannel): void {
+    const current = new Set(keyingChannels);
+    if (current.has(channel)) {
+      if (current.size === 1) {
+        return;
+      }
+      current.delete(channel);
+    } else {
+      current.add(channel);
+    }
+    session.setTransformKeyingChannels(
+      TRANSFORM_CHANNELS.filter((entry) => current.has(entry))
+    );
   }
 
   function trackKindLabel(track: AnimationTrackSummary): string {
@@ -1975,6 +2011,28 @@
           <p class="hint">
             When off, edits update only a key already at the playhead.
           </p>
+          {#if activeTransform && (!selectedAnimationTrack || selectedAnimationTrack.kind === 'transform')}
+            <div class="keying-set">
+              <span class="keying-set-label">Keying set</span>
+              <ActionRow>
+                {#each TRANSFORM_CHANNELS as channel (channel)}
+                  <ActionButton
+                    label={channel === 'position'
+                      ? 'Position'
+                      : channel === 'rotation'
+                        ? 'Rotation'
+                        : 'Scale'}
+                    active={keyingChannels.includes(channel)}
+                    disabled={meshPoseEditing ||
+                      (keyingChannels.length === 1 &&
+                        keyingChannels.includes(channel))}
+                    onActivate={() => toggleKeyingChannel(channel)}
+                  />
+                {/each}
+              </ActionRow>
+              <p class="hint">Key and Auto-key write only the selected channels.</p>
+            </div>
+          {/if}
           {#if selectedAnimationTrack}
             <div class="render-look-head">
               <span>{trackKindLabel(selectedAnimationTrack)}</span>
@@ -2005,7 +2063,14 @@
             {#if selectedAnimationKeyData && selectedAnimationKeyData.track.kind !== 'texture'}
               <div class="render-field">
                 <span>Selected key</span>
-                <span>Frame {selectedAnimationKeyData.key.frame}</span>
+                <span>
+                  Frame {selectedAnimationKeyData.key.frame}
+                  {#if selectedAnimationKeyData.track.kind === 'transform'}
+                    · {channelLabel(
+                      selectedAnimationKeyData.key.channels ?? TRANSFORM_CHANNELS
+                    )}
+                  {/if}
+                </span>
               </div>
               <SelectField
                 label="Key interpolation"
@@ -3255,8 +3320,11 @@
             <div class="transform-key-copy">
               <span class="kicker">Transform key</span>
               <span class="sub">
-                {#if activeTransformHasKey}
-                  Keyed at frame {currentAnimationFrame}
+                {#if activeTransformKey}
+                  Keyed at frame {currentAnimationFrame} ·
+                  {channelLabel(
+                    activeTransformKey.channels ?? TRANSFORM_CHANNELS
+                  )}
                 {:else if activeTransformTrack?.hasTrack}
                   No key at frame {currentAnimationFrame}
                 {:else}
@@ -3282,7 +3350,7 @@
             </ActionRow>
           </div>
           <p class="hint">
-            Keys position, rotation, and scale together at the current frame.
+            Keys {channelLabel(keyingChannels).toLowerCase()} at the current frame.
           </p>
         {/if}
         {#if activeNodeId !== null}
@@ -5057,6 +5125,28 @@
 
   .mesh-pose-banner .shape-edit-actions {
     justify-content: flex-end;
+  }
+
+  .keying-set {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    padding: var(--space-2);
+    border: var(--hairline) solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    background: var(--bg-input);
+  }
+
+  .keying-set-label {
+    color: var(--text-tertiary);
+    font-family: var(--font-ui);
+    font-size: var(--text-2xs);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+
+  .keying-set :global(.action-row) {
+    justify-content: flex-start;
   }
 
   .transform-key-row {

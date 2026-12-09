@@ -169,11 +169,12 @@ interface NodeGlbAnimationContext {
 /** Sample one app clip's node/group transforms into world OBB transforms. */
 function sampleClipTransformPose(
   clip: SceneAnimationClip,
-  frame: number
+  frame: number,
+  fallbackById: ReadonlyMap<string, NodeTransform>
 ): Map<string, NodeTransform> {
   const pose = new Map<string, NodeTransform>();
   for (const track of clip.tracks) {
-    const transform = track.evaluate(frame);
+    const transform = track.evaluate(frame, fallbackById.get(track.targetId));
     if (transform) {
       pose.set(track.targetId, transform);
     }
@@ -971,6 +972,10 @@ export async function exportGlb(
   const scene = new Scene();
   scene.name = 'loupoli';
   const groupById = new Map(groups.map((group) => [group.id, group]));
+  const transformFallbackById = new Map<string, NodeTransform>([
+    ...nodes.map((node) => [node.id, node.transform] as const),
+    ...groups.map((group) => [group.id, group.transform] as const)
+  ]);
   const nodeContexts = new Map<string, NodeGlbAnimationContext>();
   const usedRootNames = new Set<string>();
   const motionTracksByNode = new Map<
@@ -1419,7 +1424,7 @@ export async function exportGlb(
           const rotations: number[] = [];
           const scales: number[] = [];
           for (const frame of frames) {
-            const pose = sampleClipTransformPose(clip, frame);
+            const pose = sampleClipTransformPose(clip, frame, transformFallbackById);
             const baseNodeTransform =
               pose.get(context.node.id) ?? context.node.transform;
             const nodeTransform =

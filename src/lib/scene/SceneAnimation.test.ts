@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AnimationClip, SceneAnimation } from './SceneAnimation';
+import { AnimationClip, AnimationTrack, SceneAnimation } from './SceneAnimation';
 import type { NodeTransform } from './MeshNode';
 
 function transform(x: number): NodeTransform {
@@ -21,6 +21,87 @@ describe('SceneAnimation', () => {
     expect(track.evaluate(20)?.position[0]).toBe(10);
     track.setKey(4, transform(4), 'step');
     expect(track.evaluate(8)?.position[0]).toBe(4);
+  });
+
+  it('keys and evaluates transform channels independently', () => {
+    const animation = new SceneAnimation();
+    const track = animation.ensureTrack('node-1', 'node');
+    const fallback: NodeTransform = {
+      position: [100, 0, 0],
+      rotation: [0, 0, 0],
+      scale: [2, 2, 2]
+    };
+    const start: NodeTransform = {
+      position: [0, 0, 0],
+      rotation: [0, 0, 0],
+      scale: [2, 2, 2]
+    };
+    const end: NodeTransform = {
+      position: [10, 0, 0],
+      rotation: [0, 0, 90],
+      scale: [2, 2, 2]
+    };
+    track.setKey(0, start, 'linear', ['position', 'rotation']);
+    track.setKey(10, end, 'linear', ['position', 'rotation']);
+    const middle = track.evaluate(5, fallback);
+    expect(middle?.position[0]).toBeCloseTo(5);
+    expect(middle?.rotation[2]).toBeCloseTo(45);
+    expect(middle?.scale).toEqual([2, 2, 2]);
+    const early = track.evaluate(2, fallback);
+    expect(early?.position[0]).toBeCloseTo(2);
+    expect(early?.rotation[2]).toBeCloseTo(18);
+    expect(early?.scale).toEqual([2, 2, 2]);
+    expect(track.keyframes[0].channels).toEqual(['position', 'rotation']);
+    expect(track.keyframes[1].channels).toEqual(['position', 'rotation']);
+  });
+
+  it('treats legacy keys without channel metadata as full transforms', () => {
+    const track = AnimationTrack.fromSnapshot({
+      id: 'legacy-track',
+      targetId: 'node-1',
+      targetKind: 'node',
+      keyframes: [
+        {
+          frame: 0,
+          transform: transform(2),
+          interpolation: 'linear'
+        }
+      ]
+    });
+    expect(track.keyframes[0].channels).toEqual([
+      'position',
+      'rotation',
+      'scale'
+    ]);
+  });
+
+  it('preserves channels that are not part of a partial key edit', () => {
+    const animation = new SceneAnimation();
+    const track = animation.ensureTrack('node-1', 'node');
+    track.setKey(
+      0,
+      {
+        position: [1, 2, 3],
+        rotation: [0, 0, 10],
+        scale: [2, 2, 2]
+      },
+      'linear',
+      ['position', 'rotation']
+    );
+    track.setKey(
+      0,
+      {
+        position: [9, 9, 9],
+        rotation: [0, 0, 40],
+        scale: [4, 4, 4]
+      },
+      'linear',
+      ['rotation']
+    );
+    const key = track.keyframes[0];
+    expect(key.channels).toEqual(['position', 'rotation']);
+    expect(key.transform.position).toEqual([1, 2, 3]);
+    expect(key.transform.rotation[2]).toBe(40);
   });
 
   it('snapshots and restores tracks without sharing transform arrays', () => {

@@ -240,6 +240,7 @@ const INITIAL_SNAPSHOT: EditorSnapshot = {
   annotationMode: false,
   annotationCount: 0,
   animationInterpolation: 'linear',
+  transformKeyingChannels: ['position', 'rotation', 'scale'],
   shapeEditingId: null,
   activeShapeKeyId: null,
   shapeKeys: [],
@@ -1630,6 +1631,12 @@ export class EditorSession {
 
   setAnimationInterpolation(interpolation: 'step' | 'linear'): void {
     this.runtime?.setAnimationInterpolation(interpolation);
+  }
+
+  setTransformKeyingChannels(
+    channels: readonly import('../scene/SceneAnimation').TransformChannel[]
+  ): void {
+    this.runtime?.setTransformKeyingChannels(channels);
   }
 
   addShapeKey(): void {

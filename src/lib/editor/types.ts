@@ -11,7 +11,8 @@ import type { LightSummary } from '../scene/SceneLight';
 import type { CameraSummary } from '../scene/SceneCamera';
 import type {
   AnimationInterpolation,
-  AnimationTargetKind
+  AnimationTargetKind,
+  TransformChannel
 } from '../scene/SceneAnimation';
 import type {
   RenderShadowMode,
@@ -281,6 +282,7 @@ export interface AnimationTrackSummary {
   readonly keyframes: readonly {
     readonly frame: number;
     readonly interpolation: AnimationInterpolation;
+    readonly channels?: readonly TransformChannel[];
   }[];
 }
 
@@ -529,6 +531,7 @@ export interface EditorSnapshot {
   readonly annotationMode: boolean;
   readonly annotationCount: number;
   readonly animationInterpolation: AnimationInterpolation;
+  readonly transformKeyingChannels: readonly TransformChannel[];
   readonly shapeEditingId: string | null;
   readonly activeShapeKeyId: string | null;
   readonly shapeKeys: readonly ShapeKeySummary[];

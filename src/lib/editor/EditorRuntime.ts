@@ -345,14 +345,16 @@ import {
 } from './commands/LightCommands';
 import { SceneLight, type LightKind, type LightSnapshot } from '../scene/SceneLight';
 import { SceneCamera, type CameraSnapshot } from '../scene/SceneCamera';
-import type {
-  AnimationInterpolation,
-  AnimationSnapshot,
-  AudioClipSnapshot,
-  AnimationTargetKind,
-  AnimationTrack,
-  CameraPose,
-  LightPose
+import {
+  type AnimationInterpolation,
+  type AnimationSnapshot,
+  type AudioClipSnapshot,
+  type AnimationTargetKind,
+  type AnimationTrack,
+  type CameraPose,
+  type LightPose,
+  TRANSFORM_CHANNELS,
+  type TransformChannel
 } from '../scene/SceneAnimation';
 import {
   applyCameraModulators,
@@ -1018,6 +1020,9 @@ export class EditorRuntime {
     values: DeformValues;
   } | null = null;
   private animationInterpolation: AnimationInterpolation = 'linear';
+  private transformKeyingChannels: readonly TransformChannel[] = [
+    ...TRANSFORM_CHANNELS
+  ];
   private animationPose = new Map<string, NodeTransform>();
   private readonly prefabProxyNodes = new Map<string, MeshNode>();
   private annotationMode = false;
@@ -1490,6 +1495,7 @@ export class EditorRuntime {
       annotationMode: this.annotationMode,
       annotationCount: this.document.annotations.all.length,
       animationInterpolation: this.animationInterpolation,
+      transformKeyingChannels: [...this.transformKeyingChannels],
       shapeEditingId: this.shapeEdit?.keyId ?? null,
       activeShapeKeyId:
         this.getActiveNode()?.shapeKeys.some(
@@ -3277,6 +3283,7 @@ export class EditorRuntime {
     this.animationPose.clear();
     this.animationLoop = true;
     this.animationAutoKey = false;
+    this.transformKeyingChannels = [...TRANSFORM_CHANNELS];
     this.document.ambientColor = fresh.ambientColor;
     this.document.ambientIntensity = fresh.ambientIntensity;
     this.document.ambientOcclusion = { ...fresh.ambientOcclusion };
@@ -8676,7 +8683,8 @@ export class EditorRuntime {
       hasTrack: true,
       keyframes: track.keyframes.map((key) => ({
         frame: key.frame,
-        interpolation: key.interpolation
+        interpolation: key.interpolation,
+        channels: key.channels
       }))
     }));
     const activeGroup = this.getActiveGroup();
@@ -8966,15 +8974,18 @@ export class EditorRuntime {
     }
     const pose = new Map<string, NodeTransform>();
     for (const track of this.document.animation.tracks) {
-      const transform = track.evaluate(this.animationFrame);
-      if (!transform) {
+      const target =
+        track.targetKind === 'node'
+          ? this.document.getNode(track.targetId)
+          : this.document.getGroup(track.targetId);
+      if (!target) {
         continue;
       }
-      if (
-        track.targetKind === 'node'
-          ? this.document.getNode(track.targetId) !== undefined
-          : this.document.getGroup(track.targetId) !== undefined
-      ) {
+      const transform = track.evaluate(
+        this.animationFrame,
+        target.transform
+      );
+      if (transform) {
         pose.set(track.targetId, transform);
       }
     }
@@ -10382,6 +10393,24 @@ export class EditorRuntime {
     this.publish();
   }
 
+  /** Set which transform channels explicit and automatic keying writes. */
+  setTransformKeyingChannels(channels: readonly TransformChannel[]): void {
+    const allowed = TRANSFORM_CHANNELS.filter((channel) =>
+      channels.includes(channel)
+    );
+    const next = allowed.length > 0 ? allowed : [...TRANSFORM_CHANNELS];
+    if (
+      next.length === this.transformKeyingChannels.length &&
+      next.every(
+        (channel, index) => channel === this.transformKeyingChannels[index]
+      )
+    ) {
+      return;
+    }
+    this.transformKeyingChannels = next;
+    this.publish();
+  }
+
   /** Choose the interpolation used by newly added keys. */
   setAnimationInterpolation(interpolation: AnimationInterpolation): void {
     this.animationInterpolation = interpolation;
@@ -10585,7 +10614,8 @@ export class EditorRuntime {
       track.setKey(
         keyFrame,
         this.animationPose.get(targetId) ?? target.transform,
-        this.animationInterpolation
+        this.animationInterpolation,
+        this.transformKeyingChannels
       );
     }
     this.history.execute(
@@ -10939,7 +10969,12 @@ export class EditorRuntime {
       return;
     }
     const before = this.document.animation.snapshot();
-    track.setKey(frame, target.transform, this.animationInterpolation);
+    track.setKey(
+      frame,
+      target.transform,
+      this.animationInterpolation,
+      this.transformKeyingChannels
+    );
     const after = this.document.animation.snapshot();
     if (JSON.stringify(before) === JSON.stringify(after)) {
       return;
@@ -10973,7 +11008,8 @@ export class EditorRuntime {
     track.setKey(
       keyFrame,
       this.animationPose.get(target.id) ?? target.transform,
-      this.animationInterpolation
+      this.animationInterpolation,
+      this.transformKeyingChannels
     );
     const after = this.document.animation.snapshot();
     this.history.execute(

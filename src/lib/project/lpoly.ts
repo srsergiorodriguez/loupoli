@@ -36,7 +36,8 @@ import {
   type MeshMotionTrackSnapshot,
   type ShapeWeightTrackSnapshot,
   type TextureAnimationTrackSnapshot,
-  type AnimationTargetKind
+  type AnimationTargetKind,
+  normalizeTransformChannels
 } from '../scene/SceneAnimation';
 import {
   normalizeModulator,
@@ -1759,6 +1760,7 @@ function validateLegacyAnimationManifest(
         frame?: unknown;
         interpolation?: unknown;
         transform?: unknown;
+        channels?: unknown;
       };
       if (
         !Number.isInteger(item.frame) ||
@@ -1767,12 +1769,19 @@ function validateLegacyAnimationManifest(
       ) {
         throw new Error('The .lpoli animation contains invalid keyframes.');
       }
+      let channels;
+      try {
+        channels = normalizeTransformChannels(item.channels);
+      } catch {
+        throw new Error('The .lpoli animation contains invalid key channels.');
+      }
       frames.add(item.frame as number);
       keyTotal += 1;
       return {
         frame: item.frame as number,
         transform: validateTransform(item.transform),
-        interpolation: item.interpolation as AnimationInterpolation
+        interpolation: item.interpolation as AnimationInterpolation,
+        channels
       };
     }).sort((a, b) => a.frame - b.frame);
     return {

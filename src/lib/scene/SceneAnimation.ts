@@ -16,11 +16,40 @@ export type AnimationTargetKind = 'node' | 'group';
 /** Interpolation applied after a keyframe. */
 export type AnimationInterpolation = 'step' | 'linear';
 
+/** Independently keyable parts of a transform. */
+export type TransformChannel = 'position' | 'rotation' | 'scale';
+
+/** Canonical channel order used by snapshots and keying sets. */
+export const TRANSFORM_CHANNELS: readonly TransformChannel[] = [
+  'position',
+  'rotation',
+  'scale'
+];
+
+/** Normalize an unknown channel list, defaulting legacy keys to all channels. */
+export function normalizeTransformChannels(value: unknown): TransformChannel[] {
+  if (!Array.isArray(value)) {
+    return [...TRANSFORM_CHANNELS];
+  }
+  const seen = new Set<TransformChannel>();
+  for (const entry of value) {
+    if (entry === 'position' || entry === 'rotation' || entry === 'scale') {
+      seen.add(entry);
+    }
+  }
+  if (seen.size === 0) {
+    throw new Error('A transform key needs at least one channel.');
+  }
+  return TRANSFORM_CHANNELS.filter((channel) => seen.has(channel));
+}
+
 /** One keyed transform at an integer frame. */
 export interface AnimationKeyframe {
   readonly frame: number;
   readonly transform: NodeTransform;
   readonly interpolation: AnimationInterpolation;
+  /** Channels written by this key. Missing means all channels for legacy keys. */
+  readonly channels?: readonly TransformChannel[];
 }
 
 /** One animated target and its ordered keyframes. */
@@ -333,7 +362,8 @@ export class AnimationTrack {
       .map((key) => ({
         frame: key.frame,
         transform: cloneAnimationTransform(key.transform),
-        interpolation: key.interpolation
+        interpolation: key.interpolation,
+        channels: normalizeTransformChannels(key.channels)
       }))
       .sort((a, b) => a.frame - b.frame);
     return track;
@@ -348,14 +378,34 @@ export class AnimationTrack {
   setKey(
     frame: number,
     transform: NodeTransform,
-    interpolation: AnimationInterpolation = 'linear'
+    interpolation: AnimationInterpolation = 'linear',
+    channels: readonly TransformChannel[] = TRANSFORM_CHANNELS
   ): void {
+    const nextChannels = normalizeTransformChannels(channels);
+    const nextSet = new Set(nextChannels);
+    const existing = this.frames.findIndex((item) => item.frame === frame);
+    let mergedTransform = cloneAnimationTransform(transform);
+    let mergedChannels = nextSet;
+    if (existing >= 0) {
+      const previous = this.frames[existing];
+      const previousChannels = normalizeTransformChannels(previous.channels);
+      mergedChannels = new Set([...previousChannels, ...nextChannels]);
+      // Preserve channels not included in this edit so a rotation key does not
+      // silently overwrite a previously keyed position at the same frame.
+      for (const channel of previousChannels) {
+        if (!nextSet.has(channel)) {
+          mergedTransform[channel] = previous.transform[channel].slice() as Vec3;
+        }
+      }
+    }
     const key: AnimationKeyframe = {
       frame,
-      transform: cloneAnimationTransform(transform),
-      interpolation
+      transform: mergedTransform,
+      interpolation,
+      channels: TRANSFORM_CHANNELS.filter((channel) =>
+        mergedChannels.has(channel)
+      )
     };
-    const existing = this.frames.findIndex((item) => item.frame === frame);
     if (existing >= 0) {
       this.frames[existing] = key;
     } else {
@@ -370,29 +420,81 @@ export class AnimationTrack {
   }
 
   /** Evaluate the pose at a frame with clamping at either end. */
-  evaluate(frame: number): NodeTransform | null {
+  evaluate(
+    frame: number,
+    fallback?: NodeTransform
+  ): NodeTransform | null {
     if (this.frames.length === 0) {
       return null;
     }
-    if (frame <= this.frames[0].frame) {
-      return cloneAnimationTransform(this.frames[0].transform);
-    }
-    const last = this.frames[this.frames.length - 1];
-    if (frame >= last.frame) {
+    const allChannels = this.frames.every(
+      (key) =>
+        normalizeTransformChannels(key.channels).length ===
+        TRANSFORM_CHANNELS.length
+    );
+    if (allChannels) {
+      if (frame <= this.frames[0].frame) {
+        return cloneAnimationTransform(this.frames[0].transform);
+      }
+      const last = this.frames[this.frames.length - 1];
+      if (frame >= last.frame) {
+        return cloneAnimationTransform(last.transform);
+      }
+      for (let i = 0; i < this.frames.length - 1; i += 1) {
+        const a = this.frames[i];
+        const b = this.frames[i + 1];
+        if (frame >= a.frame && frame <= b.frame) {
+          if (a.interpolation === 'step' || b.frame === a.frame) {
+            return cloneAnimationTransform(a.transform);
+          }
+          const t = (frame - a.frame) / (b.frame - a.frame);
+          return interpolateTransform(a.transform, b.transform, t);
+        }
+      }
       return cloneAnimationTransform(last.transform);
     }
-    for (let i = 0; i < this.frames.length - 1; i += 1) {
-      const a = this.frames[i];
-      const b = this.frames[i + 1];
-      if (frame >= a.frame && frame <= b.frame) {
-        if (a.interpolation === 'step' || b.frame === a.frame) {
-          return cloneAnimationTransform(a.transform);
-        }
-        const t = (frame - a.frame) / (b.frame - a.frame);
-        return interpolateTransform(a.transform, b.transform, t);
+    const result = cloneAnimationTransform(
+      fallback ?? this.frames[0].transform
+    );
+    for (const channel of TRANSFORM_CHANNELS) {
+      const keys = this.frames.filter((key) =>
+        normalizeTransformChannels(key.channels).includes(channel)
+      );
+      if (keys.length === 0) {
+        result[channel] = result[channel].slice() as Vec3;
+        continue;
       }
+      if (frame <= keys[0].frame) {
+        result[channel] = keys[0].transform[channel].slice() as Vec3;
+        continue;
+      }
+      const last = keys[keys.length - 1];
+      if (frame >= last.frame) {
+        result[channel] = last.transform[channel].slice() as Vec3;
+        continue;
+      }
+      let value = result[channel].slice() as Vec3;
+      for (let i = 0; i < keys.length - 1; i += 1) {
+        const a = keys[i];
+        const b = keys[i + 1];
+        if (frame >= a.frame && frame <= b.frame) {
+          if (a.interpolation === 'step' || b.frame === a.frame) {
+            value = a.transform[channel].slice() as Vec3;
+          } else {
+            const t = (frame - a.frame) / (b.frame - a.frame);
+            const interpolated = interpolateTransform(
+              a.transform,
+              b.transform,
+              t
+            );
+            value = interpolated[channel].slice() as Vec3;
+          }
+          break;
+        }
+      }
+      result[channel] = value;
     }
-    return cloneAnimationTransform(last.transform);
+    return result;
   }
 
   /** Detached snapshot for commands, journal patches, and saves. */
@@ -404,7 +506,8 @@ export class AnimationTrack {
       keyframes: this.frames.map((key) => ({
         frame: key.frame,
         transform: cloneAnimationTransform(key.transform),
-        interpolation: key.interpolation
+        interpolation: key.interpolation,
+        channels: normalizeTransformChannels(key.channels)
       }))
     };
   }

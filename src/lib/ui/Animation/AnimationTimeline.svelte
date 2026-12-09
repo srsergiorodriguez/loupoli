@@ -354,6 +354,23 @@
     }
   }
 
+  function keyChannelsLabel(
+    channels: AnimationTrackSummary['keyframes'][number]['channels']
+  ): string {
+    if (!channels || channels.length >= 3) {
+      return '';
+    }
+    return channels
+      .map((channel) =>
+        channel === 'position'
+          ? 'Position'
+          : channel === 'rotation'
+            ? 'Rotation'
+            : 'Scale'
+      )
+      .join(' + ');
+  }
+
   function trackIcon(track: AnimationTrackSummary): IconName {
     if (track.kind === 'shape') return 'checker';
     if (track.kind === 'mesh') return 'mesh';
@@ -1014,7 +1031,7 @@
                         : key.frame
                     )}%`}
                     aria-label={`Frame ${key.frame}`}
-                    title={`Frame ${key.frame} · ${key.interpolation}`}
+                    title={`Frame ${key.frame} · ${key.interpolation}${keyChannelsLabel(key.channels) ? ` · ${keyChannelsLabel(key.channels)}` : ''}`}
                     onpointerdown={(event) => beginKeyDrag(event, track, key.frame)}
                     onpointermove={moveKeyDrag}
                     onpointerup={endKeyDrag}
