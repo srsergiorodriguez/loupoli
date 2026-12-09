@@ -33,6 +33,26 @@ describe('PaintSelection', () => {
     expect(selection.faces).toHaveLength(0);
   });
 
+  it('does not select a neighbouring face through a shared UV boundary', () => {
+    const mesh = createPrimitiveMesh('grid');
+    const selection = new PaintSelection(128, 128);
+    selection.ensureCoverage(mesh, 'node-1');
+    const before = new Set(selection.faces);
+    expect(before.size).toBe(0);
+    selection.selectFaces(mesh, 'node-1', [0], 'replace');
+    expect(selection.faces).toContain(0);
+    expect(selection.faces).toHaveLength(1);
+    const adjacent = new Set<number>();
+    const start = mesh.faceHalfEdge[0];
+    let halfEdge = start;
+    do {
+      const neighbor = mesh.heFace[mesh.heTwin[halfEdge]];
+      if (neighbor >= 0) adjacent.add(neighbor);
+      halfEdge = mesh.heNext[halfEdge];
+    } while (halfEdge !== start);
+    expect(selection.faces.some((face) => adjacent.has(face))).toBe(false);
+  });
+
   it('selects only texture regions covered by the active UV layout', () => {
     const mesh = createPrimitiveMesh('cube');
     const selection = new PaintSelection(128, 128);

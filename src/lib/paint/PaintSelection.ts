@@ -624,7 +624,14 @@ export class PaintSelection {
       for (let y = top; y < bottom && !found; y += 1) {
         const row = y * this.width;
         for (let x = left; x < right; x += 1) {
-          if (mask[row + x] !== 0) {
+          // Test the same pixel center used by fillPolygon. Integer texel
+          // corners sit on shared UV boundaries and can belong to both
+          // adjacent faces, which made one paint face highlight its
+          // neighbours in the 3D selection.
+          if (
+            mask[row + x] !== 0 &&
+            pointInPolygon(x + 0.5, y + 0.5, polygon)
+          ) {
             found = true;
             break;
           }
