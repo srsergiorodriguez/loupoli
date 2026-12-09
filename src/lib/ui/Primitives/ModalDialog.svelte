@@ -80,7 +80,7 @@
   .modal-dialog {
     width: min(var(--modal-width), calc(100vw - 32px));
     max-width: var(--modal-width);
-    max-height: calc(100vh - 32px);
+    max-height: calc(100dvh - var(--safe-top) - var(--safe-bottom) - 32px);
     overflow: auto;
     padding: 0;
     border: var(--hairline) solid var(--border-strong);
@@ -100,8 +100,8 @@
   .modal-dialog.full {
     width: calc(100vw - var(--space-6));
     max-width: none;
-    height: calc(100dvh - var(--space-6));
-    max-height: calc(100dvh - var(--space-6));
+    height: calc(100dvh - var(--safe-top) - var(--safe-bottom) - var(--space-6));
+    max-height: calc(100dvh - var(--safe-top) - var(--safe-bottom) - var(--space-6));
     margin: auto;
   }
 
@@ -133,7 +133,7 @@
     align-items: center;
     justify-content: space-between;
     gap: var(--space-3);
-    padding: var(--space-3) var(--space-3) var(--space-2);
+    padding: calc(var(--space-3) + var(--safe-top)) var(--space-3) var(--space-2);
     border-bottom: var(--hairline) solid var(--border-subtle);
   }
 
@@ -161,13 +161,33 @@
     padding: var(--space-3);
   }
 
+  .modal-body > :global(*) {
+    flex: 0 0 auto;
+  }
+
+  .modal-body > :global(*) {
+    flex: 0 0 auto;
+  }
+
+  /* Dialogs are wide enough to let switch descriptions use the available
+     column instead of wrapping into the inspector's narrow 21ch measure. */
+  .modal-body :global(.switch-row .copy) {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .modal-body :global(.switch-row .description) {
+    max-width: 52ch;
+  }
+
   footer {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: flex-end;
     gap: var(--space-1);
-    padding: var(--space-2) var(--space-3) var(--space-3);
+    padding: var(--space-2) var(--space-3)
+      calc(var(--space-3) + var(--safe-bottom));
     border-top: var(--hairline) solid var(--border-subtle);
   }
 </style>

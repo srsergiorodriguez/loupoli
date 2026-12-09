@@ -412,12 +412,20 @@
 
   .export-grid {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
     gap: var(--space-2);
   }
 
   .export-grid--obj {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  }
+
+  /* Grid cells need stacked labels; the inspector row layout is too wide for
+     three side-by-side export controls. */
+  .export-grid :global(.select-field) {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+    gap: var(--field-label-gap);
   }
 
   .export-section {

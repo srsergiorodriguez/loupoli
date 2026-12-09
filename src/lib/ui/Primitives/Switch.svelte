@@ -32,6 +32,7 @@
 <style>
   .switch-row {
     display: flex;
+    flex: 0 0 auto;
     align-items: flex-start;
     justify-content: space-between;
     gap: var(--space-3);

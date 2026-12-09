@@ -168,9 +168,10 @@ These are mandatory reuse rules. A new surface that duplicates one of these patt
 ### Modal dialogs
 
 - License and sample-asset links in About open an in-app license viewer. External URLs use the shared `ExternalLink` primitive. It opens a browser tab in web builds and delegates to the native URL opener inside Tauri, so links work in both shells.
-- Use `ModalDialog` for focused options and confirmations. It owns the native `<dialog>`, title/kicker, close control, body, footer, backdrop, and Escape handling. Use `size="full"` for reference content such as **Settings & information**; it fills the app viewport and keeps the close control in the header. Multi-section modals use the shared `TabBar` primitive, with arrow-key/Home/End navigation and roving focus; nested license detail dialogs may stack over the parent modal.
+- Use `ModalDialog` for focused options and confirmations. It owns the native `<dialog>`, title/kicker, close control, body, footer, backdrop, and Escape handling. The header and footer respect the top and bottom safe-area insets so the close control stays below iPad system chrome. Modal bodies scroll without shrinking their children; switch rows keep their full description height. Multi-column field grids use stacked labels rather than inspector-style inline labels. Use `size="full"` for reference content such as **Settings & information**; it fills the safe app area and keeps the close control in the header. Multi-section modals use the shared `TabBar` primitive, with arrow-key/Home/End navigation and roving focus; nested license detail dialogs may stack over the parent modal.
 - Do not hand-roll a fixed overlay or per-feature dialog header. Feature code supplies body content and an optional action snippet. Help headings and dialog titles use sentence case; preserve acronyms such as UV, OBJ, GLB, and MTL.
 - Modal confirmation actions sit last/right; the close control is icon-only and always labeled.
+- Action menus inside the application bar use the same ghost trigger treatment as adjacent icon buttons. Filled menu triggers belong inside panels and forms.
 
 ### Notifications
 
@@ -188,7 +189,7 @@ These are mandatory reuse rules. A new surface that duplicates one of these patt
 - Use `ActionButton` for icon+text actions, `IconButton` for icon-only actions, and `ThreeDotMenu`/`ActionMenu` for overflow.
 - Use `DangerAction` for every destructive action. It requires a visible label and renders last/end-aligned; do not hand-build destructive rows.
 - Use `CreateRow` for selector + Add creation rows, with an optional trailing action snippet.
-- Use `CompactAction` only where a dense row genuinely owns its actions. Timeline lanes use the full row as the track selector; key and delete actions for the selected lane belong in Track / key, so iPad lanes stay at 44 px instead of expanding around per-row controls.
+- Use `CompactAction` only where a dense row genuinely owns its actions. Timeline lanes use the full row as the track selector; key and delete actions for the selected lane belong in Keying, so iPad lanes stay at 44 px instead of expanding around per-row controls.
 - Model Action Dock commands must be registered in `commands.ts`; use their label, shortcut, icon, and presentation metadata for tooltips and `aria-keyshortcuts` instead of a parallel action table. Action availability and disabled reasons come from the editor snapshot, not component-local selection checks. The dock is a 2×2 grid of the four primary commands and does not repeat secondary topology actions.
 - Use `ActionRow` for grouped commands. Do not create per-section action layouts or button skins.
 - `ActionButton` and `IconButton` set `aria-pressed` only when `active`/`pressed` is explicitly provided; set it only for toggle actions.
@@ -203,20 +204,22 @@ These are mandatory reuse rules. A new surface that duplicates one of these patt
 | Object | active object/group identity and source state | Duplicate + Object… menu (linked copy, make unique, scatter, grouping, instancing, join, merge textures) | Delete object, last/right |
 | Texture assets | New, import/duplicate overflow | Assign/Unassign, filter, alpha | Delete texture in overflow |
 | Texture layers | Add layer | selection properties | Delete layer, last/right |
-| Clip | — | clip name, FPS, range, loop, interpolation | — |
-| Object animation | — | Mesh motion, Texture, Shape keys | Delete shape key in the shape-keys block, last/right |
+| Clip | — | clip name, range, audio | — |
+| Playback | — | project FPS, loop playback, new-key interpolation | — |
+| Mesh motion | — | Edit mesh pose and Finish/Cancel | — |
+| Texture animation | — | texture assignment + Key/Update texture key | — |
 | Modulators | Add modulator | object-targeted target, property, axis, amplitude, offset | Remove modulator |
 | Deformation | — | axis, twist, stretch, bend, taper, Key deformation | — |
 | Camera | Add from view above list | selected camera name/position/target/FOV; compact Frame/From view/Through toggle on one row | Delete camera isolated last/right |
 | Camera animation | Add modulator | camera-targeted modulators, orbit pivot/radius/height/rate/phase; Show timeline | Remove modulator |
-| Track / key | — | selected-lane Key at playhead and interpolation; available in Animate, Render, and Light | Delete track |
+| Keying | — | Auto-key, transform-channel keying set, selected-lane Key at playhead, channel coverage, and interpolation; available in Animate, Render, and Light | Delete track |
 | Render effects | preset buttons + Add effect | material/post cards with enable, parameters, reorder | Remove effect |
 | Render | — | output settings below header; Render action in the final row; live preview lives in the pane | — |
 | Shape keys | Add shape key | selected key: name, weight, Key weight, Edit target, Capture current mesh; rows support visibility and drag reorder | Delete shape key, last/right |
 
-- Timeline lanes own time and keys; the contextual Track / key Inspector owns Key at playhead, key interpolation, and Delete track. Timeline lanes are full-row selectors and do not repeat compact action buttons in every lane. Diamonds can be dragged between integer frames; copy/paste/delete live in the timeline’s key-action menu or keyboard.
+- Timeline lanes own time and keys; the contextual Keying Inspector owns Key at playhead, key interpolation, channel coverage, and Delete track. Timeline lanes are full-row selectors and do not repeat compact action buttons in every lane. Diamonds can be dragged between integer frames; copy/paste/delete live in the timeline’s key-action menu or keyboard.
 - Track selection is a real button in the track label. Never put `role="button"` on a row that contains buttons or other interactive controls.
-- Shape-key weight keys are selected and dragged in the timeline; Track / key owns interpolation and lane deletion. The Shape keys block also exposes **Key weight** to write the current weight at the playhead. Shape-key rows use the same outliner grouping, visibility, and drag-reorder behavior as scene objects and texture layers.
+- Shape-key weight keys are selected and dragged in the timeline; Keying owns interpolation and lane deletion. The Shape keys section also exposes **Key weight** to write the current weight at the playhead. Shape-key rows use the same outliner grouping, visibility, and drag-reorder behavior as scene objects and texture layers.
 - A more-actions (`ThreeDotMenu`) or overflow menu is always the last control in its action row.
 - Camera and Render use `ActionRow` rather than per-section button wrappers; primary/destructive actions sit last and right. The render preview is an always-open PaneHost pane beside the camera view, built from the same PaneFrame as UV and Paint, with live output and a play/pause control.
 - Timeline zoom uses minus/Fit/plus in the timeline header. Ruler ticks adapt to the visible range; Ctrl/Cmd+wheel zooms, wheel over the lane list scrolls grouped tracks, and wheel over the header pans the time axis.

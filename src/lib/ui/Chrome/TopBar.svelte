@@ -305,6 +305,21 @@
     gap: 2px;
   }
 
+  /* Menu triggers in the application bar use the same ghost treatment as the
+     adjacent icon buttons; filled menu buttons belong inside panels. */
+  .actions :global(.action-menu-trigger) {
+    border-color: transparent;
+    border-radius: var(--radius-md);
+    background: transparent;
+    color: var(--text-secondary);
+  }
+
+  .actions :global(.action-menu-trigger:hover:not(:disabled)) {
+    border-color: transparent;
+    color: var(--text-primary);
+    background: var(--bg-hover);
+  }
+
 
 
 
