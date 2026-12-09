@@ -227,6 +227,7 @@ const INITIAL_SNAPSHOT: EditorSnapshot = {
   meshPoseFrame: 0,
   animationLoop: true,
   animationPlaying: false,
+  hasAnimationContent: false,
   animationTracks: [],
   animationDeform: {
     axis: 'z',

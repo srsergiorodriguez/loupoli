@@ -1476,6 +1476,7 @@ export class EditorRuntime {
       meshPoseFrame: this.meshPoseEdit?.frame ?? 0,
       animationLoop: this.animationLoop,
       animationPlaying: this.animationPlaying,
+      hasAnimationContent: this.hasAnimationContent(),
       animationTracks: this.animationTrackSummaries(),
       animationDeform: this.activeDeformSnapshot(),
       animationModulators: this.document.animation.activeClip.modulators.map(

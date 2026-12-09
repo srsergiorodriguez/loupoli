@@ -514,6 +514,8 @@ export interface EditorSnapshot {
   readonly meshPoseFrame: number;
   readonly animationLoop: boolean;
   readonly animationPlaying: boolean;
+  /** Whether the active clip has keyed, modulated, audio, or bound rig content. */
+  readonly hasAnimationContent: boolean;
   readonly animationTracks: readonly AnimationTrackSummary[];
   readonly animationModulators: readonly import('../scene/AnimationModulators').AnimationModulatorSnapshot[];
   readonly animationDeform: {

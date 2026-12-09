@@ -24,10 +24,7 @@
       (camera) => camera.id === session.snapshot.activeCameraId
     ) ?? null
   );
-  const hasAnimation = $derived(
-    session.snapshot.animationTracks.some((track) => track.hasTrack) ||
-      session.snapshot.animationModulators.some((modulator) => modulator.enabled)
-  );
+  const hasAnimation = $derived(session.snapshot.hasAnimationContent);
   const playing = $derived(session.snapshot.animationPlaying);
   const paneMaximized = $derived(session.snapshot.paneMaximized);
   const detail = $derived(
