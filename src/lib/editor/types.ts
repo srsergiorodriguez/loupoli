@@ -513,6 +513,8 @@ export interface EditorSnapshot {
   readonly meshPoseEditing: boolean;
   readonly meshPoseFrame: number;
   readonly animationLoop: boolean;
+  /** Whether edits create transform/camera/light keys at the playhead. */
+  readonly animationAutoKey: boolean;
   readonly animationPlaying: boolean;
   /** Whether the active clip has keyed, modulated, audio, or bound rig content. */
   readonly hasAnimationContent: boolean;

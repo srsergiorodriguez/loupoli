@@ -353,6 +353,19 @@
     <path d="M20 12a8 8 0 1 1-2.3-5.7" />
     <path d="M20 3v5h-5" />
     <path d="M12 8v4l2.5 1.8" />
+  {:else if name === 'key'}
+    <path d="M12 3.2 20.8 12 12 20.8 3.2 12 12 3.2Z" />
+    <path d="M12 8.4 15.6 12 12 15.6 8.4 12 12 8.4Z" fill="currentColor" stroke="none" />
+  {:else if name === 'step-back'}
+    <path d="M6 5v14M18 6l-7 6 7 6V6Z" />
+  {:else if name === 'step-forward'}
+    <path d="M18 5v14M6 6l7 6-7 6V6Z" />
+  {:else if name === 'prev-key'}
+    <path d="M4 12h8M8 8l-4 4 4 4" />
+    <path d="M18 6.5 22 12l-4 5.5L14 12l4-5.5Z" />
+  {:else if name === 'next-key'}
+    <path d="M20 12h-8M16 8l4 4-4 4" />
+    <path d="M6 6.5 2 12l4 5.5L10 12 6 6.5Z" />
   {:else if name === 'play'}
     <path d="M8 5l10 7-10 7z" fill="currentColor" stroke="none" />
   {:else if name === 'pause'}

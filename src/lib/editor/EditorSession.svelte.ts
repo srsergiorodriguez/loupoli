@@ -226,6 +226,7 @@ const INITIAL_SNAPSHOT: EditorSnapshot = {
   meshPoseEditing: false,
   meshPoseFrame: 0,
   animationLoop: true,
+  animationAutoKey: false,
   animationPlaying: false,
   hasAnimationContent: false,
   animationTracks: [],
@@ -1620,6 +1621,11 @@ export class EditorSession {
 
   setAnimationLoop(loop: boolean): void {
     this.runtime?.setAnimationLoop(loop);
+  }
+
+  /** Enable automatic transform, camera, and light key insertion. */
+  setAnimationAutoKey(enabled: boolean): void {
+    this.runtime?.setAnimationAutoKey(enabled);
   }
 
   setAnimationInterpolation(interpolation: 'step' | 'linear'): void {

@@ -104,15 +104,19 @@ describe('inspector layout', () => {
       'scene',
       'object',
       'clip',
-      'animation',
+      'playback',
       'track',
-      'modulators',
       'transform',
+      'shape',
+      'mesh-motion',
+      'deformation',
+      'texture-animation',
+      'modulators',
       'selection'
     ]);
   });
 
-  it('opens Scene, Selection, Brush, and Texture by default', () => {
+  it('opens the primary modeling and animation sections by default', () => {
     const defaults = defaultInspectorOpen();
     expect(defaults.scene).toBe(true);
     expect(defaults.object).toBe(true);
@@ -120,7 +124,10 @@ describe('inspector layout', () => {
     expect(defaults.brush).toBe(true);
     expect(defaults.texture).toBe(true);
     expect(defaults.clip).toBe(true);
-    expect(defaults.animation).toBe(true);
+    expect(defaults.playback).toBe(true);
+    expect(defaults.transform).toBe(true);
+    expect(defaults.track).toBe(true);
+    expect(defaults.shape).toBe(false);
     expect(defaults.modulators).toBe(false);
     expect(defaults.topology).toBe(false);
   });

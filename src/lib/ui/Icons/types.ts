@@ -101,5 +101,10 @@ export type IconName =
   | 'play'
   | 'pause'
   | 'rewind'
+  | 'step-back'
+  | 'step-forward'
+  | 'prev-key'
+  | 'next-key'
+  | 'key'
   | 'info'
   | 'book';

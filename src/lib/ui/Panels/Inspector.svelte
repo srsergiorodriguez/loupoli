@@ -219,12 +219,50 @@
         track.hasTrack
     ) ?? null
   );
-  const activeObjectTrackCount = $derived(
-    animationTracks.filter(
-      (track) =>
-        track.targetId === session.snapshot.activeNodeId && track.hasTrack
-    ).length
+  const activeAnimationTargetId = $derived(
+    session.snapshot.activeGroupId ?? session.snapshot.activeNodeId
   );
+  const activeTransformTrack = $derived(
+    animationTracks.find(
+      (track) =>
+        track.kind === 'transform' &&
+        track.targetId === activeAnimationTargetId
+    ) ?? null
+  );
+  const currentAnimationFrame = $derived(
+    Math.round(session.snapshot.animationFrame)
+  );
+  const activeTransformHasKey = $derived(
+    activeTransformTrack?.keyframes.some(
+      (key) => key.frame === currentAnimationFrame
+    ) ?? false
+  );
+  const selectedTrackHasKey = $derived(
+    selectedAnimationTrack?.keyframes.some(
+      (key) => key.frame === currentAnimationFrame
+    ) ?? false
+  );
+  // A lane belongs to the target that was active when it was selected. Drop a
+  // stale node/group lane after switching objects, and stale camera/light
+  // lanes after switching those targets. Camera and light lanes remain valid
+  // in Animate because they can be authored there before moving to Render.
+  $effect(() => {
+    const track = session.snapshot.animationTracks.find(
+      (candidate) => candidate.id === session.selectedAnimationTrackId
+    );
+    if (!track) {
+      return;
+    }
+    const target =
+      track.targetKind === 'camera'
+        ? session.snapshot.activeCameraId
+        : track.targetKind === 'light'
+          ? session.snapshot.activeLightId
+          : activeAnimationTargetId;
+    if (target !== null && track.targetId !== target) {
+      session.clearAnimationSelection();
+    }
+  });
   const virtualResolutionPreset = $derived(
     resolutionPresetValue(
       VIRTUAL_RESOLUTION_PRESETS,
@@ -494,10 +532,11 @@
   const transformMeta = $derived(
     activeTransform === null
       ? 'No object'
-      : session.snapshot.workspace === 'animation'
+      : session.snapshot.workspace === 'animation' &&
+          activeTransformTrack?.hasTrack === true
         ? transformValueSpace === 'local'
-          ? 'Local (keyed)'
-          : 'World (keyed)'
+          ? 'Local · keyed'
+          : 'World · keyed'
         : transformValueSpace === 'local'
           ? 'Local'
           : 'World'
@@ -523,11 +562,11 @@
       (section) =>
         (section !== 'pixel' || session.snapshot.pixelArtMode) &&
         (activeReference === null ||
-          !['selection', 'mesh', 'modifiers', 'clip', 'animation', 'modulators', 'effects', 'brush', 'pixel', 'texture'].includes(
+          !['selection', 'mesh', 'modifiers', 'clip', 'playback', 'track', 'shape', 'mesh-motion', 'deformation', 'texture-animation', 'modulators', 'effects', 'brush', 'pixel', 'texture'].includes(
             section
           )) &&
         (!activeIsRig ||
-          !['selection', 'topology', 'mesh', 'modifiers', 'animation', 'track', 'modulators', 'brush', 'pixel', 'texture'].includes(
+          !['selection', 'topology', 'mesh', 'modifiers', 'shape', 'mesh-motion', 'deformation', 'texture-animation', 'modulators', 'brush', 'pixel', 'texture'].includes(
             section
           ))
     )
@@ -801,6 +840,44 @@
     }
     session.deleteAnimationTrack(selectedAnimationTrack);
     session.clearAnimationSelection();
+  }
+
+  /** Delete the selected keys, or the selected lane's key at the playhead. */
+  function deleteSelectedKey(): void {
+    if (selectedAnimationKeys.length > 0) {
+      session.deleteAnimationKeys(selectedAnimationKeys);
+      session.selectAnimationKeys([]);
+      return;
+    }
+    if (selectedAnimationTrack) {
+      session.deleteAnimationKeyAt(
+        selectedAnimationTrack,
+        currentAnimationFrame
+      );
+      session.selectAnimationKeys([]);
+    }
+  }
+
+  /** Key the active object or group transform from the Transform section. */
+  function keyTransform(): void {
+    session.keyActiveTransform();
+    const track = session.snapshot.animationTracks.find(
+      (candidate) =>
+        candidate.kind === 'transform' &&
+        candidate.targetId === activeAnimationTargetId
+    );
+    if (track) {
+      session.selectAnimationTrack(track.id);
+      session.selectAnimationKeys([
+        { trackId: track.id, frame: currentAnimationFrame }
+      ]);
+    }
+  }
+
+  /** Remove the active transform's key at the playhead. */
+  function deleteTransformKey(): void {
+    session.deleteActiveAnimationKey();
+    session.selectAnimationKeys([]);
   }
 
   async function chooseAnimationAudio(event: Event): Promise<void> {
@@ -1355,7 +1432,7 @@
     {#snippet clipSection()}
       <InspectorSection
         title="Clip"
-        meta={`${activeClip?.name ?? 'Animation'} · ${session.snapshot.animationFps} fps · ${formatAnimationDuration(
+        meta={`${activeClip?.name ?? 'Animation'} · ${formatAnimationDuration(
           Math.max(
             0,
             (session.snapshot.animationEndFrame -
@@ -1406,19 +1483,6 @@
             />
           </ActionRow>
           <div class="render-field">
-            <span>Frames per second</span>
-            <NumberField
-              label="Frames per second"
-              value={session.snapshot.animationFps}
-              step={1}
-              precision={0}
-              min={1}
-              max={120}
-              disabled={meshPoseEditing}
-              onCommit={(value) => session.setAnimationSettings({ fps: value })}
-            />
-          </div>
-          <div class="render-field">
             <span>Start frame</span>
             <NumberField
               label="Start frame"
@@ -1444,21 +1508,9 @@
                 session.setAnimationSettings({ endFrame: value })}
             />
           </div>
-          <Switch
-            label="Loop playback"
-            checked={session.snapshot.animationLoop}
-            onChange={(value) => session.setAnimationLoop(value)}
-          />
-          <SelectField
-            label="Interpolation"
-            value={session.snapshot.animationInterpolation}
-            options={[
-              { value: 'linear', label: 'Linear' },
-              { value: 'step', label: 'Step' }
-            ]}
-            onChange={(value) =>
-              session.setAnimationInterpolation(value as 'linear' | 'step')}
-          />
+          <p class="hint">
+            Start and end define this clip. Project timing and key defaults live in Playback.
+          </p>
           <input
             bind:this={animationAudioInput}
             class="visually-hidden"
@@ -1506,17 +1558,52 @@
       </InspectorSection>
     {/snippet}
 
-    {#snippet shapeKeysBlock()}
-      <div class="render-look shape-keys-block">
-        <div class="render-look-head">
-          <span>Shape keys</span>
-          <span>
-            {plural(shapeKeys.length, 'key')}
-            {#if activeShapeWeightTrack}
-              · {activeShapeWeightTrack.keyframes.length} keyed
-            {/if}
-          </span>
+    {#snippet playbackSection()}
+      <InspectorSection
+        title="Playback"
+        meta={`${session.snapshot.animationFps} fps · project`}
+        open={sections.playback}
+        onToggle={(open) => setSection('playback', open)}
+      >
+        <div class="module-body">
+          <div class="render-field">
+            <span>Project FPS</span>
+            <NumberField
+              label="Project frames per second"
+              value={session.snapshot.animationFps}
+              step={1}
+              precision={0}
+              min={1}
+              max={120}
+              disabled={meshPoseEditing}
+              onCommit={(value) =>
+                session.setAnimationSettings({ fps: value })}
+            />
+          </div>
+          <p class="hint">Project FPS applies to every clip.</p>
+          <SelectField
+            label="New key interpolation"
+            value={session.snapshot.animationInterpolation}
+            options={[
+              { value: 'linear', label: 'Linear' },
+              { value: 'step', label: 'Step' }
+            ]}
+            onChange={(value) =>
+              session.setAnimationInterpolation(value as 'linear' | 'step')}
+          />
+          <p class="hint">Used for keys created from now on; existing keys keep their interpolation.</p>
+          <Switch
+            label="Loop playback"
+            checked={session.snapshot.animationLoop}
+            onChange={(value) => session.setAnimationLoop(value)}
+          />
+          <p class="hint">Looping is a playback preference, not clip data.</p>
         </div>
+      </InspectorSection>
+    {/snippet}
+
+    {#snippet shapeKeysBlock()}
+      <div class="shape-keys-block">
         {#if activeNode}
           {#if shapeEditingId}
             <div class="shape-edit-banner">
@@ -1646,188 +1733,191 @@
       </div>
     {/snippet}
 
-    {#snippet animationSection()}
+    {#snippet meshMotionSection()}
       <InspectorSection
-        title="Object animation"
-        meta={`${activeNode?.name ?? 'No object'} · ${plural(activeObjectTrackCount, 'track')}`}
-        open={sections.animation}
-        onToggle={(open) => setSection('animation', open)}
+        title="Mesh motion"
+        meta={activeMeshTrack
+          ? plural(activeMeshTrack.keyframes.length, 'key')
+          : 'No keys'}
+        open={sections['mesh-motion']}
+        onToggle={(open) => setSection('mesh-motion', open)}
       >
         <div class="module-body">
-          {#if !activeNode}
-            <p class="hint">Select a mesh object to animate it.</p>
-          {:else}
-          <div class="render-look">
-            <div class="render-look-head">
-              <span>Mesh motion</span>
-              <span>
-                {activeMeshTrack
-                  ? plural(activeMeshTrack.keyframes.length, 'key')
-                  : 'No keys'}
-              </span>
-            </div>
-            {#if meshPoseEditing}
-              <div class="shape-edit-banner mesh-pose-banner">
-                <div>
-                  <span class="kicker">Editing mesh pose · frame {meshPoseFrame}</span>
-                  <span class="sub">Temporary pose · shape keys paused.</span>
-                </div>
-                <div class="shape-edit-actions">
-                  <ActionButton
-                    label="Finish pose"
-                    icon="checker"
-                    variant="primary"
-                    onActivate={() => session.finishMeshPoseEdit()}
-                  />
-                  <ActionButton
-                    label="Cancel"
-                    icon="close"
-                    onActivate={() => session.cancelMeshPoseEdit()}
-                  />
-                </div>
+          {#if meshPoseEditing}
+            <div class="shape-edit-banner mesh-pose-banner">
+              <div>
+                <span class="kicker">Editing mesh pose · frame {meshPoseFrame}</span>
+                <span class="sub">Temporary pose · shape keys paused.</span>
               </div>
-            {:else if activeNode}
-              <ActionButton
-                label="Edit mesh pose"
-                icon="move"
-                variant="primary"
-                disabled={shapeEditingId !== null}
-                onActivate={() => session.beginMeshPoseEdit()}
-              />
-              <p class="hint">
-                Move elements, then Finish to key the pose.
-              </p>
-              {#if activeMeshTrack && activeMeshTrack.keyframes.length > 0}
-                <p class="hint">
-                  Topology is locked by Mesh Motion keys.
-                </p>
-              {/if}
-            {:else}
-              <p class="hint">Select a mesh object.</p>
-            {/if}
-          </div>
-          <div class="render-look">
-            <div class="render-look-head">
-              <span>Texture</span>
-              <span>
-                {activeTextureTrack
-                  ? plural(activeTextureTrack.keyframes.length, 'key')
-                  : 'No track'}
-              </span>
-            </div>
-            {#if activeNode}
-              {#if activeTextureTrack}
-                <SelectField
-                  label="Texture key"
-                  value={session.snapshot.activeNodeTextureId ?? ''}
-                  options={[
-                    { value: '', label: 'No texture' },
-                    ...textureAssets.map((asset) => ({
-                      value: asset.id,
-                      label: asset.name
-                    }))
-                  ]}
-                  onChange={(value) =>
-                    session.setActiveTextureKey(value === '' ? null : value)}
-                />
-                <ActionRow>
-                  <ActionButton
-                    label="Key current"
-                    icon="image"
-                    onActivate={() => session.keyActiveTexture()}
-                  />
-                </ActionRow>
-              {:else}
+              <div class="shape-edit-actions">
                 <ActionButton
-                  label="Key texture"
-                  icon="image"
-                  onActivate={() => session.keyActiveTexture()}
+                  label="Finish pose"
+                  icon="checker"
+                  variant="primary"
+                  onActivate={() => session.finishMeshPoseEdit()}
                 />
-              {/if}
-            {:else}
-              <p class="hint">Select a mesh object.</p>
-            {/if}
-          </div>
-          <div class="render-look">
-            <div class="render-look-head">
-              <span>Deformation</span>
-              <span>
-                {session.snapshot.animationDeform.hasTrack
-                  ? plural(session.snapshot.animationDeform.keyCount, 'key')
-                  : 'Preview'}
-              </span>
+                <ActionButton
+                  label="Cancel"
+                  icon="close"
+                  onActivate={() => session.cancelMeshPoseEdit()}
+                />
+              </div>
             </div>
-            {#if activeNode && !activeNode.reference}
-              <SelectField
-                label="Axis"
-                value={session.snapshot.animationDeform.axis}
-                options={[
-                  { value: 'x', label: 'X axis' },
-                  { value: 'y', label: 'Y axis' },
-                  { value: 'z', label: 'Z axis' }
-                ]}
-                onChange={(value) =>
-                  session.setAnimationDeformAxis(value as 'x' | 'y' | 'z')}
-              />
-              <SliderNumberField
-                label="Twist"
-                value={session.snapshot.animationDeform.values.twist}
-                min={-180}
-                max={180}
-                step={1}
-                precision={0}
-                unit="°"
-                disabled={meshPoseEditing}
-                onChange={(value) => session.setAnimationDeform({ twist: value })}
-              />
-              <SliderNumberField
-                label="Stretch"
-                value={session.snapshot.animationDeform.values.stretch}
-                min={0.1}
-                max={4}
-                step={0.01}
-                precision={2}
-                unit="×"
-                disabled={meshPoseEditing}
-                onChange={(value) => session.setAnimationDeform({ stretch: value })}
-              />
-              <SliderNumberField
-                label="Bend"
-                value={session.snapshot.animationDeform.values.bend}
-                min={-180}
-                max={180}
-                step={1}
-                precision={0}
-                unit="°"
-                disabled={meshPoseEditing}
-                onChange={(value) => session.setAnimationDeform({ bend: value })}
-              />
-              <SliderNumberField
-                label="Taper"
-                value={session.snapshot.animationDeform.values.taper}
-                min={0.1}
-                max={4}
-                step={0.01}
-                precision={2}
-                unit="×"
-                disabled={meshPoseEditing}
-                onChange={(value) => session.setAnimationDeform({ taper: value })}
-              />
-              <ActionButton
-                label="Key deformation"
-                icon="plus"
-                disabled={meshPoseEditing}
-                onActivate={() => session.keyActiveDeform()}
-              />
-              <p class="hint">
-                Previewed live. Key deformation writes all four values.
-              </p>
-            {:else}
-              <p class="hint">Select a mesh object.</p>
+          {:else if activeNode}
+            <ActionButton
+              label="Edit mesh pose"
+              icon="move"
+              variant="primary"
+              disabled={shapeEditingId !== null}
+              onActivate={() => session.beginMeshPoseEdit()}
+            />
+            <p class="hint">Move elements, then Finish to key the pose.</p>
+            {#if activeMeshTrack && activeMeshTrack.keyframes.length > 0}
+              <p class="hint">Topology is locked by Mesh motion keys.</p>
             {/if}
-          </div>
-          {@render shapeKeysBlock()}
+          {:else}
+            <p class="hint">Select a mesh object to animate its mesh pose.</p>
           {/if}
+        </div>
+      </InspectorSection>
+    {/snippet}
+
+    {#snippet textureAnimationSection()}
+      <InspectorSection
+        title="Texture animation"
+        meta={activeTextureTrack
+          ? plural(activeTextureTrack.keyframes.length, 'key')
+          : 'No track'}
+        open={sections['texture-animation']}
+        onToggle={(open) => setSection('texture-animation', open)}
+      >
+        <div class="module-body">
+          {#if activeNode && !activeNode.reference}
+            <SelectField
+              label="Texture"
+              value={session.snapshot.activeNodeTextureId ?? ''}
+              options={[
+                { value: '', label: 'No texture' },
+                ...textureAssets.map((asset) => ({
+                  value: asset.id,
+                  label: asset.name
+                }))
+              ]}
+              onChange={(value) =>
+                session.setActiveTextureKey(value === '' ? null : value)}
+            />
+            <ActionButton
+              label={activeTextureTrack ? 'Update texture key' : 'Key texture'}
+              icon="image"
+              onActivate={() => session.keyActiveTexture()}
+            />
+            <p class="hint">
+              {#if activeTextureTrack}
+                {plural(activeTextureTrack.keyframes.length, 'key')} store the assigned texture per frame.
+              {:else}
+                Key texture creates a track at the current frame.
+              {/if}
+            </p>
+          {:else}
+            <p class="hint">Select a mesh object to animate its texture.</p>
+          {/if}
+        </div>
+      </InspectorSection>
+    {/snippet}
+
+    {#snippet deformationSection()}
+      <InspectorSection
+        title="Deformation"
+        meta={session.snapshot.animationDeform.hasTrack
+          ? plural(session.snapshot.animationDeform.keyCount, 'key')
+          : 'Preview'}
+        open={sections.deformation}
+        onToggle={(open) => setSection('deformation', open)}
+      >
+        <div class="module-body">
+          {#if activeNode && !activeNode.reference}
+            <SelectField
+              label="Axis"
+              value={session.snapshot.animationDeform.axis}
+              options={[
+                { value: 'x', label: 'X axis' },
+                { value: 'y', label: 'Y axis' },
+                { value: 'z', label: 'Z axis' }
+              ]}
+              onChange={(value) =>
+                session.setAnimationDeformAxis(value as 'x' | 'y' | 'z')}
+            />
+            <SliderNumberField
+              label="Twist"
+              value={session.snapshot.animationDeform.values.twist}
+              min={-180}
+              max={180}
+              step={1}
+              precision={0}
+              unit="°"
+              disabled={meshPoseEditing}
+              onChange={(value) => session.setAnimationDeform({ twist: value })}
+            />
+            <SliderNumberField
+              label="Stretch"
+              value={session.snapshot.animationDeform.values.stretch}
+              min={0.1}
+              max={4}
+              step={0.01}
+              precision={2}
+              unit="×"
+              disabled={meshPoseEditing}
+              onChange={(value) => session.setAnimationDeform({ stretch: value })}
+            />
+            <SliderNumberField
+              label="Bend"
+              value={session.snapshot.animationDeform.values.bend}
+              min={-180}
+              max={180}
+              step={1}
+              precision={0}
+              unit="°"
+              disabled={meshPoseEditing}
+              onChange={(value) => session.setAnimationDeform({ bend: value })}
+            />
+            <SliderNumberField
+              label="Taper"
+              value={session.snapshot.animationDeform.values.taper}
+              min={0.1}
+              max={4}
+              step={0.01}
+              precision={2}
+              unit="×"
+              disabled={meshPoseEditing}
+              onChange={(value) => session.setAnimationDeform({ taper: value })}
+            />
+            <ActionButton
+              label="Key deformation"
+              icon="plus"
+              disabled={meshPoseEditing}
+              onActivate={() => session.keyActiveDeform()}
+            />
+            <p class="hint">
+              Previewed live. Key deformation writes all four values at the current frame.
+            </p>
+          {:else}
+            <p class="hint">Select a mesh object to animate deformation.</p>
+          {/if}
+        </div>
+      </InspectorSection>
+    {/snippet}
+
+    {#snippet shapeSection()}
+      <InspectorSection
+        title="Shape keys"
+        meta={activeShapeWeightTrack
+          ? `${plural(shapeKeys.length, 'key')} · ${plural(activeShapeWeightTrack.keyframes.length, 'weight key')}`
+          : plural(shapeKeys.length, 'key')}
+        open={sections.shape}
+        onToggle={(open) => setSection('shape', open)}
+      >
+        <div class="module-body">
+          {@render shapeKeysBlock()}
         </div>
       </InspectorSection>
     {/snippet}
@@ -1866,14 +1956,25 @@
 
     {#snippet trackSection()}
       <InspectorSection
-        title="Track / key"
+        title="Keying"
         meta={selectedAnimationTrack
           ? selectedAnimationTrack.targetName
-          : 'No lane selected'}
+          : activeTransform
+            ? 'No lane selected'
+            : 'Nothing selected'}
         open={sections.track}
         onToggle={(open) => setSection('track', open)}
       >
         <div class="module-body">
+          <Switch
+            label="Auto-key"
+            description="Create transform, camera, and light keys on edit."
+            checked={session.snapshot.animationAutoKey}
+            onChange={(value) => session.setAnimationAutoKey(value)}
+          />
+          <p class="hint">
+            When off, edits update only a key already at the playhead.
+          </p>
           {#if selectedAnimationTrack}
             <div class="render-look-head">
               <span>{trackKindLabel(selectedAnimationTrack)}</span>
@@ -1888,8 +1989,17 @@
               <ActionButton
                 label="Key at playhead"
                 icon="plus"
+                variant="primary"
                 disabled={meshPoseEditing}
                 onActivate={keySelectedTrack}
+              />
+              <ActionButton
+                label="Delete key"
+                icon="trash"
+                variant="danger"
+                disabled={meshPoseEditing ||
+                  (selectedAnimationKeys.length === 0 && !selectedTrackHasKey)}
+                onActivate={deleteSelectedKey}
               />
             </ActionRow>
             {#if selectedAnimationKeyData && selectedAnimationKeyData.track.kind !== 'texture'}
@@ -1925,8 +2035,21 @@
               disabled={!selectedAnimationTrack.hasTrack || meshPoseEditing}
               onActivate={deleteSelectedTrack}
             />
+          {:else if activeTransform && !activeReference}
+            <p class="hint">
+              Select a timeline lane to edit its keys, or key the active transform now.
+            </p>
+            <ActionButton
+              label="Key transform"
+              icon="plus"
+              variant="primary"
+              disabled={meshPoseEditing || shapeEditingId !== null}
+              onActivate={keyTransform}
+            />
           {:else}
-            <p class="hint">Select a timeline lane.</p>
+            <p class="hint">
+              Select a timeline lane or an object to start keying.
+            </p>
           {/if}
         </div>
       </InspectorSection>
@@ -1976,7 +2099,7 @@
           />
         </ActionRow>
         {#if activeCamera && animationTracks.some((track) => track.kind === 'camera' && track.targetId === activeCamera.id)}
-          <p class="hint">Edits auto-key while this track exists.</p>
+          <p class="hint">Edits auto-key when Auto-key is on or this frame is already keyed.</p>
         {/if}
         <div class="object-list">
           {#each cameras as camera (camera.id)}
@@ -2463,7 +2586,7 @@
           />
         </ActionRow>
         {#if activeLight && animationTracks.some((track) => track.kind === 'light' && track.targetId === activeLight.id)}
-          <p class="hint">Edits auto-key while this track exists.</p>
+          <p class="hint">Edits auto-key when Auto-key is on or this frame is already keyed.</p>
         {/if}
         <div class="light-list">
           {#each lights as light (light.id)}
@@ -3127,6 +3250,41 @@
       onToggle={(open) => setSection('transform', open)}
     >
       <div id="transform-body" class="module-body">
+        {#if session.snapshot.workspace === 'animation' && activeTransform && !activeReference}
+          <div class="transform-key-row">
+            <div class="transform-key-copy">
+              <span class="kicker">Transform key</span>
+              <span class="sub">
+                {#if activeTransformHasKey}
+                  Keyed at frame {currentAnimationFrame}
+                {:else if activeTransformTrack?.hasTrack}
+                  No key at frame {currentAnimationFrame}
+                {:else}
+                  No transform track
+                {/if}
+              </span>
+            </div>
+            <ActionRow>
+              <ActionButton
+                label={activeTransformHasKey ? 'Update key' : 'Key transform'}
+                icon="plus"
+                variant="primary"
+                disabled={meshPoseEditing || shapeEditingId !== null}
+                onActivate={keyTransform}
+              />
+              <ActionButton
+                label="Delete key"
+                icon="trash"
+                variant="danger"
+                disabled={!activeTransformHasKey || meshPoseEditing}
+                onActivate={deleteTransformKey}
+              />
+            </ActionRow>
+          </div>
+          <p class="hint">
+            Keys position, rotation, and scale together at the current frame.
+          </p>
+        {/if}
         {#if activeNodeId !== null}
           <div class="transform-spaces">
             <div class="space-row">
@@ -3199,7 +3357,7 @@
               />
             {/if}
           </div>
-          {#if activeNodeId !== null && !activeIsRig}
+          {#if activeNodeId !== null && !activeIsRig && session.snapshot.workspace !== 'animation'}
             {@render applyTransformsAction()}
             {#if activeNode && !activeNode.reference}
               <div class="origin-block">
@@ -4132,8 +4290,12 @@
           {#if section === 'scene'}{@render sceneSection()}
           {:else if section === 'object'}{@render objectSection()}
           {:else if section === 'clip'}{@render clipSection()}
-          {:else if section === 'animation'}{@render animationSection()}
+          {:else if section === 'playback'}{@render playbackSection()}
           {:else if section === 'track'}{@render trackSection()}
+          {:else if section === 'shape'}{@render shapeSection()}
+          {:else if section === 'mesh-motion'}{@render meshMotionSection()}
+          {:else if section === 'deformation'}{@render deformationSection()}
+          {:else if section === 'texture-animation'}{@render textureAnimationSection()}
           {:else if section === 'modulators'}{@render modulatorsSection()}
           {:else if section === 'camera'}{@render cameraSection()}
           {:else if section === 'camera-animation'}{@render cameraAnimationSection()}
@@ -4895,6 +5057,37 @@
 
   .mesh-pose-banner .shape-edit-actions {
     justify-content: flex-end;
+  }
+
+  .transform-key-row {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    padding: var(--space-2);
+    border: var(--hairline) solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    background: var(--bg-input);
+  }
+
+  .transform-key-copy .kicker {
+    display: block;
+    color: var(--text-primary);
+    font-family: var(--font-ui);
+    font-size: var(--text-2xs);
+    font-weight: var(--weight-semibold);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+
+  .transform-key-copy .sub {
+    display: block;
+    margin-top: 2px;
+    color: var(--text-tertiary);
+    font-size: 10px;
+  }
+
+  .transform-key-row :global(.action-row) {
+    justify-content: flex-start;
   }
 
   .module-body {

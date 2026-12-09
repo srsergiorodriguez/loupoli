@@ -34,51 +34,51 @@ The `Animate` workspace is a 3D workspace with a bottom timeline.
 ![Animation workspace](media/animation-workspace.png)
 
 - Scene outliner remains available for target selection.
-- Inspector sections are ordered **Scene**, **Clip**, **Object animation**, **Track / key**, **Modulators**, **Transform**, and **Selection**. Animate does not expose Mesh, Modifiers, or PS1 look, and it does not show the ActionDock. Shape keys are authored in Animate only and live inside **Object animation**.
-- **Clip** owns the active clip name, FPS, start/end frame, loop, default interpolation, clip actions, and audio import/replace/mute/remove. **Object animation** owns Mesh motion, keyed Deformation, Texture, and Shape keys. **Track / key** owns Key at playhead, selected-key interpolation, and Delete track for the lane selected in the timeline. **Modulators** owns object-targeted modulators. Camera-targeted modulators live in Render → Camera animation. Track / key is available in Animate, Render, and Light, so pending camera/light lanes can be keyed where they are authored.
+- Inspector sections are ordered **Scene**, **Object**, **Clip**, **Playback**, **Keying**, **Transform**, **Shape keys**, **Mesh motion**, **Deformation**, **Texture animation**, **Modulators**, and **Selection**. Animate does not expose Mesh, Modifiers, or PS1 look, and it does not show the ActionDock. Channel sections are collapsed by default so the keying surface stays near the top of the Inspector.
+- **Clip** owns the active clip name, actions, start/end frame, and audio. Project timing is not clip data: **Playback** owns project FPS, the interpolation used for new keys, loop playback, and playback preferences.
+- **Keying** is the selected-lane and key context. It exposes Auto-key, Key at playhead, Delete key, selected-key interpolation, and Delete track. Without a selected lane it offers Key transform for the active object or group. A stale lane is cleared when the active target changes.
+- **Transform** exposes Key transform and Delete key beside the transform values, with the current key state for the playhead. It keys position, rotation, and scale together. Modeling-only Apply transforms and Set origin controls stay in Model.
+- **Shape keys**, **Mesh motion**, **Deformation**, and **Texture animation** are separate channel sections with their own key counts and key actions. Shape-weight key editing and interpolation use Keying.
+- **Modulators** owns object-targeted modulators. Camera-targeted modulators live in Render → Camera animation.
+- Keying is available in Animate, Render, and Light so pending camera and light lanes can be keyed where they are authored.
 - Animate always shows the timeline. Light and Render reset it to hidden on every entry; the top-bar **Timeline** toggle is the only way to reveal it, even when the scene or camera has animation. On compact layouts the Inspector stacks above the timeline instead of covering it.
 - Timeline:
-  - Play/pause and rewind
-  - Scrubbable ruler and playhead
+  - Play/pause, rewind, previous/next frame, and previous/next keyframe
+  - Editable current-frame field; scrubbable ruler and playhead
+  - **Key** inserts the current pose on the selected lane
+  - Auto-key indicator and toggle
   - Resizable height; collapsed transport state
   - Grouped, collapsible Transforms, Shape keys, Mesh motion, Deformation, Texture, Cameras, Lights, Modulators, and Audio lanes
   - Keyed lanes / All lanes filter
-  - Tracks and draggable key diamonds
+  - Tracks and draggable key diamonds with type icons
   - Current frame, FPS, current time, and total clip duration
   - Adaptive ruler ticks
   - Minus/Fit/plus zoom; Ctrl/Cmd+wheel zooms and wheel over the lane list scrolls grouped tracks
   - Key actions menu for copy/paste/delete
-- The timeline sits above the status bar and uses the full width because Animate has no ActionDock. It shows keyed/active lanes by default, with All lanes revealing empty pending tracks. Select a lane to target Track / key, then use Key at playhead there for the first key or another key. Render and Light reveal the same Track / key section for their pending camera/light lanes. Selecting a diamond updates Track / key for interpolation. Diamonds can be dragged horizontally, snap to integer frames, and commit one undo step. Ruler ticks adapt to the visible range. Key insertion rounds to the exact frame. Transform edits show from the current animated pose; an existing key at the current frame updates automatically, while an unkeyed frame requires Key at playhead.
-- Clip Inspector:
+- The timeline sits above the status bar and uses the full width because Animate has no ActionDock. It shows keyed/active lanes by default, with All lanes revealing empty pending tracks. Select a lane to target Keying, then use Key or Key at playhead for the first key or another key. Render and Light reveal the same Keying section for their pending camera/light lanes. Diamonds can be dragged horizontally, snap to integer frames, and commit one undo step. Ruler ticks adapt to the visible range. Key insertion rounds to the exact frame.
+- **Auto-key** is session-only and off by default. When on, transform edits in Animate and camera/light edits in Render/Light create or update a key at the playhead. When off, edits update only a key that already exists at the playhead. Shape weights, deformation, and texture changes always use their explicit key actions.
+- **Clip Inspector**:
   - Clip name and New/Duplicate/Delete actions
-  - FPS, start/end frame
-  - Loop toggle
-  - Default interpolation for new keys
+  - Start/end frame
   - Audio add/replace, mute, and remove
-- Track / key Inspector:
+- **Playback Inspector**:
+  - Project FPS, used by every clip
+  - New-key interpolation
+  - Loop playback (session preference)
+- **Keying Inspector**:
+  - Auto-key toggle
   - Selected lane name/kind and key count
-  - Key at playhead
+  - Key at playhead and Delete key
   - Selected key frame and interpolation
   - Delete track
   - Edit in Render for camera tracks
-- Object animation Inspector:
+  - Key transform when no lane is selected and an animatable target is active
+- **Channel Inspector**:
   - Mesh motion: Edit mesh pose, Finish/Cancel, key count
   - Deformation: Axis, Twist, Stretch, Bend, Taper, preview, Key deformation, key count
-  - Texture: texture track and Key current
+  - Texture animation: texture assignment, Key texture/Update texture key, key count
   - Shape keys: add/select/rename/weight/visibility/reorder, Edit target, Capture current mesh, Key weight, Delete
-  - Shape-weight key deletion and interpolation use Track / key
-- Modulators Inspector:
-  - Object-targeted LFO, noise, and audio-envelope modulators
-  - Add, target, property, axis, amplitude, offset, and remove controls
-- Render → Camera animation Inspector:
-  - Camera-targeted LFO, noise, audio-envelope, and camera-orbit modulators
-  - Orbit pivot (Vector3), radius, height, angular rate, and phase
-  - Orbit ring, pivot marker, and radial stem in the Render viewport
-  - Show timeline for scrubbing and playback
-- Render/Light → Track / key:
-  - Key at playhead for the selected camera/light lane
-  - Selected-key interpolation and Delete track
-  - Pending camera/light lanes are selectable in the shared timeline
+- Imported render-only rigs keep Clip and Playback, can key their object transform through Keying/Transform, and do not expose editable glTF bone channels. The imported glTF clip remains driven by the clip binding.
 
 ## Playback rules
 
@@ -90,5 +90,5 @@ The `Animate` workspace is a 3D workspace with a bottom timeline.
 ## Current limitations
 
 - Material tracks are not implemented.
-- Keys are complete transforms; per-channel keying comes later.
+- Keys are complete transforms; per-channel keying comes later. Auto-key applies to transforms, cameras, and lights only.
 - Keyed deformation is included in the viewport, stills, frame sequences, video, and OBJ frame export. GLB export does not yet bake it into morph targets or glTF animation, so GLB keeps the rest mesh for keyed deformation.

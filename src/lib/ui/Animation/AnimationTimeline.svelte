@@ -1,9 +1,11 @@
 <script lang="ts">
   import Icon from '../Icons/Icon.svelte';
+  import type { IconName } from '../Icons/types';
   import IconButton from '../Primitives/IconButton.svelte';
   import ActionButton from '../Primitives/ActionButton.svelte';
   import ActionMenu from '../Primitives/ActionMenu.svelte';
   import SelectField from '../Primitives/SelectField.svelte';
+  import NumberField from '../Primitives/NumberField.svelte';
   import type { EditorSession } from '../../editor/EditorSession.svelte';
   import { onMount } from 'svelte';
   import { shortcutBus } from '../../input/ShortcutBus';
@@ -21,7 +23,6 @@
   let scrubbing = $state(false);
   const selectedTrackId = $derived(session.selectedAnimationTrackId);
   const selectedKeys = $derived(session.selectedAnimationKeys);
-  let additiveKeys = $state(false);
   let selectionClipId = $state<string | null>(null);
   let keyDrag = $state<{
     track: AnimationTrackSummary;
@@ -42,13 +43,13 @@
   let resizeStartHeight = 0;
   const collapsedGroups = $state<Record<string, boolean>>({
     transform: false,
-    shape: true,
-    mesh: true,
+    shape: false,
+    mesh: false,
     deform: false,
-    texture: true,
+    texture: false,
     camera: false,
     light: false,
-    modulator: true,
+    modulator: false,
     audio: false
   });
 
@@ -171,6 +172,7 @@
     snapshot.animationTracks.find((track) => track.id === selectedTrackId) ?? null
   );
   const readoutTrack = $derived(selectedTrack ?? activeTrack);
+  const currentFrame = $derived(Math.round(snapshot.animationFrame));
 
   const trackGroups = $derived.by(() => {
     const groups = [
@@ -192,7 +194,6 @@
         }
         return (
           track.kind === 'transform' ||
-          track.kind === 'deform' ||
           track.id.startsWith('pending-camera:') ||
           track.id.startsWith('pending-light:')
         );
@@ -204,6 +205,24 @@
   const audioGroupVisible = $derived(activeAudio !== null);
   const hasTimelineRows = $derived(
     trackGroups.length > 0 || modulatorCount > 0 || audioGroupVisible
+  );
+  const navigationFrames = $derived.by(() => {
+    const source = selectedTrack
+      ? [selectedTrack]
+      : trackGroups.flatMap((group) => group.tracks);
+    const frames = new Set<number>();
+    for (const track of source) {
+      for (const key of track.keyframes) {
+        frames.add(key.frame);
+      }
+    }
+    return [...frames].sort((a, b) => a - b);
+  });
+  const previousKeyFrame = $derived(
+    navigationFrames.filter((frame) => frame < currentFrame).at(-1) ?? null
+  );
+  const nextKeyFrame = $derived(
+    navigationFrames.find((frame) => frame > currentFrame) ?? null
   );
   let timelineCollapsed = $state(false);
 
@@ -293,6 +312,57 @@
     selectionClipId = snapshot.animationClipId;
     session.clearAnimationSelection();
   });
+
+  function clampFrame(frame: number): number {
+    return Math.max(start, Math.min(end, Math.round(frame)));
+  }
+
+  function goToFrame(frame: number): void {
+    session.setAnimationFrame(clampFrame(frame));
+  }
+
+  function stepFrame(delta: number): void {
+    goToFrame(currentFrame + delta);
+  }
+
+  function stepToKey(direction: -1 | 1): void {
+    if (direction < 0 && previousKeyFrame !== null) {
+      goToFrame(previousKeyFrame);
+    } else if (direction > 0 && nextKeyFrame !== null) {
+      goToFrame(nextKeyFrame);
+    }
+  }
+
+  function keySelectedTrackAtPlayhead(): void {
+    if (!selectedTrack || snapshot.meshPoseEditing) {
+      return;
+    }
+    const frame = currentFrame;
+    const target = selectedTrack;
+    session.keyAnimationTrack(target);
+    const next = session.snapshot.animationTracks.find(
+      (candidate) =>
+        candidate.targetId === target.targetId &&
+        candidate.targetKind === target.targetKind &&
+        candidate.kind === target.kind &&
+        candidate.shapeKeyId === target.shapeKeyId
+    );
+    session.setAnimationFrame(frame);
+    if (next) {
+      session.selectAnimationTrack(next.id);
+      session.selectAnimationKeys([{ trackId: next.id, frame }]);
+    }
+  }
+
+  function trackIcon(track: AnimationTrackSummary): IconName {
+    if (track.kind === 'shape') return 'checker';
+    if (track.kind === 'mesh') return 'mesh';
+    if (track.kind === 'deform') return 'rotate';
+    if (track.kind === 'texture') return 'image';
+    if (track.kind === 'camera') return 'camera';
+    if (track.kind === 'light') return 'lamp';
+    return 'move';
+  }
 
   function niceStep(spanFrames: number, targetTicks: number): number {
     const raw = Math.max(1, spanFrames / Math.max(1, targetTicks));
@@ -500,6 +570,34 @@
     ) {
       return;
     }
+    const focused = document.activeElement;
+    if (
+      focused instanceof HTMLElement &&
+      focused.matches('input, textarea, select, [contenteditable="true"]')
+    ) {
+      return;
+    }
+    if (
+      !event.metaKey &&
+      !event.ctrlKey &&
+      !event.altKey &&
+      !event.shiftKey &&
+      (event.key === 'ArrowLeft' || event.key === 'ArrowRight')
+    ) {
+      event.preventDefault();
+      stepFrame(event.key === 'ArrowLeft' ? -1 : 1);
+      return;
+    }
+    if (
+      !event.metaKey &&
+      !event.ctrlKey &&
+      !event.altKey &&
+      event.key.toLowerCase() === 'k'
+    ) {
+      event.preventDefault();
+      keySelectedTrackAtPlayhead();
+      return;
+    }
     if (
       event.shiftKey &&
       !event.metaKey &&
@@ -559,8 +657,7 @@
     event.preventDefault();
     event.stopPropagation();
     selectTrack(track);
-    const additive =
-      additiveKeys || event.shiftKey || event.metaKey || event.ctrlKey;
+    const additive = event.shiftKey || event.metaKey || event.ctrlKey;
     if (!additive) {
       session.selectAnimationKeys([{ trackId: track.id, frame }]);
     }
@@ -669,6 +766,13 @@
       active={showEmptyTracks}
       onActivate={() => (showEmptyTracks = !showEmptyTracks)}
     />
+    <ActionButton
+      label="Auto-key"
+      icon="key"
+      active={snapshot.animationAutoKey}
+      onActivate={() =>
+        session.setAnimationAutoKey(!snapshot.animationAutoKey)}
+    />
     <IconButton
       label={timelineCollapsed ? 'Expand timeline' : 'Collapse timeline'}
       icon={timelineCollapsed ? 'chevron-up' : 'chevron-down'}
@@ -688,6 +792,20 @@
         onActivate={() => session.rewindAnimation()}
       />
       <IconButton
+        label="Step back one frame"
+        icon="step-back"
+        tooltip="Previous frame"
+        disabled={snapshot.meshPoseEditing || currentFrame <= start}
+        onActivate={() => stepFrame(-1)}
+      />
+      <IconButton
+        label="Previous keyframe"
+        icon="prev-key"
+        tooltip="Previous keyframe"
+        disabled={snapshot.meshPoseEditing || previousKeyFrame === null}
+        onActivate={() => stepToKey(-1)}
+      />
+      <IconButton
         label={snapshot.animationPlaying ? 'Pause animation' : 'Play animation'}
         icon={snapshot.animationPlaying ? 'pause' : 'play'}
         tooltip={snapshot.animationPlaying ? 'Pause' : 'Play'}
@@ -698,12 +816,26 @@
             ? session.pauseAnimation()
             : session.playAnimation()}
       />
+      <IconButton
+        label="Step forward one frame"
+        icon="step-forward"
+        tooltip="Next frame"
+        disabled={snapshot.meshPoseEditing || currentFrame >= end}
+        onActivate={() => stepFrame(1)}
+      />
+      <IconButton
+        label="Next keyframe"
+        icon="next-key"
+        tooltip="Next keyframe"
+        disabled={snapshot.meshPoseEditing || nextKeyFrame === null}
+        onActivate={() => stepToKey(1)}
+      />
       <ActionButton
-        label="Add keys"
-        icon="plus"
-        active={additiveKeys}
-        disabled={snapshot.meshPoseEditing}
-        onActivate={() => (additiveKeys = !additiveKeys)}
+        label="Key"
+        icon="key"
+        variant="primary"
+        disabled={!selectedTrack || snapshot.meshPoseEditing}
+        onActivate={keySelectedTrackAtPlayhead}
       />
       <ActionMenu
         label="Key actions"
@@ -759,7 +891,19 @@
       />
     </div>
     <div class="timeline-readout">
-      <strong>{Math.round(snapshot.animationFrame)}</strong>
+      <div class="timeline-frame-field">
+        <NumberField
+          label="Current frame"
+          value={currentFrame}
+          step={1}
+          precision={0}
+          min={start}
+          max={end}
+          framed
+          disabled={snapshot.meshPoseEditing}
+          onCommit={goToFrame}
+        />
+      </div>
       <span>/ {end} f</span>
       <span>{snapshot.animationFps} fps</span>
       <span class="timeline-duration">
@@ -807,7 +951,7 @@
     {/if}
     {#if !hasTimelineRows}
       <p class="timeline-empty">
-        Select an object or group. Use Track / key in the Inspector to add a key.
+        Select an object or group, then use Key transform in the Inspector or select a lane and press Key.
       </p>
     {:else}
       {#each trackGroups as group (group.id)}
@@ -849,6 +993,10 @@
                   onpointerdown={(event) => event.stopPropagation()}
                   onclick={() => selectTrack(track)}
                 >
+                  <Icon
+                    name={trackIcon(track)}
+                    size={11}
+                  />
                   <span class="track-name" title={track.targetName}>{track.targetName}</span>
                 </button>
               </span>
@@ -1072,9 +1220,17 @@
     font-variant-numeric: tabular-nums;
   }
 
-  .timeline-readout strong {
-    color: var(--accent-primary);
-    font-size: var(--text-sm);
+  .timeline-frame-field {
+    width: 64px;
+  }
+
+  .timeline-frame-field :global(.number-field) {
+    width: 100%;
+  }
+
+  .track-select :global(.icon) {
+    flex: 0 0 auto;
+    color: var(--text-tertiary);
   }
 
   .timeline-target {
@@ -1325,6 +1481,7 @@
   .track-select {
     display: flex;
     align-items: center;
+    gap: 4px;
     flex: 1 1 auto;
     min-width: 0;
     padding: 0;

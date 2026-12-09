@@ -281,7 +281,7 @@ export const DOCUMENTATION: readonly DocumentationPage[] = [
         ],
         controls: [
           'Add light: directional or point',
-          'Show timeline / Track / key: reveal the timeline, select the light lane, then Key at playhead',
+          'Show timeline / Keying: reveal the timeline, select the light lane, then Key at playhead',
           'Drag body: move the light; drag arrow tip: aim a directional light',
           'Cast shadows: enable the light shadow in Lit and bake',
           'Shadow softness: widen the sampled light source'
@@ -328,23 +328,25 @@ export const DOCUMENTATION: readonly DocumentationPage[] = [
     summary:
       'Animate adds transform tracks and shape-weight tracks to the document. A key stores a value at a whole frame; playback evaluates the tracks without changing the rest transforms.',
     image: `${APP_BASE}documentation/animate.png`,
-    alt: 'Animate workspace with a sample model, shape-key track, timeline, and Animation inspector.',
+    alt: 'Animate workspace with a sample model, transform keys, timeline, and keying inspector.',
     sections: [
       {
         heading: 'Tracks and keys',
         paragraphs: [
-          'The timeline shows grouped, collapsible tracks for transforms, shape keys, Mesh motion, deformation, texture, cameras, lights, modulators, and audio. Only keyed and active lanes show by default; switch to All lanes to reveal empty pending tracks. In Render and Light, show the timeline, select the pending camera or light lane, then use Track / key in the Inspector to create its first key. Drag the top handle to resize the timeline. Move the playhead to a whole frame, select a lane, then use Key at playhead in Track / key. A key stores the visible pose at that frame. The readout shows the current and total clip time in seconds alongside the frames and FPS.',
-          'Diamonds can be dragged between whole frames and selected for interpolation editing. Linear blends between values; Step holds the previous value until the next key. Key actions in the timeline header copy, paste, or delete selected keys. The Clip section controls the clip name, FPS, start and end frames, looping, default interpolation, audio import/replace, and clip actions. The Object animation section controls Mesh motion, Deformation, Texture, and Shape keys for the active object. Deformation previews Twist, Stretch, Bend, and Taper on the evaluated mesh; Key deformation writes all four values at the playhead. Track / key controls the lane selected in the timeline. Object-targeted modulators remain in Animate; camera-targeted modulators live in Render → Camera animation. Camera and light animation use the same clip timeline and the same Track / key section. In Light and Render, the timeline is hidden by default and can be opened from the top-bar Timeline button; Animate always shows it.',
+          'The timeline shows grouped, collapsible tracks for transforms, shape keys, Mesh motion, deformation, texture, cameras, lights, modulators, and audio. Keyed and active lanes show by default; All lanes reveals empty pending tracks. Select a lane, then use Key in the timeline or Key at playhead in the Inspector. Transform has its own Key transform and Delete key controls, so a transform can be keyed without selecting a lane first. Drag the top handle to resize the timeline; use the frame field or previous/next frame and keyframe buttons to navigate.',
+          'Diamonds can be dragged between whole frames and selected for interpolation editing. Linear blends between values; Step holds the previous value until the next key. Key actions in the timeline header copy, paste, or delete selected keys. The Clip section owns the clip name, actions, range, and audio; the separate Playback section owns project FPS, the interpolation used for new keys, and loop playback. Shape keys, Mesh motion, Deformation, and Texture animation are separate Inspector sections. Auto-key is session-only: when on, transform edits and camera/light edits create or update keys at the playhead; when off, they update only an existing key at that frame. Shape, deformation, and texture changes always use their explicit key actions. Object-targeted modulators remain in Animate; camera-targeted modulators live in Render → Camera animation. Camera and light animation use the same clip timeline and Keying section. In Light and Render, the timeline is hidden by default and can be opened from the top-bar Timeline button; Animate always shows it.',
           'Modulators add procedural motion on top of the keyed pose: LFO waves and BPM-synced square pulses, deterministic noise, audio-peak envelope following, and camera orbit around a pivot. Object-targeted modulators are edited in Animate → Modulators. Camera orbit and other camera-targeted modulators are edited in Render → Camera animation, where the camera path and Render preview are visible. Each modulator appears as a timeline band and can add to or replace the keyed/rest value. Modulators persist with the clip and are evaluated during playback, stills, and video export. Add audio imports one audio file for the active clip in the Clip inspector. The waveform lane follows the clip range, starts and stops with playback, and the Clip inspector handles mute and removal. Audio assets are stored in the project. Browser WebM/MP4 recording and native Apple MP4 export mux the active clip audio; PNG stills and frame sequences are silent.'
         ],
         controls: [
-          'Play / pause: transport buttons; the readout shows frame, FPS, current time, and total duration',
+          'Key: insert the current pose on the selected timeline lane',
+          'Auto-key: create transform, camera, and light keys while editing; off updates only an existing key at the playhead',
+          'Frame field and step buttons: jump to an exact frame or the previous/next keyframe; Left/Right steps one frame, K keys the selected lane',
+          'Transform: Key transform and Delete key beside the values; keys position, rotation, and scale together',
+          'Keying: Key at playhead, Delete key, selected-key interpolation, and Delete track',
           'Deformation: Twist, Stretch, Bend, Taper, then Key deformation',
           'Wheel over the lane list: scroll grouped tracks; Ctrl/Cmd + wheel: zoom',
           'Key actions menu: copy, paste, or delete selected keys',
-          'Track / key: key at playhead, selected-key interpolation, and Delete track',
           'Add modulator: LFO, Noise, or Audio envelope in Animate → Modulators; camera-targeted modulators in Render → Camera animation',
-          'Track / key: Key at playhead, selected-key interpolation, and Delete track',
           'Add / Replace audio: Clip inspector; mute or remove it in the Audio block'
         ]
       },
@@ -352,7 +354,7 @@ export const DOCUMENTATION: readonly DocumentationPage[] = [
         heading: 'Shape keys',
         paragraphs: [
           'A shape key stores a complete target position set for one mesh. Add shape key creates a key at zero weight. Edit target captures a live edited mesh into that key and restores the base when you Finish. Capture current mesh stores the current edited base as the target.',
-          'Weight blends the target positions into the evaluated mesh. Shape keys evaluate beneath modifiers. The Shape keys block inside Object animation provides rename, visibility, drag reorder, weight, Key weight, Edit target, Capture current mesh, and Delete controls. Key weight writes the current weight at the playhead. The timeline selects and drags keys; Track / key edits the selected key and deletes the lane.'
+          'Weight blends the target positions into the evaluated mesh. Shape keys evaluate beneath modifiers. The Shape keys section provides rename, visibility, drag reorder, weight, Key weight, Edit target, Capture current mesh, and Delete controls. Key weight writes the current weight at the playhead. The timeline selects and drags keys; Keying edits the selected key and deletes the lane.'
         ],
         controls: [
           'Add shape key: create a zero-weight target',
@@ -365,7 +367,7 @@ export const DOCUMENTATION: readonly DocumentationPage[] = [
       {
         heading: 'Screenshot notes',
         paragraphs: [
-          'The screenshot shows the timeline with the object transform row and a shape-weight row for an empty shape key. The playhead is at the first frame, and the tracked values are visible without a selected key.'
+          'The screenshot shows the Playback and Keying sections, an Auto-key toggle, a selected transform key at frame 24, and transform, shape-weight, and deformation lanes in the timeline.'
         ]
       }
     ]
@@ -421,7 +423,7 @@ export const DOCUMENTATION: readonly DocumentationPage[] = [
           'Radius / Height: orbit distance and vertical offset',
           'Angular rate / Phase: orbit speed and starting phase',
           'Show timeline: reveal the shared clip timeline in Render',
-          'Track / key: select the camera lane in the timeline, then Key at playhead'
+          'Keying: select the camera lane in the timeline, then Key at playhead; Auto-key can create camera keys on edit'
         ]
       },
       {

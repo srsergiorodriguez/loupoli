@@ -14,8 +14,12 @@ export type InspectorSectionId =
   | 'environment'
   | 'camera'
   | 'camera-animation'
-  | 'animation'
+  | 'playback'
   | 'track'
+  | 'shape'
+  | 'mesh-motion'
+  | 'deformation'
+  | 'texture-animation'
   | 'render'
   | 'selection'
   | 'topology'
@@ -40,19 +44,23 @@ export const INSPECTOR_SECTIONS: readonly InspectorSectionDefinition[] = [
   { id: 'scene', order: 10, defaultOpen: true },
   { id: 'object', order: 12, defaultOpen: true },
   { id: 'clip', requires: 'editAnimation', order: 20, defaultOpen: true },
+  { id: 'playback', requires: 'editAnimation', order: 21, defaultOpen: true },
   { id: 'light', requires: 'bakeLighting', order: 15, defaultOpen: true },
   { id: 'environment', requires: 'editEnvironment', order: 16, defaultOpen: false },
   { id: 'camera', requires: 'editCamera', order: 20, defaultOpen: true },
   { id: 'camera-animation', requires: 'editCamera', order: 21, defaultOpen: true },
-  { id: 'animation', requires: 'editAnimation', order: 22, defaultOpen: true },
-  { id: 'track', requires: 'keyAnimation', order: 23, defaultOpen: true },
-  { id: 'modulators', requires: 'editAnimation', order: 24, defaultOpen: false },
+  { id: 'track', requires: 'keyAnimation', order: 22, defaultOpen: true },
+  { id: 'shape', requires: 'editAnimation', order: 24, defaultOpen: false },
+  { id: 'mesh-motion', requires: 'editAnimation', order: 25, defaultOpen: false },
+  { id: 'deformation', requires: 'editAnimation', order: 26, defaultOpen: false },
+  { id: 'texture-animation', requires: 'editAnimation', order: 27, defaultOpen: false },
+  { id: 'modulators', requires: 'editAnimation', order: 28, defaultOpen: false },
   { id: 'render', requires: 'editCamera', order: 25, defaultOpen: true },
   { id: 'effects', requires: 'editCamera', order: 24, defaultOpen: true },
-  { id: 'transform', requires: 'edit3d', order: 26, defaultOpen: false },
-  { id: 'selection', requires: 'select3d', order: 28, defaultOpen: true },
-  { id: 'topology', requires: 'editTopology', order: 29, defaultOpen: false },
-  { id: 'mesh', requires: 'editTopology', order: 30, defaultOpen: false },
+  { id: 'transform', requires: 'edit3d', order: 23, defaultOpen: true },
+  { id: 'selection', requires: 'select3d', order: 29, defaultOpen: true },
+  { id: 'topology', requires: 'editTopology', order: 30, defaultOpen: false },
+  { id: 'mesh', requires: 'editTopology', order: 31, defaultOpen: false },
   { id: 'modifiers', requires: 'editTopology', order: 40, defaultOpen: false },
   { id: 'brush', requires: 'paintTexture', order: 70, defaultOpen: true },
   { id: 'pixel', requires: 'editUv', order: 65, defaultOpen: true },

@@ -1011,6 +1011,7 @@ export class EditorRuntime {
   private animationFrame = 0;
   private animationPlaying = false;
   private animationLoop = true;
+  private animationAutoKey = false;
   private deformPreview: {
     nodeId: string;
     axis: DeformAxis;
@@ -1475,6 +1476,7 @@ export class EditorRuntime {
       meshPoseEditing: this.meshPoseEdit !== null,
       meshPoseFrame: this.meshPoseEdit?.frame ?? 0,
       animationLoop: this.animationLoop,
+      animationAutoKey: this.animationAutoKey,
       animationPlaying: this.animationPlaying,
       hasAnimationContent: this.hasAnimationContent(),
       animationTracks: this.animationTrackSummaries(),
@@ -3274,6 +3276,7 @@ export class EditorRuntime {
     this.animationFrame = 0;
     this.animationPose.clear();
     this.animationLoop = true;
+    this.animationAutoKey = false;
     this.document.ambientColor = fresh.ambientColor;
     this.document.ambientIntensity = fresh.ambientIntensity;
     this.document.ambientOcclusion = { ...fresh.ambientOcclusion };
@@ -8211,7 +8214,7 @@ export class EditorRuntime {
     this.publish();
   }
 
-  /** Auto-key camera pose fields while a camera track exists in Render. */
+  /** Auto-key camera pose fields when auto-key is on or this frame is keyed. */
   private autoKeyCameraPose(
     camera: SceneCamera,
     pose: CameraPose,
@@ -8220,17 +8223,22 @@ export class EditorRuntime {
     if (this.workspace !== 'render') {
       return false;
     }
-    const track = this.document.animation.getCameraTrack(camera.id);
-    if (!track) {
+    const frame = Math.round(this.animationFrame);
+    const existing = this.document.animation.getCameraTrack(camera.id);
+    if (!existing && !this.animationAutoKey) {
+      return false;
+    }
+    if (
+      !this.animationAutoKey &&
+      !existing?.keyframes.some((key) => key.frame === frame)
+    ) {
       return false;
     }
     const animation = this.document.animation;
+    const track =
+      existing ?? animation.ensureCameraTrack(camera.id);
     const beforeAnimation = animation.snapshot();
-    track.setKey(
-      Math.round(this.animationFrame),
-      pose,
-      this.animationInterpolation
-    );
+    track.setKey(frame, pose, this.animationInterpolation);
     camera.apply(base);
     const afterAnimation = animation.snapshot();
     if (JSON.stringify(beforeAnimation) !== JSON.stringify(afterAnimation)) {
@@ -8250,7 +8258,7 @@ export class EditorRuntime {
     return true;
   }
 
-  /** Auto-key light pose fields while a light track exists in Light. */
+  /** Auto-key light pose fields when auto-key is on or this frame is keyed. */
   private autoKeyLightPose(
     light: SceneLight,
     pose: LightPose,
@@ -8259,17 +8267,22 @@ export class EditorRuntime {
     if (this.workspace !== 'light') {
       return false;
     }
-    const track = this.document.animation.getLightTrack(light.id);
-    if (!track) {
+    const frame = Math.round(this.animationFrame);
+    const existing = this.document.animation.getLightTrack(light.id);
+    if (!existing && !this.animationAutoKey) {
+      return false;
+    }
+    if (
+      !this.animationAutoKey &&
+      !existing?.keyframes.some((key) => key.frame === frame)
+    ) {
       return false;
     }
     const animation = this.document.animation;
+    const track =
+      existing ?? animation.ensureLightTrack(light.id);
     const beforeAnimation = animation.snapshot();
-    track.setKey(
-      Math.round(this.animationFrame),
-      pose,
-      this.animationInterpolation
-    );
+    track.setKey(frame, pose, this.animationInterpolation);
     light.apply(base);
     const afterAnimation = animation.snapshot();
     if (JSON.stringify(beforeAnimation) !== JSON.stringify(afterAnimation)) {
@@ -10360,6 +10373,15 @@ export class EditorRuntime {
     this.publish();
   }
 
+  /** Enable automatic transform/camera/light keying while editing. */
+  setAnimationAutoKey(enabled: boolean): void {
+    if (this.animationAutoKey === enabled) {
+      return;
+    }
+    this.animationAutoKey = enabled;
+    this.publish();
+  }
+
   /** Choose the interpolation used by newly added keys. */
   setAnimationInterpolation(interpolation: AnimationInterpolation): void {
     this.animationInterpolation = interpolation;
@@ -10899,23 +10921,35 @@ export class EditorRuntime {
     if (this.workspace !== 'animation') {
       return;
     }
-    const track = this.document.animation.getTrack(target.id);
+    const frame = Math.round(this.animationFrame);
+    const isGroup = this.document.getGroup(target.id) !== undefined;
+    const track = this.animationAutoKey
+      ? this.document.animation.ensureTrack(
+          target.id,
+          isGroup ? 'group' : 'node'
+        )
+      : this.document.animation.getTrack(target.id);
     if (!track) {
       return;
     }
-    const frame = Math.round(this.animationFrame);
-    if (!track.keyframes.some((key) => key.frame === frame)) {
+    if (
+      !this.animationAutoKey &&
+      !track.keyframes.some((key) => key.frame === frame)
+    ) {
       return;
     }
     const before = this.document.animation.snapshot();
     track.setKey(frame, target.transform, this.animationInterpolation);
     const after = this.document.animation.snapshot();
+    if (JSON.stringify(before) === JSON.stringify(after)) {
+      return;
+    }
     this.history.execute(
       new SetAnimationCommand(
         this.document.animation,
         before,
         after,
-        'Update transform key'
+        this.animationAutoKey ? 'Auto-key transform' : 'Update transform key'
       )
     );
     this.applyAnimationPose();
