@@ -48,6 +48,24 @@ function makeDocument(): SceneDocument {
 }
 
 describe('.lpoli', () => {
+  it('round-trips the newer recipe primitive kinds', () => {
+    const document = new SceneDocument();
+    for (const kind of ['cone', 'torus', 'disc', 'wedge', 'pyramid'] as const) {
+      document.insertNode(document.createNode(kind));
+    }
+    const decoded = decodeLpoly(encodeLpoly(document, SETTINGS));
+    expect(decoded.document.nodes.map((node) => node.primitive)).toEqual([
+      'cone',
+      'torus',
+      'disc',
+      'wedge',
+      'pyramid'
+    ]);
+    for (const node of decoded.document.nodes) {
+      expect(() => node.mesh.validate()).not.toThrow();
+    }
+  });
+
   it('round-trips multiple closed and open meshes byte-for-byte', () => {
     const document = makeDocument();
     const bytes = encodeLpoly(document, SETTINGS);

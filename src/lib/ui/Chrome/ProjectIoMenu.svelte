@@ -36,6 +36,7 @@
   let objFramesUnifyTextures = $state(false);
   let objFramesAtlasSize = $state<TextureAtlasSize>('auto');
   let objFramesObjUnit = $state<LengthUnit>('m');
+  let recipeInput: HTMLInputElement;
 
   const objFramesHasTexture = $derived(
     objFramesScope === 'active'
@@ -101,6 +102,15 @@
     objFramesOpen = false;
   }
 
+  async function chooseRecipeFile(event: Event): Promise<void> {
+    const input = event.currentTarget as HTMLInputElement;
+    const file = input.files?.[0] ?? null;
+    input.value = '';
+    if (file) {
+      await session.importSceneRecipeFile(file);
+    }
+  }
+
   const options = $derived([
     {
       label: 'Import OBJ…',
@@ -119,6 +129,12 @@
       icon: 'open' as const,
       disabled: session.snapshot.fileBusy,
       onSelect: () => void session.importRiggedGlb()
+    },
+    {
+      label: 'Import scene recipe…',
+      icon: 'open' as const,
+      disabled: session.snapshot.fileBusy,
+      onSelect: () => recipeInput.click()
     },
     {
       label: 'Export OBJ…',
@@ -160,6 +176,15 @@
     onImport={(unit) => void session.confirmObjImport(unit)}
   />
 {/if}
+
+<input
+  bind:this={recipeInput}
+  class="visually-hidden"
+  type="file"
+  accept=".json,application/json"
+  aria-label="Import scene recipe"
+  onchange={chooseRecipeFile}
+/>
 
 {#if exportFormat !== null}
   <ExportModelDialog

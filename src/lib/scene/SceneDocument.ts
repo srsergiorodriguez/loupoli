@@ -1,6 +1,7 @@
 import type { Vec3 } from '../geometry/HalfEdgeMesh';
 import {
   createPrimitiveMesh,
+  normalizePrimitiveParameters,
   PRIMITIVE_LABELS,
   type PrimitiveKind
 } from '../geometry/primitives';
@@ -55,12 +56,17 @@ export class SceneDocument {
   /** Construct the default first-run scene from the real primitive path. */
   static createDefault(
     kind: PrimitiveKind = 'quadsphere',
-    textureId: string | null = null
+    textureId: string | null = null,
+    parameters?: unknown
   ): SceneDocument {
     const document = new SceneDocument();
-    const mesh = createPrimitiveMesh(kind);
-    applyDefaultSeams(mesh, kind);
-    unwrapDefaultPrimitive(mesh);
+    const resolved =
+      kind === 'imported' || kind === 'reference'
+        ? undefined
+        : normalizePrimitiveParameters(kind, parameters);
+    const mesh = createPrimitiveMesh(kind, resolved);
+    applyDefaultSeams(mesh, kind, resolved);
+    unwrapDefaultPrimitive(mesh, kind);
     document.insertNode(
       new MeshNode(mesh, kind, PRIMITIVE_LABELS[kind], undefined, textureId)
     );
@@ -388,7 +394,11 @@ export class SceneDocument {
   }
 
   /** Create a named primitive node without inserting it yet. */
-  createNode(kind: PrimitiveKind, textureId: string | null = null): MeshNode {
+  createNode(
+    kind: PrimitiveKind,
+    textureId: string | null = null,
+    parameters?: unknown
+  ): MeshNode {
     const base = PRIMITIVE_LABELS[kind];
     const counts = new Map<string, number>();
     for (const node of this.nodes) {
@@ -397,9 +407,13 @@ export class SceneDocument {
     }
     const index = (counts.get(kind) ?? 0) + 1;
     const name = index === 1 ? base : `${base} ${index}`;
-    const mesh = createPrimitiveMesh(kind);
-    applyDefaultSeams(mesh, kind);
-    unwrapDefaultPrimitive(mesh);
+    const resolved =
+      kind === 'imported' || kind === 'reference'
+        ? undefined
+        : normalizePrimitiveParameters(kind, parameters);
+    const mesh = createPrimitiveMesh(kind, resolved);
+    applyDefaultSeams(mesh, kind, resolved);
+    unwrapDefaultPrimitive(mesh, kind);
     return new MeshNode(mesh, kind, name, undefined, textureId);
   }
 

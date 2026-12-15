@@ -152,6 +152,18 @@ export const DOCUMENTATION: readonly DocumentationPage[] = [
         ]
       },
       {
+        heading: 'Primitive creation and scene recipes',
+        paragraphs: [
+          'Choose a primitive kind in Scene and press Add to open its initialization dialog. QuadSphere, Cube, Cylinder, Grid, Cone, Torus, Disc, Wedge, and Pyramid each expose their catalog parameters: dimensions, radii, segments, and subdivisions. The dialog creates ordinary editable mesh objects with default seams and an initial UV layout; dimensions and topology remain normal editing state afterward.',
+          'Import / Export → Import scene recipe reads a versioned JSON description of native mesh objects, including primitive parameters, position, rotation in degrees, scale, material colors, shading, visibility, and modifiers. A recipe appends to the current scene as one undoable transaction; use New Project first for a clean recipe scene. Version 1 builds geometry only, not textures, lights, cameras, or animation. See docs/SCENE_RECIPES.md for the schema, catalog limits, and development automation API.'
+        ],
+        controls: [
+          'Scene primitive selector → Add…: choose initialization parameters before creation',
+          'Import / Export → Import scene recipe…: append native objects from versioned JSON',
+          'Scene recipe rotation values are XYZ degrees; lengths are metres'
+        ]
+      },
+      {
         heading: 'Screenshot notes',
         paragraphs: [
           'The screenshot shows the sample character on a separate grid plane. Vertex mode is active, and the white handles mark selectable vertices across the mesh. The Scene outliner lists the ground and the character as separate objects. The Model Action Dock is visible with its four primary actions, with no operation armed.'

@@ -2,30 +2,23 @@ import { describe, expect, it } from 'vitest';
 import { applyDefaultSeams } from './defaultSeams';
 import { unwrapDefaultPrimitive } from './defaultUvs';
 import {
-  createCubeMesh,
-  createCylinderMesh,
-  createGridMesh,
-  createQuadSphereMesh,
+  createPrimitiveMesh,
+  defaultPrimitiveParameters,
+  PRIMITIVE_KINDS,
   type PrimitiveKind
 } from './primitives';
-import type { HalfEdgeMesh } from './HalfEdgeMesh';
 import { SceneDocument } from '../scene/SceneDocument';
 
 const PRIMITIVES: readonly {
   readonly kind: PrimitiveKind;
-  readonly create: () => HalfEdgeMesh;
-}[] = [
-  { kind: 'cube', create: () => createCubeMesh(2) },
-  { kind: 'quadsphere', create: () => createQuadSphereMesh(1.25, 2) },
-  { kind: 'cylinder', create: () => createCylinderMesh(1, 2, 12) },
-  { kind: 'grid', create: () => createGridMesh(4, 4) }
-];
+}[] = PRIMITIVE_KINDS.map((kind) => ({ kind }));
 
 describe('default primitive UVs', () => {
-  it.each(PRIMITIVES)('starts $kind unwrapped', ({ kind, create }) => {
-    const mesh = create();
-    applyDefaultSeams(mesh, kind);
-    expect(unwrapDefaultPrimitive(mesh)).toBe(true);
+  it.each(PRIMITIVES)('starts $kind unwrapped', ({ kind }) => {
+    const parameters = defaultPrimitiveParameters(kind);
+    const mesh = createPrimitiveMesh(kind, parameters);
+    applyDefaultSeams(mesh, kind, parameters);
+    expect(unwrapDefaultPrimitive(mesh, kind)).toBe(true);
     expect(mesh.heUv.length).toBe(mesh.halfEdgeCount * 2);
     const unique = new Set<string>();
     for (let corner = 0; corner < mesh.halfEdgeCount; corner += 1) {

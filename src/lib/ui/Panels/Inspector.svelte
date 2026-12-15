@@ -28,6 +28,7 @@
   import ModulatorPanel from '../Animation/ModulatorPanel.svelte';
   import RenderEffectsPanel from '../Render/RenderEffectsPanel.svelte';
   import NewTextureDialog from './NewTextureDialog.svelte';
+  import NewPrimitiveDialog from './NewPrimitiveDialog.svelte';
   import ImageImportDialog from './ImageImportDialog.svelte';
   import InlineNameField from '../Primitives/InlineNameField.svelte';
   import ScatterDialog from './ScatterDialog.svelte';
@@ -82,6 +83,11 @@
     cylinder: 'cylinder',
     grid: 'grid',
     cube: 'cube',
+    cone: 'mesh',
+    torus: 'ellipse',
+    disc: 'ellipse',
+    wedge: 'cube',
+    pyramid: 'mesh',
     imported: 'mesh',
     reference: 'image'
   };
@@ -335,6 +341,11 @@
     cube: 'Cube',
     cylinder: 'Cylinder',
     grid: 'Grid',
+    cone: 'Cone',
+    torus: 'Torus',
+    disc: 'Disc',
+    wedge: 'Wedge',
+    pyramid: 'Pyramid',
     imported: 'Mesh',
     reference: 'Reference'
   };
@@ -655,6 +666,7 @@
   ] as const;
 
   let primitive = $state<PrimitiveKind>('quadsphere');
+  let primitiveDialogOpen = $state(false);
   let modifierKind = $state<ModifierKind>('mirror');
   const primitiveOptions = PRIMITIVE_KINDS.map((kind) => ({
     value: kind,
@@ -926,7 +938,16 @@
   }
 
   function addPrimitive(): void {
-    session.createPrimitive(primitive);
+    primitiveDialogOpen = true;
+  }
+
+  function createPrimitiveFromDialog(
+    kind: PrimitiveKind,
+    parameters: Record<string, number>
+  ): void {
+    primitiveDialogOpen = false;
+    primitive = kind;
+    session.createPrimitive(kind, parameters);
   }
 
   function deleteObject(): void {
@@ -1245,6 +1266,7 @@
           value={primitive}
           options={primitiveOptions}
           onChange={(value) => (primitive = value as PrimitiveKind)}
+          addLabel="Add…"
           onAdd={addPrimitive}
         >
           <ActionButton
@@ -4413,6 +4435,14 @@
         newTextureOpen = false;
         session.createTextureAsset(width, height);
       }}
+    />
+  {/if}
+  {#if primitiveDialogOpen}
+    <NewPrimitiveDialog
+      initialKind={primitive}
+      {lengthUnit}
+      onCancel={() => (primitiveDialogOpen = false)}
+      onAdd={createPrimitiveFromDialog}
     />
   {/if}
   {#if pendingTextureFile}

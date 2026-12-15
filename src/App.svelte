@@ -28,6 +28,7 @@
   import { commandForKeyboardEvent } from './lib/input/commands';
   import { EditorSession } from './lib/editor/EditorSession.svelte';
   import { EditorRuntime } from './lib/editor/EditorRuntime';
+  import { primitiveCatalog } from './lib/geometry/primitives';
 
   const session = new EditorSession();
 
@@ -138,6 +139,26 @@
       session.attach(runtime);
       if (import.meta.env.DEV) {
         window.__LOUPOLI_DEBUG__ = { runtime, session };
+        window.__LOUPOLI_AUTOMATION__ = {
+          version: 1,
+          primitives: () => primitiveCatalog(),
+          createPrimitive: (kind, parameters) =>
+            session.createPrimitive(kind, parameters),
+          applyRecipe: (recipe) => session.applySceneRecipe(recipe),
+          scene: () => ({
+            projectName: session.snapshot.projectName,
+            activeNodeId: session.snapshot.activeNodeId,
+            selectedNodeIds: [...session.snapshot.selectedNodeIds],
+            nodes: session.snapshot.nodes.map(
+              ({ id, name, primitive, visible }) => ({
+                id,
+                name,
+                primitive,
+                visible
+              })
+            )
+          })
+        };
       }
     } catch (error) {
       startupError =
@@ -267,6 +288,7 @@
         window.__LOUPOLI_DEBUG__?.session === session
       ) {
         delete window.__LOUPOLI_DEBUG__;
+        delete window.__LOUPOLI_AUTOMATION__;
       }
       session.dispose();
     };

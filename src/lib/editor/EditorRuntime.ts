@@ -49,7 +49,8 @@ import {
 } from '../geometry/topology';
 import {
   createReferencePlaneMesh,
-  type PrimitiveKind
+  type PrimitiveKind,
+  type PrimitiveParameters
 } from '../geometry/primitives';
 import { InputRouter, type InputRouterHost, type PointerSample } from '../input/InputRouter';
 import type { AxisName } from '../render/CameraRig';
@@ -243,6 +244,12 @@ import {
 } from '../io/obj';
 import { exportGlb, importGlb, type GlbTextureFile } from '../io/gltf';
 import { inspectRiggedGlb, rigAssetFromImport } from '../io/rigImport';
+import {
+  buildSceneRecipeNodes,
+  parseSceneRecipe,
+  type SceneRecipe,
+  type SceneRecipeApplication
+} from '../io/sceneRecipe';
 import { buildExportAtlas, type ExportAtlasResult } from '../texture/exportAtlas';
 import type { ModelExportOptions } from '../io/exportOptions';
 import { SetAnimationCommand } from './commands/AnimationCommands';
@@ -13842,12 +13849,25 @@ export class EditorRuntime {
     this.publish();
   }
 
-  /** Create a new primitive, place it beside the scene, and select it. */
-  createPrimitive(kind: PrimitiveKind): void {
+  /** Create a new primitive, place it at the origin, and select it. */
+  createPrimitive(
+    kind: PrimitiveKind,
+    parameters?: PrimitiveParameters
+  ): { id: string; name: string } | null {
     if (this.meshPoseEdit) {
-      return;
+      return null;
     }
-    const node = this.document.createNode(kind);
+    let node: MeshNode;
+    try {
+      node = this.document.createNode(kind, null, parameters);
+    } catch (error) {
+      this.notify(
+        'warning',
+        'Primitive not created',
+        this.errorMessage(error)
+      );
+      return null;
+    }
     // Every authored primitive starts with its own paintable texture. The
     // ownership flag lets deletion clean up this texture without touching
     // textures the user later assigns by hand.
@@ -13882,6 +13902,96 @@ export class EditorRuntime {
     this.renderer.frameActiveNode();
     this.renderer.refreshTexture();
     this.publish();
+    return { id: node.id, name: node.name };
+  }
+
+  /**
+   * Validate one scene recipe, append its native mesh objects as one undoable
+   * transaction, and select the final object for immediate inspection.
+   */
+  applySceneRecipe(
+    input: unknown,
+    sourceName = ''
+  ): SceneRecipeApplication | null {
+    if (this.meshPoseEdit || this.shapeEdit) {
+      this.notify(
+        'warning',
+        'Scene recipe blocked',
+        'Finish the active mesh or shape edit first.'
+      );
+      return null;
+    }
+    let recipe: SceneRecipe;
+    let nodes: MeshNode[];
+    try {
+      recipe = parseSceneRecipe(input);
+      nodes = buildSceneRecipeNodes(this.document, recipe);
+    } catch (error) {
+      this.notify(
+        'error',
+        'Scene recipe failed',
+        this.errorMessage(error)
+      );
+      return null;
+    }
+
+    const start = this.document.nodes.length;
+    const commands = nodes.map(
+      (node, index) =>
+        new CreateMeshNodeCommand(this.document, node, start + index)
+    );
+    this.history.execute(
+      new CompositeCommand(`Add recipe ${recipe.name}`, commands)
+    );
+
+    const last = nodes[nodes.length - 1];
+    this.selectNode(last.id);
+    this.renderer.frameActiveNode();
+    this.renderer.refreshTexture();
+    this.notify(
+      'success',
+      'Scene recipe applied',
+      `${nodes.length} object${nodes.length === 1 ? '' : 's'} · ${recipe.name}${sourceName ? ` · ${sourceName}` : ''}`
+    );
+    this.publish();
+    return {
+      recipe: recipe.name,
+      objects: nodes.map((node) => ({
+        id: node.id,
+        name: node.name,
+        primitive: node.primitive
+      }))
+    };
+  }
+
+  /** Read a JSON recipe file and append its objects to the open scene. */
+  async importSceneRecipeFile(file: File): Promise<void> {
+    if (this.fileBusy) {
+      return;
+    }
+    this.fileBusy = true;
+    this.projectError = null;
+    this.publish();
+    try {
+      if (file.size > 5_000_000) {
+        throw new Error('Scene recipe file is larger than 5 MB.');
+      }
+      const text = await file.text();
+      let input: unknown;
+      try {
+        input = JSON.parse(text);
+      } catch {
+        throw new Error('File is not valid JSON.');
+      }
+      this.applySceneRecipe(input, file.name);
+    } catch (error) {
+      const message = this.errorMessage(error);
+      this.projectError = message;
+      this.notify('error', 'Scene recipe failed', message);
+    } finally {
+      this.fileBusy = false;
+      this.publish();
+    }
   }
 
   /** Duplicate the active mesh node in place as one undoable command. */

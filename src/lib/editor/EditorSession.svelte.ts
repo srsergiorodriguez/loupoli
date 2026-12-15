@@ -1,7 +1,11 @@
-import type { PrimitiveKind } from '../geometry/primitives';
+import type {
+  PrimitiveKind,
+  PrimitiveParameters
+} from '../geometry/primitives';
 import type { ModifierKind } from '../geometry/modifiers';
 import type { PaintSample } from '../paint/types';
 import type { NodeTransform, SelectionMode } from '../scene/MeshNode';
+import type { SceneRecipeApplication } from '../io/sceneRecipe';
 import type { EditorRuntime } from './EditorRuntime';
 import { workspaceCan, type WorkspaceCapability } from './workspaces';
 import type { LengthUnit } from '../units/units';
@@ -1887,8 +1891,19 @@ export class EditorSession {
     this.runtime?.setAdditiveNodeSelection(enabled);
   }
 
-  createPrimitive(kind: PrimitiveKind): void {
-    this.runtime?.createPrimitive(kind);
+  createPrimitive(
+    kind: PrimitiveKind,
+    parameters?: PrimitiveParameters
+  ): { id: string; name: string } | null {
+    return this.runtime?.createPrimitive(kind, parameters) ?? null;
+  }
+
+  applySceneRecipe(input: unknown): SceneRecipeApplication | null {
+    return this.runtime?.applySceneRecipe(input) ?? null;
+  }
+
+  importSceneRecipeFile(file: File): Promise<void> {
+    return this.runtime?.importSceneRecipeFile(file) ?? Promise.resolve();
   }
 
   setActiveNodeSurfaceShading(shading: 'flat' | 'smooth'): void {

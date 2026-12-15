@@ -52,6 +52,8 @@ from Xcode with a development certificate.
 ### First steps
 
 - The first-run scene and **New Project** both create an editable cube.
+- **Scene → Add…** opens the primitive dialog for QuadSphere, Cube, Cylinder, Grid, Cone, Torus, Disc, Wedge, and Pyramid with setup parameters.
+- **Import / Export → Import scene recipe…** appends native objects from versioned JSON; see [Scene recipes](docs/SCENE_RECIPES.md).
 - Workspace tabs switch between **Model**, **UV**, **Paint**, **Light**,
   **Animate**, and **Render**.
 - The Inspector is a right column on desktop and a non-modal bottom sheet on iPad.
@@ -233,6 +235,7 @@ under PolyForm. See [ASSETS.md](ASSETS.md) for attribution.
 | [Animation](docs/ANIMATION.md) | Clips, tracks, timeline, playback, and persistence |
 | [Interchange](docs/INTERCHANGE.md) | OBJ/GLB import, export, textures, and animations |
 | [Shape keys](docs/SHAPE_KEYS.md) | Morph targets, weights, persistence, and topology guards |
+| [Scene recipes](docs/SCENE_RECIPES.md) | Versioned JSON scene creation, primitive parameters, and automation |
 | [PWA](docs/PWA.md) | Deployment, installation, and browser limitations |
 | [iOS CI](docs/CI.md) | Manual signed iPad builds on GitHub Actions |
 | [UI map](docs/UI_MAP.md) | Shell regions and workspace ownership |
