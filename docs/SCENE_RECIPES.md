@@ -106,6 +106,12 @@ Primitive shapes:
 Parameters initialize topology and cannot be replayed later. Created dimensions
 remain editable through Transform, Mesh, and ordinary topology tools.
 
+The Add primitive dialog renders a live shaded wireframe preview while values
+change. It updates while typing or dragging through the temporary value
+callback, before a field commits; the face count and displayed dimensions follow
+the same preview. The preview auto-fits for visibility, so the dimension readout
+is the authoritative scale reference.
+
 ## Modifiers and materials
 
 Modifier descriptions use the same `type` names and properties as the modifier

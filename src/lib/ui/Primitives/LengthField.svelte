@@ -24,6 +24,8 @@
     accent?: string;
     disabled?: boolean;
     onCommit: (value: number) => void;
+    /** Report a clamped display value while typing or dragging, before commit. */
+    onPreview?: (valueMeters: number) => void;
   }
 
   let {
@@ -38,7 +40,8 @@
     prefix = '',
     accent,
     disabled = false,
-    onCommit
+    onCommit,
+    onPreview
   }: Props = $props();
 
   const displayValue = $derived(fromMeters(value, lengthUnit));
@@ -70,4 +73,5 @@
   {accent}
   {disabled}
   onCommit={(next) => onCommit(toMeters(next, lengthUnit))}
+  onPreview={(next) => onPreview?.(toMeters(next, lengthUnit))}
 />

@@ -52,7 +52,7 @@ from Xcode with a development certificate.
 ### First steps
 
 - The first-run scene and **New Project** both create an editable cube.
-- **Scene → Add…** opens the primitive dialog for QuadSphere, Cube, Cylinder, Grid, Cone, Torus, Disc, Wedge, and Pyramid with setup parameters.
+- **Scene → Add…** opens the primitive dialog for QuadSphere, Cube, Cylinder, Grid, Cone, Torus, Disc, Wedge, and Pyramid with setup parameters and a live preview.
 - **Import / Export → Import scene recipe…** appends native objects from versioned JSON; see [Scene recipes](docs/SCENE_RECIPES.md).
 - Workspace tabs switch between **Model**, **UV**, **Paint**, **Light**,
   **Animate**, and **Render**.

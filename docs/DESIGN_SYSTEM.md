@@ -557,6 +557,7 @@ Feature-local composites still own their internal markup where reuse is not yet 
 - Monospace numerals, tabular figures, right-aligned or consistently decimal-aligned.
 - Drag-to-scrub on the label/field with pointer capture; Shift = ×10 step, Alt = ×0.1 step. Direct typing supports expressions only if explicitly documented; otherwise parse finite numbers.
 - Enter commits, Escape restores the value at focus time, blur commits a valid value.
+- `NumberField`/`LengthField` may pass an optional temporary preview callback so a dialog can update dependent visuals while typing or dragging; commit semantics stay unchanged, and Escape or an invalid value restores the preview to the committed value.
 - Invalid input gets an inline red border and an accessible explanation; it never writes NaN to the document.
 - Each XYZ field has a subtle axis stripe/label using `--axis-x/y/z`. Axis is never communicated by color alone.
 - On touch, min-height 44px and enough width for a signed number plus decimals.

@@ -5,11 +5,13 @@
   import ModalDialog from '../Primitives/ModalDialog.svelte';
   import NumberField from '../Primitives/NumberField.svelte';
   import SelectField from '../Primitives/SelectField.svelte';
+  import PrimitivePreview from './PrimitivePreview.svelte';
   import {
     defaultPrimitiveParameters,
     PRIMITIVE_KINDS,
     PRIMITIVE_LABELS,
     primitiveDefinition,
+    type PrimitiveParameterDefinition,
     type PrimitiveKind,
     type PrimitiveParameters
   } from '../../geometry/primitives';
@@ -40,8 +42,17 @@
     parameters = defaultPrimitiveParameters(kind);
   }
 
-  function setParameter(key: string, value: number): void {
-    parameters = { ...parameters, [key]: value };
+  function setParameter(
+    parameter: PrimitiveParameterDefinition,
+    value: number
+  ): void {
+    const rounded =
+      parameter.kind === 'count' ? Math.round(value) : value;
+    const next = Math.min(
+      parameter.max,
+      Math.max(parameter.min, rounded)
+    );
+    parameters = { ...parameters, [parameter.key]: next };
   }
 
   function add(): void {
@@ -63,6 +74,7 @@
     onChange={changeKind}
   />
   <p class="description">{definition.description}</p>
+  <PrimitivePreview {kind} {parameters} {lengthUnit} />
   <div class="parameter-grid">
     {#each definition.parameters as parameter (kind + parameter.key)}
       <label class="parameter-field">
@@ -76,7 +88,8 @@
             min={parameter.min}
             max={parameter.max}
             framed
-            onCommit={(value) => setParameter(parameter.key, value)}
+            onCommit={(value) => setParameter(parameter, value)}
+            onPreview={(value) => setParameter(parameter, value)}
           />
         {:else}
           <NumberField
@@ -87,7 +100,8 @@
             min={parameter.min}
             max={parameter.max}
             framed
-            onCommit={(value) => setParameter(parameter.key, value)}
+            onCommit={(value) => setParameter(parameter, value)}
+            onPreview={(value) => setParameter(parameter, value)}
           />
         {/if}
       </label>

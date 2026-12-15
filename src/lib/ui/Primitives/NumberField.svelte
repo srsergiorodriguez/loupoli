@@ -15,6 +15,8 @@
     accent?: string;
     disabled?: boolean;
     onCommit: (value: number) => void;
+    /** Report a clamped value while typing or dragging, before commit. */
+    onPreview?: (value: number) => void;
   }
 
   let {
@@ -29,7 +31,8 @@
     prefix = '',
     accent,
     disabled = false,
-    onCommit
+    onCommit,
+    onPreview
   }: Props = $props();
 
   let input: HTMLInputElement;
@@ -103,6 +106,7 @@
       max
     );
     draft = display(currentValue);
+    onPreview?.(clamp(currentValue));
   }
 
   function endDrag(event: PointerEvent): void {
@@ -124,6 +128,7 @@
     if (dragging) {
       dragging = false;
       draft = display(value);
+      onPreview?.(value);
     }
   }
 
@@ -138,10 +143,12 @@
     const parsed = Number(draft);
     if (!Number.isFinite(parsed)) {
       draft = display(value);
+      onPreview?.(value);
       return;
     }
     const next = clamp(parsed);
     draft = display(next);
+    onPreview?.(next);
     if (Math.abs(next - value) > 1e-9) {
       onCommit(next);
     }
@@ -157,6 +164,7 @@
     if (event.key === 'Escape') {
       event.preventDefault();
       draft = display(value);
+      onPreview?.(value);
       input.blur();
     }
   }
@@ -184,7 +192,13 @@
     value={draft}
     {disabled}
     aria-label={label}
-    oninput={(event) => (draft = event.currentTarget.value)}
+    oninput={(event) => {
+      draft = event.currentTarget.value;
+      const parsed = Number(draft);
+      if (Number.isFinite(parsed)) {
+        onPreview?.(clamp(parsed));
+      }
+    }}
     onchange={commitDraft}
     onkeydown={keyDown}
   />
