@@ -154,11 +154,12 @@ export const DOCUMENTATION: readonly DocumentationPage[] = [
       {
         heading: 'Primitive creation and scene recipes',
         paragraphs: [
-          'Choose a primitive kind in Scene and press Add to open its initialization dialog. QuadSphere, Cube, Cylinder, Grid, Cone, Torus, Disc, Wedge, and Pyramid each expose their catalog parameters: dimensions, radii, segments, and subdivisions. A live shaded wireframe and face/dimension readout update while typing or dragging a value, before the field commits. The dialog creates ordinary editable mesh objects with default seams and an initial UV layout; dimensions and topology remain normal editing state afterward.',
+          'Choose a primitive kind in Scene and press Add to open a non-modal floating builder. QuadSphere, Cube, Cylinder, Grid, Cone, Torus, Disc, Wedge, and Pyramid each expose their catalog parameters: dimensions, radii, segments, and subdivisions. While you type or drag a value, before the field commits, a preview object updates in the live viewport at the origin where the object will be created. The viewport stays interactive, so you can orbit and inspect the preview against the existing project; its faint x-ray tint and accent edges show through existing geometry and Frame preview reframes it on request. The preview is not part of the scene, history, or autosave. Cancel removes it; Add primitive commits an ordinary editable object with default seams and an initial UV layout, and dimensions and topology remain normal editing state afterward.',
           'Import / Export → Import scene recipe reads a versioned JSON description of native mesh objects, including primitive parameters, position, rotation in degrees, scale, material colors, shading, visibility, and modifiers. A recipe appends to the current scene as one undoable transaction; use New Project first for a clean recipe scene. Version 1 builds geometry only, not textures, lights, cameras, or animation. See docs/SCENE_RECIPES.md for the schema, catalog limits, and development automation API.'
         ],
         controls: [
-          'Scene primitive selector → Add…: choose initialization parameters before creation',
+          'Scene primitive selector → Add…: open the floating builder and update the viewport preview',
+          'Floating builder → Frame preview: frame the transient preview without committing',
           'Import / Export → Import scene recipe…: append native objects from versioned JSON',
           'Scene recipe rotation values are XYZ degrees; lengths are metres'
         ]

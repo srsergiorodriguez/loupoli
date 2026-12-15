@@ -13,7 +13,9 @@ import {
   Group as ThreeGroup,
   KeepStencilOp,
   LineBasicMaterial,
+  LineSegments,
   Matrix4,
+  Mesh,
   MeshBasicMaterial,
   Object3D,
   PCFShadowMap,
@@ -196,6 +198,11 @@ export class ViewportRenderer {
   private readonly seamLineMaterial: LineBasicMaterial;
   private readonly seamEdgeMaterial: MeshBasicMaterial;
   private readonly selectedFaceMaterial: MeshBasicMaterial;
+  private readonly previewFillMaterial: MeshBasicMaterial;
+  private readonly previewFillColor: Color;
+  private readonly previewXrayMaterial: MeshBasicMaterial;
+  private readonly previewEdgeMaterial: LineBasicMaterial;
+  private readonly primitivePreviewGroup = new ThreeGroup();
 
   private readonly ambientLight: AmbientLight;
   private readonly keyLight: DirectionalLight;
@@ -425,6 +432,40 @@ export class ViewportRenderer {
       polygonOffsetUnits: -2,
       toneMapped: false
     });
+    this.previewFillColor = theme.solidMaterial.color
+      .clone()
+      .lerp(theme.accent.color, 0.06);
+    this.previewFillMaterial = new MeshBasicMaterial({
+      fog: false,
+      name: 'loupoli-primitive-preview-fill',
+      side: DoubleSide,
+      vertexColors: true,
+      toneMapped: false
+    });
+    this.previewXrayMaterial = new MeshBasicMaterial({
+      fog: false,
+      name: 'loupoli-primitive-preview-xray',
+      color: theme.accent.color,
+      transparent: true,
+      opacity: 0.12,
+      depthTest: false,
+      depthWrite: false,
+      side: DoubleSide,
+      toneMapped: false
+    });
+    this.previewEdgeMaterial = new LineBasicMaterial({
+      fog: false,
+      name: 'loupoli-primitive-preview-edges',
+      color: theme.accent.color,
+      transparent: true,
+      opacity: 0.96,
+      depthTest: false,
+      depthWrite: false,
+      toneMapped: false
+    });
+    this.primitivePreviewGroup.name = 'loupoli-primitive-preview';
+    this.primitivePreviewGroup.visible = false;
+    this.scene.add(this.primitivePreviewGroup);
 
     this.ambientLight = new AmbientLight(new Color(1, 1, 1), 0.8);
     this.keyLight = new DirectionalLight(theme.keyLight.color, 2);
@@ -974,6 +1015,97 @@ export class ViewportRenderer {
     }
   }
 
+  /**
+   * Show or remove the transient primitive preview.
+   *
+   * The preview is renderer state only: it is not part of the scene document,
+   * selection, history, or autosave. Its fill is depth-tested in context while
+   * its accent edges remain visible through existing geometry.
+   */
+  setPrimitivePreview(mesh: HalfEdgeMesh | null): void {
+    this.clearPrimitivePreviewGeometry();
+    if (!mesh) {
+      this.primitivePreviewGroup.visible = false;
+      this.schedule();
+      return;
+    }
+
+    const positions = new Float32Array(mesh.triangleVertexCount * 3);
+    const normals = new Float32Array(mesh.triangleVertexCount * 3);
+    const uvs = new Float32Array(mesh.triangleVertexCount * 2);
+    mesh.writeTriangleData(positions, normals, uvs);
+    const colors = new Float32Array(normals.length);
+    const lightLength = Math.hypot(0.4, -0.55, 0.72);
+    const lightX = 0.4 / lightLength;
+    const lightY = -0.55 / lightLength;
+    const lightZ = 0.72 / lightLength;
+    for (let index = 0; index < normals.length; index += 3) {
+      const diffuse = Math.max(
+        0,
+        normals[index] * lightX +
+          normals[index + 1] * lightY +
+          normals[index + 2] * lightZ
+      );
+      const shade = 0.55 + 0.45 * diffuse;
+      colors[index] = this.previewFillColor.r * shade;
+      colors[index + 1] = this.previewFillColor.g * shade;
+      colors[index + 2] = this.previewFillColor.b * shade;
+    }
+    const fillGeometry = new BufferGeometry();
+    fillGeometry.setAttribute('position', new BufferAttribute(positions, 3));
+    fillGeometry.setAttribute('color', new BufferAttribute(colors, 3));
+    const fill = new Mesh(fillGeometry, this.previewFillMaterial);
+    fill.name = 'loupoli-primitive-preview-fill';
+    fill.frustumCulled = false;
+    fill.renderOrder = 10;
+    const xray = new Mesh(fillGeometry, this.previewXrayMaterial);
+    xray.name = 'loupoli-primitive-preview-xray';
+    xray.frustumCulled = false;
+    xray.renderOrder = 9;
+
+    const edgePositions = new Float32Array(mesh.edgeCount * 6);
+    mesh.writeEdgePositions(edgePositions);
+    const edgeGeometry = new BufferGeometry();
+    edgeGeometry.setAttribute('position', new BufferAttribute(edgePositions, 3));
+    const edges = new LineSegments(edgeGeometry, this.previewEdgeMaterial);
+    edges.name = 'loupoli-primitive-preview-edges';
+    edges.frustumCulled = false;
+    edges.renderOrder = 11;
+
+    this.primitivePreviewGroup.add(xray, fill, edges);
+    this.primitivePreviewGroup.visible = true;
+    this.schedule();
+  }
+
+  /** Frame the transient primitive preview when one is visible. */
+  framePrimitivePreview(): void {
+    if (
+      !this.primitivePreviewGroup.visible ||
+      this.primitivePreviewGroup.children.length === 0
+    ) {
+      return;
+    }
+    this.primitivePreviewGroup.updateWorldMatrix(true, true);
+    const bounds = new Box3().setFromObject(this.primitivePreviewGroup);
+    if (!bounds.isEmpty()) {
+      this.cameraRig.frame(bounds);
+      this.markCameraChanged();
+    }
+  }
+
+  private clearPrimitivePreviewGeometry(): void {
+    const geometries = new Set<BufferGeometry>();
+    for (const child of this.primitivePreviewGroup.children) {
+      if ('geometry' in child) {
+        geometries.add((child as Mesh).geometry);
+      }
+    }
+    for (const geometry of geometries) {
+      geometry.dispose();
+    }
+    this.primitivePreviewGroup.clear();
+  }
+
   /** Orbit the camera by a CSS-pixel pointer delta. */
   orbit(dx: number, dy: number): void {
     this.cameraRig.orbit(dx, dy);
@@ -1065,6 +1197,7 @@ export class ViewportRenderer {
     const previousOrbit = this.cameraOrbitGizmo.group.visible;
     const previousAnnotations = this.annotations.group.visible;
     const previousSnapMarker = this.snapMarker.visible;
+    const previousPrimitivePreview = this.primitivePreviewGroup.visible;
     const previousGhosts = [...this.subdivisionGhosts.values()].map(
       (ghost) => ({ ghost, visible: ghost.group.visible })
     );
@@ -1091,6 +1224,7 @@ export class ViewportRenderer {
     this.cameraOrbitGizmo.group.visible = false;
     this.annotations.group.visible = false;
     this.snapMarker.visible = false;
+    this.primitivePreviewGroup.visible = false;
     const target = new WebGLRenderTarget(width, height, {
       depthBuffer: true,
       stencilBuffer: true
@@ -1171,6 +1305,7 @@ export class ViewportRenderer {
       this.cameraOrbitGizmo.group.visible = previousOrbit;
       this.annotations.group.visible = previousAnnotations;
       this.snapMarker.visible = previousSnapMarker;
+      this.primitivePreviewGroup.visible = previousPrimitivePreview;
       for (const entry of previousGhosts) {
         entry.ghost.group.visible = entry.visible;
       }
@@ -2609,6 +2744,11 @@ export class ViewportRenderer {
     this.seamLineMaterial.dispose();
     this.seamEdgeMaterial.dispose();
     this.selectedFaceMaterial.dispose();
+    this.clearPrimitivePreviewGeometry();
+    this.scene.remove(this.primitivePreviewGroup);
+    this.previewFillMaterial.dispose();
+    this.previewXrayMaterial.dispose();
+    this.previewEdgeMaterial.dispose();
     for (const record of this.textureMaterials.values()) {
       record.materials.lit.dispose();
       record.materials.ps1.dispose();

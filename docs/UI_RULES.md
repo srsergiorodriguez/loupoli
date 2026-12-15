@@ -173,6 +173,12 @@ These are mandatory reuse rules. A new surface that duplicates one of these patt
 - Modal confirmation actions sit last/right; the close control is icon-only and always labeled.
 - Action menus inside the application bar use the same ghost trigger treatment as adjacent icon buttons. Filled menu triggers belong inside panels and forms.
 
+### Floating panels
+
+- Use `FloatingPanel` for non-modal contextual tools that must keep the viewport interactive, such as primitive creation with a live preview. It is portaled above the app without a scrim, has a draggable labeled header and close control, clamps to the visual viewport, and scrolls its body while the footer stays visible. Clicking the viewport does not close it; Escape closes it when focus is inside; Cancel and the primary action close it explicitly.
+- Do not use `FloatingPanel` for confirmations, focused options, or anything that must block the document. Those use `ModalDialog`.
+- The primitive builder's preview is viewport/renderer state, not scene state. It never enters the document, outliner, history, autosave, or exports; Cancel removes it and Add replaces it with the committed object.
+
 ### Notifications
 
 - Use `ToastStack` for operation results: import, export, render, recovery, warnings, and project errors. Success/warning/error operation toasts auto-dismiss.
@@ -189,7 +195,7 @@ These are mandatory reuse rules. A new surface that duplicates one of these patt
 - Use `ActionButton` for icon+text actions, `IconButton` for icon-only actions, and `ThreeDotMenu`/`ActionMenu` for overflow.
 - Use `DangerAction` for every destructive action. It requires a visible label and renders last/end-aligned; do not hand-build destructive rows.
 - Use `CreateRow` for selector + Add creation rows, with an optional trailing action snippet.
-- Primitive creation uses `CreateRow` for the kind selector and opens the parameter dialog from the Add action. Initialization fields and limits come from the primitive catalog; the dialog renders a live preview from the same builder and temporary field values. Do not add per-kind inline parameter rows or duplicate defaults in the dialog.
+- Primitive creation uses `CreateRow` for the kind selector and opens a `FloatingPanel` from the Add action. Initialization fields and limits come from the primitive catalog; the panel updates a transient viewport preview from the same builder and temporary field values, with depth-tested shading, a faint x-ray tint, and accent edges that show through existing geometry. Do not add per-kind inline parameter rows or duplicate defaults in the panel.
 - Use `CompactAction` only where a dense row genuinely owns its actions. Timeline lanes use the full row as the track selector; key and delete actions for the selected lane belong in Keying, so iPad lanes stay at 44 px instead of expanding around per-row controls.
 - Model Action Dock commands must be registered in `commands.ts`; use their label, shortcut, icon, and presentation metadata for tooltips and `aria-keyshortcuts` instead of a parallel action table. Action availability and disabled reasons come from the editor snapshot, not component-local selection checks. The dock is a 2×2 grid of the four primary commands and does not repeat secondary topology actions.
 - Use `ActionRow` for grouped commands. Do not create per-section action layouts or button skins.

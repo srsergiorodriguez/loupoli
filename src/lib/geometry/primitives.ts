@@ -932,7 +932,7 @@ export function estimatePrimitiveFaceCount(
   }
 }
 
-/** Serializable catalog used by the primitive dialog and scripting API. */
+/** Serializable catalog used by the primitive builder and scripting API. */
 export function primitiveCatalog(): readonly {
   readonly kind: BuildPrimitiveKind;
   readonly label: string;

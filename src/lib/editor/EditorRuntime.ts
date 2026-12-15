@@ -48,6 +48,7 @@ import {
   mergeSelectedVertices
 } from '../geometry/topology';
 import {
+  createPrimitiveMesh,
   createReferencePlaneMesh,
   type PrimitiveKind,
   type PrimitiveParameters
@@ -978,6 +979,7 @@ export class EditorRuntime {
   private cameraTargetDrag: CameraTargetDrag | null = null;
   private shapeEdit: ShapeKeyEditSession | null = null;
   private meshPoseEdit: MeshPoseEditSession | null = null;
+  private primitivePreviewActive = false;
   private activeShapeKeyId: string | null = null;
   private lightDirectionDrag: LightDirectionDrag | null = null;
   private gizmoDrag: GizmoDrag | null = null;
@@ -13854,6 +13856,7 @@ export class EditorRuntime {
     kind: PrimitiveKind,
     parameters?: PrimitiveParameters
   ): { id: string; name: string } | null {
+    this.clearPrimitivePreview();
     if (this.meshPoseEdit) {
       return null;
     }
@@ -13903,6 +13906,41 @@ export class EditorRuntime {
     this.renderer.refreshTexture();
     this.publish();
     return { id: node.id, name: node.name };
+  }
+
+  /**
+   * Update the transient viewport-only preview for the primitive builder.
+   * The preview is excluded from the document, history, and autosave.
+   */
+  setPrimitivePreview(
+    kind: PrimitiveKind,
+    parameters?: PrimitiveParameters
+  ): void {
+    if (this.meshPoseEdit || this.shapeEdit) {
+      this.clearPrimitivePreview();
+      return;
+    }
+    try {
+      const mesh = createPrimitiveMesh(kind, parameters);
+      this.renderer.setPrimitivePreview(mesh);
+      this.primitivePreviewActive = true;
+    } catch {
+      this.clearPrimitivePreview();
+    }
+  }
+
+  /** Remove the transient viewport-only primitive preview. */
+  clearPrimitivePreview(): void {
+    if (!this.primitivePreviewActive) {
+      return;
+    }
+    this.primitivePreviewActive = false;
+    this.renderer.setPrimitivePreview(null);
+  }
+
+  /** Frame the transient primitive preview without committing it. */
+  framePrimitivePreview(): void {
+    this.renderer.framePrimitivePreview();
   }
 
   /**

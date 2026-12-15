@@ -1,36 +1,49 @@
 <script lang="ts">
-  import { untrack } from 'svelte';
+  import { onDestroy, untrack } from 'svelte';
   import ActionButton from '../Primitives/ActionButton.svelte';
+  import FloatingPanel from '../Primitives/FloatingPanel.svelte';
   import LengthField from '../Primitives/LengthField.svelte';
-  import ModalDialog from '../Primitives/ModalDialog.svelte';
   import NumberField from '../Primitives/NumberField.svelte';
   import SelectField from '../Primitives/SelectField.svelte';
-  import PrimitivePreview from './PrimitivePreview.svelte';
   import {
     defaultPrimitiveParameters,
     PRIMITIVE_KINDS,
     PRIMITIVE_LABELS,
     primitiveDefinition,
-    type PrimitiveParameterDefinition,
     type PrimitiveKind,
+    type PrimitiveParameterDefinition,
     type PrimitiveParameters
   } from '../../geometry/primitives';
   import type { LengthUnit } from '../../units/units';
 
-  /** Initialization dialog for a native editable primitive. */
+  /** Non-modal primitive builder with a transient viewport preview. */
   interface Props {
     initialKind: PrimitiveKind;
+    initialX: number;
+    initialY: number;
     lengthUnit: LengthUnit;
     onCancel: () => void;
     onAdd: (kind: PrimitiveKind, parameters: PrimitiveParameters) => void;
+    onPreview: (kind: PrimitiveKind, parameters: PrimitiveParameters) => void;
+    onFramePreview: () => void;
   }
 
-  let { initialKind, lengthUnit, onCancel, onAdd }: Props = $props();
+  let {
+    initialKind,
+    initialX,
+    initialY,
+    lengthUnit,
+    onCancel,
+    onAdd,
+    onPreview,
+    onFramePreview
+  }: Props = $props();
 
   let kind = $state<PrimitiveKind>(untrack(() => initialKind));
   let parameters = $state<PrimitiveParameters>(
     untrack(() => defaultPrimitiveParameters(initialKind))
   );
+  let pendingPreview = 0;
   const options = PRIMITIVE_KINDS.map((value) => ({
     value,
     label: PRIMITIVE_LABELS[value]
@@ -58,13 +71,29 @@
   function add(): void {
     onAdd(kind, { ...parameters });
   }
+
+  $effect(() => {
+    const nextKind = kind;
+    const nextParameters = { ...parameters };
+    const preview = onPreview;
+    cancelAnimationFrame(pendingPreview);
+    pendingPreview = requestAnimationFrame(() => {
+      pendingPreview = 0;
+      preview(nextKind, nextParameters);
+    });
+  });
+
+  onDestroy(() => {
+    cancelAnimationFrame(pendingPreview);
+  });
 </script>
 
-<ModalDialog
+<FloatingPanel
   title="Add primitive"
   kicker="Scene"
-  width="500px"
-  scrollBody
+  {initialX}
+  {initialY}
+  width={380}
   onClose={onCancel}
 >
   <SelectField
@@ -74,7 +103,6 @@
     onChange={changeKind}
   />
   <p class="description">{definition.description}</p>
-  <PrimitivePreview {kind} {parameters} {lengthUnit} />
   <div class="parameter-grid">
     {#each definition.parameters as parameter (kind + parameter.key)}
       <label class="parameter-field">
@@ -108,12 +136,17 @@
     {/each}
   </div>
   <p class="hint">
-    Parameters choose the initial mesh. Dimensions remain editable in Transform
-    after creation.
+    The viewport preview sits at the world origin while you edit. Dimension
+    fields remain editable in Transform after creation.
   </p>
 
   {#snippet actions()}
     <ActionButton label="Cancel" onActivate={onCancel} />
+    <ActionButton
+      label="Frame preview"
+      icon="frame"
+      onActivate={onFramePreview}
+    />
     <ActionButton
       label="Add primitive"
       variant="primary"
@@ -121,7 +154,7 @@
       onActivate={add}
     />
   {/snippet}
-</ModalDialog>
+</FloatingPanel>
 
 <style>
   .description,

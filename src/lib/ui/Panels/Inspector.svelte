@@ -28,7 +28,7 @@
   import ModulatorPanel from '../Animation/ModulatorPanel.svelte';
   import RenderEffectsPanel from '../Render/RenderEffectsPanel.svelte';
   import NewTextureDialog from './NewTextureDialog.svelte';
-  import NewPrimitiveDialog from './NewPrimitiveDialog.svelte';
+  import NewPrimitivePanel from './NewPrimitivePanel.svelte';
   import ImageImportDialog from './ImageImportDialog.svelte';
   import InlineNameField from '../Primitives/InlineNameField.svelte';
   import ScatterDialog from './ScatterDialog.svelte';
@@ -666,7 +666,9 @@
   ] as const;
 
   let primitive = $state<PrimitiveKind>('quadsphere');
-  let primitiveDialogOpen = $state(false);
+  let primitivePanelOpen = $state(false);
+  let primitivePanelX = $state(16);
+  let primitivePanelY = $state(16);
   let modifierKind = $state<ModifierKind>('mirror');
   const primitiveOptions = PRIMITIVE_KINDS.map((kind) => ({
     value: kind,
@@ -700,6 +702,7 @@
   let reorder = $state<ReorderState | null>(null);
 
   onDestroy(cleanupReorder);
+  onDestroy(() => session.clearPrimitivePreview());
 
   function beginReorder(
     kind: ReorderKind,
@@ -938,14 +941,50 @@
   }
 
   function addPrimitive(): void {
-    primitiveDialogOpen = true;
+    if (primitivePanelOpen) {
+      return;
+    }
+    const panelWidth = 380;
+    const gap = 12;
+    const inspector = document
+      .getElementById('inspector-panel')
+      ?.getBoundingClientRect();
+    const topbar = document
+      .querySelector<HTMLElement>('[aria-label="Application"]')
+      ?.getBoundingClientRect();
+    const sidebar =
+      inspector !== undefined &&
+      inspector.width > 0 &&
+      inspector.width < window.innerWidth * 0.5;
+    const rightEdge = sidebar
+      ? inspector.left - 16
+      : window.innerWidth - gap;
+    primitivePanelX = Math.max(gap, rightEdge - panelWidth);
+    primitivePanelY = Math.max(gap, (topbar?.bottom ?? 0) + gap);
+    primitivePanelOpen = true;
   }
 
-  function createPrimitiveFromDialog(
+  function previewPrimitive(
     kind: PrimitiveKind,
     parameters: Record<string, number>
   ): void {
-    primitiveDialogOpen = false;
+    session.setPrimitivePreview(kind, parameters);
+  }
+
+  function framePrimitivePreview(): void {
+    session.framePrimitivePreview();
+  }
+
+  function closePrimitivePanel(): void {
+    primitivePanelOpen = false;
+    session.clearPrimitivePreview();
+  }
+
+  function createPrimitiveFromPanel(
+    kind: PrimitiveKind,
+    parameters: Record<string, number>
+  ): void {
+    primitivePanelOpen = false;
     primitive = kind;
     session.createPrimitive(kind, parameters);
   }
@@ -4437,12 +4476,16 @@
       }}
     />
   {/if}
-  {#if primitiveDialogOpen}
-    <NewPrimitiveDialog
+  {#if primitivePanelOpen}
+    <NewPrimitivePanel
       initialKind={primitive}
+      initialX={primitivePanelX}
+      initialY={primitivePanelY}
       {lengthUnit}
-      onCancel={() => (primitiveDialogOpen = false)}
-      onAdd={createPrimitiveFromDialog}
+      onCancel={closePrimitivePanel}
+      onAdd={createPrimitiveFromPanel}
+      onPreview={previewPrimitive}
+      onFramePreview={framePrimitivePreview}
     />
   {/if}
   {#if pendingTextureFile}

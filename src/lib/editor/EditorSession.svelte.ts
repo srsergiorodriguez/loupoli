@@ -1898,6 +1898,21 @@ export class EditorSession {
     return this.runtime?.createPrimitive(kind, parameters) ?? null;
   }
 
+  setPrimitivePreview(
+    kind: PrimitiveKind,
+    parameters?: PrimitiveParameters
+  ): void {
+    this.runtime?.setPrimitivePreview(kind, parameters);
+  }
+
+  clearPrimitivePreview(): void {
+    this.runtime?.clearPrimitivePreview();
+  }
+
+  framePrimitivePreview(): void {
+    this.runtime?.framePrimitivePreview();
+  }
+
   applySceneRecipe(input: unknown): SceneRecipeApplication | null {
     return this.runtime?.applySceneRecipe(input) ?? null;
   }

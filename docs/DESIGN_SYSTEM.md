@@ -464,6 +464,7 @@ Implemented component files and local patterns:
 | `Vector3Field` / field rhythm | 2 | Shared field rows | One vector group per row, 4 px label gap, 6 px row/section rhythm, 12 px section padding, 96 px inline-label column, 3-decimal spatial values |
 | `ThreeDotMenu` / `ActionMenu` / `ActionMenuPanel` | 1 | Shared overflow menus | Standard icon-only overflow wrapper; body-mounted fixed menu so inspector overflow cannot clip it |
 | `ModalDialog` | 5 | Shared native dialog shell | Top-layer `<dialog>`, shared header/close/body/footer, backdrop and Escape handling; `size="full"` fills the app for reference content |
+| `FloatingPanel` | 5 | Shared non-modal tool panel | Body-mounted fixed panel with draggable header, close/body/footer, viewport clamping, no scrim; viewport stays interactive |
 | `InfoModal` | 5 | Application bar Settings & information | Full-space tabbed content: General settings, illustrated Guide/shortcuts, Licenses/dependencies, and About |
 | `PaintColorSwatch` / `PaintColorPicker` | 5 | Paint color selection | Checkerboard swatch triggers a body-mounted HSV picker with hue, alpha, hex, and numeric alpha display |
 | `ToastStack` | 5 | Transient notifications | Bottom-center above the status bar, max 4, auto-dismiss, success/warning/error kinds, accessible close; persistent project errors remain in `ProjectBanner` |
@@ -514,7 +515,7 @@ Implemented component files and local patterns:
 
 Shared primitives extracted in `src/lib/ui/Primitives/`:
 
-- Actions and structure: `ActionButton`, `ActionMenu`, `ActionRow`, `CompactAction`, `DangerAction`, `CreateRow`, `IconButton`, `ToolButton`, `SegmentedControl`, `Switch`, `ModalDialog`, `ActionMenuPanel`.
+- Actions and structure: `ActionButton`, `ActionMenu`, `ActionRow`, `CompactAction`, `DangerAction`, `CreateRow`, `IconButton`, `ToolButton`, `SegmentedControl`, `Switch`, `ModalDialog`, `FloatingPanel`, `ActionMenuPanel`.
 - Inputs and fields: `NumberField`, `LengthField`, `SliderField`, `SliderNumberField`, `SelectField`, `ColorField`, `Vector3Field`, `Vector3LengthField`, `Vector3Readout`, `InlineNameField`.
 - Outliner and overlays: `OutlinerRow`, `OutlinerDragHandle`, `OutlinerVisibility`, `TooltipLayer`, `ExternalLink`.
 
@@ -557,7 +558,7 @@ Feature-local composites still own their internal markup where reuse is not yet 
 - Monospace numerals, tabular figures, right-aligned or consistently decimal-aligned.
 - Drag-to-scrub on the label/field with pointer capture; Shift = ×10 step, Alt = ×0.1 step. Direct typing supports expressions only if explicitly documented; otherwise parse finite numbers.
 - Enter commits, Escape restores the value at focus time, blur commits a valid value.
-- `NumberField`/`LengthField` may pass an optional temporary preview callback so a dialog can update dependent visuals while typing or dragging; commit semantics stay unchanged, and Escape or an invalid value restores the preview to the committed value.
+- `NumberField`/`LengthField` may pass an optional temporary preview callback so a builder can update dependent visuals while typing or dragging; commit semantics stay unchanged, and Escape or an invalid value restores the preview to the committed value.
 - Invalid input gets an inline red border and an accessible explanation; it never writes NaN to the document.
 - Each XYZ field has a subtle axis stripe/label using `--axis-x/y/z`. Axis is never communicated by color alone.
 - On touch, min-height 44px and enough width for a signed number plus decimals.
