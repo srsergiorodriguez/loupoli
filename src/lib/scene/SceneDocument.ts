@@ -24,6 +24,10 @@ import {
 } from '../lighting/ao';
 import { DEFAULT_FOG, type FogSettings } from '../render/fog';
 import {
+  DEFAULT_SCENE_BACKGROUND,
+  type SceneBackground
+} from '../render/background';
+import {
   createLightId,
   SceneLight,
   type LightKind,
@@ -52,6 +56,7 @@ export class SceneDocument {
     ...DEFAULT_AMBIENT_OCCLUSION
   };
   fog: FogSettings = { ...DEFAULT_FOG };
+  background: SceneBackground = { ...DEFAULT_SCENE_BACKGROUND };
 
   /** Construct the default first-run scene from the real primitive path. */
   static createDefault(

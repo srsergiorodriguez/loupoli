@@ -32,7 +32,7 @@ interface CameraSnapshot {
 - **Add from view** captures the current navigation camera.
 - Editing the camera does not force the viewport back to the camera view. The Render workspace is a free camera-editing view with orbit, pan, zoom, the orientation gizmo, a camera marker/frustum, a camera list with editable names/FOV, and an always-open live render preview pane. **Through** is a toggle: it enters the camera view and hides camera handles; orbiting, panning, or zooming leaves it, shows the handles again, and returns to free editing. **Frame camera** frames the camera for free editing. Drag the camera body to move it, drag the target/arrow handle to re-aim it, or use the compact Camera Inspector action row: **Frame**, **From view**, and **Through/Exit**, with **Delete camera** isolated last/right.
 - The camera frustum marker uses the virtual-resolution aspect, so changing the virtual width or height reshapes the camera rectangle immediately. The output dimensions do not reshape the camera: output is a delivery canvas for the same composition.
-- Virtual and output aspect ratios can differ. Output preserves the virtual aspect and letterboxes or pillarboxes the remainder, using the render background or transparent pixels; it never stretches the frame. The live preview uses the same output-frame fitting.
+- Virtual and output aspect ratios can differ. Output preserves the virtual aspect and letterboxes or pillarboxes the remainder, using a representative Environment background colour or transparent pixels; it never stretches the frame. The live preview uses the same output-frame fitting.
 - The render preview pane is always present in Render. It uses the shared PaneHost/PaneFrame, displays the live virtual-resolution frame through the active camera, and refreshes whenever the camera, scene, lighting, or animation pose changes. Its header shows virtual → output size and the current frame. The play/pause button runs the existing animation playback; the width is remembered separately from the UV split. It has the same maximize/restore control as UV and Paint; maximize hides the 3D viewport, Inspector, and timeline while keeping the Application Bar and Status Bar. There is no separate Preview action or floating portal.
 - Camera and light animation tracks use the shared clip timeline. Camera-targeted modulators are edited in the Camera animation section, not in Animate.
 
@@ -75,8 +75,16 @@ upscale:      4× nearest
 - Nearest-neighbor or smooth upscaling
 - Render size is independent of viewport CSS size and device pixel ratio
 - Output can equal virtual resolution
-- Transparent PNG background or a solid color
+- Transparent PNG background, or the document Environment background (solid, gradient, or procedural PSX/N64 skybox)
 - Shading: Lit with realtime shadows, Texture/baked, or Solid
+
+The background is part of the document Environment and is shared by the Light
+and Render workspaces. Solid and gradient backgrounds are screen-space; the
+skybox is a world-space, nearest-sampled 128×64 equirect map with five-bit
+colour quantization and procedural clouds. The viewport, render preview,
+ordinary clean renders, and ray-traced finals all use the same generated sky
+map. The ray-traced compositor samples that map per camera ray. The Transparent
+background render option still overrides the Environment for clean output.
 
 ## 4. Still output
 
@@ -163,7 +171,7 @@ Post stage
 - PNG stills, sequences, WebM, and MP4 all use the same color-managed frame canvas. Frame-sequence, video, bake-atlas, and lighting-bake operations report progress in the global job strip; Cancel aborts the loop, restores the animation frame, discards partial output, and leaves the texture/document unchanged for bakes.
 - The Frame range is explicit and separate from the animation range.
 - **Loop repeats:** video exports repeat the source frame range 1–20 times, limited to 1200 output frames. The source range is rendered once; browser video reuses the cached frame blobs for the repeated frame plan, while native Apple MP4 repeats the finished video track directly. Clip audio repeats with each visual loop. PNG frame sequences remain single-pass.
-- The render preview, stills, frame sequences, and video evaluate the Environment fog. Ray traced finals apply fog once after per-light compositing from camera depth; the interactive viewport uses the same fog settings.
+- The render preview, stills, frame sequences, and video evaluate the Environment background and fog. Ray traced finals sample the generated sky for background pixels and apply fog once after per-light compositing from camera depth; the interactive viewport uses the same background and fog settings.
 
 ## 8. Next
 

@@ -213,6 +213,24 @@ Rust also validates magic, version, header lengths, file length, and CRC before 
   "lighting": {
     "ambientColor": "#ffffff",
     "ambientIntensity": 0.22,
+    "background": {
+      "mode": "solid",
+      "solid": "#121214",
+      "gradientTop": "#304b67",
+      "gradientBottom": "#121214",
+      "skyTop": "#6ba8df",
+      "skyHorizon": "#e8f0ee",
+      "skyGround": "#9fc2a5",
+      "cloudCoverage": 0.35
+    },
+    "fog": {
+      "enabled": false,
+      "color": "#20242a",
+      "mode": "linear",
+      "near": 4,
+      "far": 28,
+      "density": 0.08
+    },
     "lights": [
       {
         "id": "light-1",
@@ -292,7 +310,7 @@ For each node, in order:
 11. `faceHalfEdge` — `u32`, `faceCount`
 12. `faceMaterial` — `i32`, `faceCount`
 
-UV moves use a localized `move-uv` autosave patch per corner; unwrap uses one `replace-uv` patch containing the full per-corner UV column. UV coordinates remain in the existing `heUv` column. Texture assets, project audio assets, clip audio placements, node bindings, simple material palettes, shape-key payloads, lights, ambient settings, render cameras, and animation are part of `.lpoli` v14 and the v14 autosave checkpoint. The animation manifest stores named clips with independent ranges, transform/shape-weight tracks, texture-swap tracks, sparse Mesh Motion tracks, keyed deformation tracks, and camera/light tracks; node manifests carry reference-plane presentation, and the top-level manifest stores world-space annotation strokes; v4 flat animation is migrated into an “Animation 1” clip on read.
+UV moves use a localized `move-uv` autosave patch per corner; unwrap uses one `replace-uv` patch containing the full per-corner UV column. UV coordinates remain in the existing `heUv` column. Texture assets, project audio assets, clip audio placements, node bindings, simple material palettes, shape-key payloads, lights, ambient settings, the Environment background/fog, render cameras, and animation are part of `.lpoli` v14 and the v14 autosave checkpoint. The animation manifest stores named clips with independent ranges, transform/shape-weight tracks, texture-swap tracks, sparse Mesh Motion tracks, keyed deformation tracks, and camera/light tracks; node manifests carry reference-plane presentation, and the top-level manifest stores world-space annotation strokes; v4 flat animation is migrated into an “Animation 1” clip on read.
 
 Every array starts on a 4-byte boundary. `heFace = -1` marks a boundary half-edge. Boundary loops are serialized as ordinary half-edge cycles. UVs are per-corner (per half-edge). Seam flags round-trip and are authorable through the Edge-mode Seam action; face materials also round-trip.
 
@@ -303,7 +321,7 @@ After all mesh columns, v14 writes each texture asset layer's binary PNG in mani
 Each audio manifest record stores `id`, `name`, `mime`, `duration`, `bytesLength`, and 512 normalized waveform peaks. Each clip in the animation manifest may carry one `audio` placement (`assetId`, `startFrame`, `trimStart`, `trimEnd`, `gain`, `muted`); referenced assets must exist. The engine decodes only the active playback asset into an AudioBuffer; compressed source bytes remain authoritative.
 
 - v3 files read with default lighting; v4–v14 files restore lights and ambient. v5–v14 also restore animation clips.
-- v14 files restore texture assets, project audio assets, node bindings, lights, ambient settings, AO settings, the optional display unit, animation clips (with clip audio placements), Mesh Motion, keyed deformation, texture swaps, camera/light tracks, reference planes, and annotations on open; v4–v14 remain readable; a project without textures resets to one default asset. Files written before the unit setting open as meters without rescaling their stored geometry.
+- v14 files restore texture assets, project audio assets, node bindings, lights, ambient settings, the Environment background/fog, AO settings, the optional display unit, animation clips (with clip audio placements), Mesh Motion, keyed deformation, texture swaps, camera/light tracks, reference planes, and annotations on open; v4–v14 remain readable; a project without textures resets to one default asset. Files written before the background field open with the default solid `#121214` background. Files written before the unit setting open as meters without rescaling their stored geometry.
 - Texture/bake/audio edits mark autosave dirty and force a fresh v14 checkpoint; recovery restores texture PNGs and audio source bytes.
 - Layer PNGs are never base64 or JSON strings.
 

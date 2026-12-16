@@ -18,7 +18,7 @@ This directory is the documentation set for `loupoli`. It is intentionally organ
 12. [Animation workspace](./ANIMATION.md) — transform tracks, timeline, playback, and persistence.
 13. [OBJ and GLB interchange](./INTERCHANGE.md) — model import/export, shared scoped export dialog, optional or unified textures, simple materials, GLB animation/modulator options, and coordinate conversion.
 14. [Shape keys](./SHAPE_KEYS.md) — morph targets, weights, persistence, and topology guards.
-15. [Scene recipes and scripting](./SCENE_RECIPES.md) — versioned JSON scene creation, primitive parameters, modifiers, and automation entry points.
+15. [Scene recipes and scripting](./SCENE_RECIPES.md) — versioned JSON primitive recipes and full-scene snapshots with embedded textures, groups, cameras, lights, and Environment, plus automation entry points.
 16. [PWA](./PWA.md) — installable web deployment, service worker, and GitHub Pages.
 17. [iOS CI](./CI.md) — manual signed iPad builds on GitHub Actions.
 18. [Root README](../README.md) — product overview, setup, and current capabilities.
@@ -41,7 +41,7 @@ This directory is the documentation set for `loupoli`. It is intentionally organ
 | [Animation workspace](./ANIMATION.md) | Transform tracks, timeline, playback, and persistence | Camera/shape-key animation design |
 | [Interchange](./INTERCHANGE.md) | OBJ/GLB import/export, evaluated geometry, scoped exports, export-time texture atlas, simple materials, GLB animation/camera/light options, Y-up conversion | Texture import, skins |
 | [Shape keys](./SHAPE_KEYS.md) | Morph targets, weights, persistence, topology guard | Weight animation and GLB morph export |
-| [Scene recipes](./SCENE_RECIPES.md) | Versioned JSON recipe schema, primitive parameters, modification rules, and automation entry points | `.lpoli` persistence or MCP transport |
+| [Scene recipes](./SCENE_RECIPES.md) | Versioned JSON primitive and full-scene recipe schemas, embedded textures, environment, and automation entry points | `.lpoli` persistence or MCP transport |
 | [PWA](./PWA.md) | Installable web build, service worker, and GitHub Pages deployment | Native packaging |
 | [iOS CI](./CI.md) | Manual signed IPA workflow, signing secrets, artifact install | Local build instructions |
 | [Root README](../README.md) | Product overview and quick start | Canonical rules or format specifications |

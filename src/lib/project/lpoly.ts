@@ -65,6 +65,11 @@ import {
   type FogSettings
 } from '../render/fog';
 import {
+  DEFAULT_SCENE_BACKGROUND,
+  normalizeSceneBackground,
+  type SceneBackground
+} from '../render/background';
+import {
   normalizeTextureEffect,
   type TextureEffect
 } from '../texture/effects';
@@ -232,6 +237,7 @@ interface LightingManifest {
   readonly ambientIntensity: number;
   readonly ambientOcclusion?: AmbientOcclusionSettings;
   readonly fog?: FogSettings;
+  readonly background?: SceneBackground;
   readonly lights: readonly LightManifest[];
 }
 
@@ -499,6 +505,10 @@ function validateLightingManifest(
       throw new Error('The .lpoli fog settings are invalid.');
     }
   }
+  const background =
+    lighting.background === undefined
+      ? { ...DEFAULT_SCENE_BACKGROUND }
+      : normalizeSceneBackground(lighting.background);
   const rawAo = lighting.ambientOcclusion;
   if (
     rawAo !== undefined &&
@@ -528,6 +538,7 @@ function validateLightingManifest(
     ambientIntensity: lighting.ambientIntensity,
     ambientOcclusion: rawAo ? normalizeAmbientOcclusion(rawAo) : undefined,
     fog: lighting.fog ? normalizeFog(lighting.fog) : { ...DEFAULT_FOG },
+    background,
     lights
   };
 }
@@ -1984,6 +1995,7 @@ function encodeInternal(
       ambientIntensity: document.ambientIntensity,
       ambientOcclusion: { ...document.ambientOcclusion },
       fog: { ...document.fog },
+      background: { ...document.background },
       lights: document.lights.map((light) => light.snapshot())
     },
     ...(textureManifest ? { textures: textureManifest.manifest } : {}),
@@ -2590,6 +2602,9 @@ export function decodeLpoly(bytes: Uint8Array): DecodedProject {
       ? { ...lighting.ambientOcclusion }
       : { ...DEFAULT_AMBIENT_OCCLUSION };
     document.fog = lighting.fog ? { ...lighting.fog } : { ...DEFAULT_FOG };
+    document.background = lighting.background
+      ? normalizeSceneBackground(lighting.background)
+      : { ...DEFAULT_SCENE_BACKGROUND };
     for (const snapshot of lighting.lights) {
       document.insertLight(
         SceneLight.fromSnapshot({

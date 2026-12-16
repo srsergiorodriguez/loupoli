@@ -2,6 +2,7 @@ import type { JournalPatch } from '../../project/journal';
 import type { SceneDocument } from '../../scene/SceneDocument';
 import type { LightSnapshot, SceneLight } from '../../scene/SceneLight';
 import type { FogSettings } from '../../render/fog';
+import type { SceneBackground } from '../../render/background';
 import type { EditorCommand } from './EditorCommand';
 
 /** Document ambient-light state. */
@@ -174,6 +175,33 @@ export class SetFogCommand implements EditorCommand {
     return {
       type: 'set-fog',
       fog: direction === 'forward' ? this.after : this.before
+    };
+  }
+}
+
+/** Replace the document's environment background configuration. */
+export class SetBackgroundCommand implements EditorCommand {
+  readonly label = 'Change background';
+  readonly estimatedBytes = 144;
+
+  constructor(
+    private readonly document: SceneDocument,
+    private readonly before: SceneBackground,
+    private readonly after: SceneBackground
+  ) {}
+
+  execute(): void {
+    this.document.background = { ...this.after };
+  }
+
+  undo(): void {
+    this.document.background = { ...this.before };
+  }
+
+  journalPatch(direction: 'forward' | 'backward'): JournalPatch {
+    return {
+      type: 'set-background',
+      background: direction === 'forward' ? this.after : this.before
     };
   }
 }

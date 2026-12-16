@@ -143,6 +143,22 @@ describe('.lpoli', () => {
     expect(decoded.document.fog).toEqual(document.fog);
   });
 
+  it('round-trips the document environment background', () => {
+    const document = makeDocument();
+    document.background = {
+      mode: 'skybox',
+      solid: '#101010',
+      gradientTop: '#203040',
+      gradientBottom: '#506070',
+      skyTop: '#4f8fd0',
+      skyHorizon: '#f2ddb8',
+      skyGround: '#7fa28a',
+      cloudCoverage: 0.55
+    };
+    const decoded = decodeLpoly(encodeLpoly(document, SETTINGS));
+    expect(decoded.document.background).toEqual(document.background);
+  });
+
   it('round-trips reference image planes and their texture role', () => {
     const document = makeDocument();
     const node = new MeshNode(

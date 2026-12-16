@@ -3,6 +3,7 @@
   import ExportModelDialog from '../Panels/ExportModelDialog.svelte';
   import ExportObjFramesDialog from '../Panels/ExportObjFramesDialog.svelte';
   import ObjImportDialog from '../Panels/ObjImportDialog.svelte';
+  import RecipeImportDialog from '../Panels/RecipeImportDialog.svelte';
   import type { EditorSession } from '../../editor/EditorSession.svelte';
   import type { ModelExportFormat } from '../../io/exportOptions';
   import type { ObjExportScope } from '../../io/obj';
@@ -37,6 +38,7 @@
   let objFramesAtlasSize = $state<TextureAtlasSize>('auto');
   let objFramesObjUnit = $state<LengthUnit>('m');
   let recipeInput: HTMLInputElement;
+  let pendingRecipeReplacement = $state<File | null>(null);
 
   const objFramesHasTexture = $derived(
     objFramesScope === 'active'
@@ -106,6 +108,28 @@
     const input = event.currentTarget as HTMLInputElement;
     const file = input.files?.[0] ?? null;
     input.value = '';
+    if (!file) {
+      return;
+    }
+    if (file.size <= 25_000_000) {
+      try {
+        const parsed = JSON.parse(await file.text()) as {
+          version?: unknown;
+        };
+        if (parsed.version === 2) {
+          pendingRecipeReplacement = file;
+          return;
+        }
+      } catch {
+        // The runtime reports malformed JSON with the same project error path.
+      }
+    }
+    await session.importSceneRecipeFile(file);
+  }
+
+  async function replaceSceneFromRecipe(): Promise<void> {
+    const file = pendingRecipeReplacement;
+    pendingRecipeReplacement = null;
     if (file) {
       await session.importSceneRecipeFile(file);
     }
@@ -155,6 +179,12 @@
       icon: 'save' as const,
       disabled: session.snapshot.fileBusy || nodes.length === 0,
       onSelect: () => (exportFormat = 'glb')
+    },
+    {
+      label: 'Export scene recipe…',
+      icon: 'save' as const,
+      disabled: session.snapshot.fileBusy,
+      onSelect: () => void session.exportSceneRecipe()
     }
   ]);
 </script>
@@ -234,5 +264,13 @@
     onObjUnitChange={(unit) => (objFramesObjUnit = unit)}
     onCancel={() => (objFramesOpen = false)}
     onExport={() => void submitObjFramesExport()}
+  />
+{/if}
+
+{#if pendingRecipeReplacement}
+  <RecipeImportDialog
+    fileName={pendingRecipeReplacement.name}
+    onCancel={() => (pendingRecipeReplacement = null)}
+    onConfirm={() => void replaceSceneFromRecipe()}
   />
 {/if}

@@ -32,6 +32,7 @@ import {
   CreateLightCommand,
   DeleteLightCommand,
   SetAmbientLightCommand,
+  SetBackgroundCommand,
   SetFogCommand,
   UpdateLightCommand
 } from './LightCommands';
@@ -630,6 +631,24 @@ describe('scene commands and journal', () => {
     expect(replay.fog).toEqual(fogAfter);
     history.undo();
     expect(document.fog).toEqual(fogBefore);
+    const backgroundBefore = { ...document.background };
+    const backgroundAfter = {
+      ...backgroundBefore,
+      mode: 'gradient' as const,
+      gradientTop: '#203040',
+      gradientBottom: '#a0b0c0'
+    };
+    const background = new SetBackgroundCommand(
+      document,
+      backgroundBefore,
+      backgroundAfter
+    );
+    history.execute(background);
+    expect(document.background).toEqual(backgroundAfter);
+    applyJournalPatch(replay, background.journalPatch('forward'));
+    expect(replay.background).toEqual(backgroundAfter);
+    history.undo();
+    expect(document.background).toEqual(backgroundBefore);
   });
 
   it('creates, edits, deletes, and replays cameras', () => {

@@ -1,3 +1,5 @@
+import type { SceneBackground } from './background';
+
 /** Shading choices available to the Render workspace. */
 export type RenderShading = 'lit' | 'texture' | 'solid';
 
@@ -25,5 +27,5 @@ export interface RenderStillOptions {
   readonly shadowMode?: RenderShadowMode;
   readonly camera: RenderCameraPose;
   readonly transparent: boolean;
-  readonly backgroundColor: string;
+  readonly background: SceneBackground;
 }

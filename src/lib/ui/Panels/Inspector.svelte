@@ -2558,12 +2558,9 @@
             session.updateRenderSettings({ renderTransparent: value })}
         />
         {#if !session.snapshot.renderTransparent}
-          <ColorField
-            label="Background"
-            value={session.snapshot.renderBackground}
-            onChange={(value) =>
-              session.updateRenderSettings({ renderBackground: value })}
-          />
+          <p class="texture-note">
+            Background and skybox are controlled in Environment.
+          </p>
         {/if}
         {#if !activeCamera}
           <p class="texture-note">
@@ -2622,15 +2619,78 @@
     {#snippet environmentSection()}
 <InspectorSection
       title="Environment"
-      meta={session.snapshot.fog.enabled
-        ? session.snapshot.fog.mode === 'exp2'
-          ? 'Exponential fog'
-          : 'Linear fog'
-        : 'No fog'}
+      meta={session.snapshot.background.mode === 'solid'
+        ? 'Solid background'
+        : session.snapshot.background.mode === 'gradient'
+          ? 'Gradient background'
+          : 'PSX/N64 skybox'}
       open={sections.environment}
       onToggle={(open) => setSection('environment', open)}
     >
       <div class="module-body">
+        <SelectField
+          label="Background"
+          value={session.snapshot.background.mode}
+          options={[
+            { value: 'solid', label: 'Solid' },
+            { value: 'gradient', label: 'Gradient' },
+            { value: 'skybox', label: 'PSX/N64 skybox' }
+          ]}
+          onChange={(value) =>
+            session.setBackground({
+              mode: value as 'solid' | 'gradient' | 'skybox'
+            })}
+        />
+        {#if session.snapshot.background.mode === 'solid'}
+          <ColorField
+            label="Color"
+            value={session.snapshot.background.solid}
+            onChange={(value) => session.setBackground({ solid: value })}
+          />
+        {:else if session.snapshot.background.mode === 'gradient'}
+          <ColorField
+            label="Top"
+            value={session.snapshot.background.gradientTop}
+            onChange={(value) =>
+              session.setBackground({ gradientTop: value })}
+          />
+          <ColorField
+            label="Bottom"
+            value={session.snapshot.background.gradientBottom}
+            onChange={(value) =>
+              session.setBackground({ gradientBottom: value })}
+          />
+        {:else}
+          <ColorField
+            label="Sky top"
+            value={session.snapshot.background.skyTop}
+            onChange={(value) => session.setBackground({ skyTop: value })}
+          />
+          <ColorField
+            label="Horizon"
+            value={session.snapshot.background.skyHorizon}
+            onChange={(value) =>
+              session.setBackground({ skyHorizon: value })}
+          />
+          <ColorField
+            label="Ground"
+            value={session.snapshot.background.skyGround}
+            onChange={(value) => session.setBackground({ skyGround: value })}
+          />
+          <SliderField
+            label="Clouds"
+            value={session.snapshot.background.cloudCoverage}
+            min={0}
+            max={1}
+            step={0.01}
+            precision={2}
+            onChange={(value) =>
+              session.setBackground({ cloudCoverage: value })}
+          />
+          <p class="texture-note">
+            Low-resolution, nearest-sampled sky with PSX-style color banding.
+          </p>
+        {/if}
         <Switch
           label="Fog"
           description="Affects viewport and final output."

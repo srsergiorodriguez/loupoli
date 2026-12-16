@@ -155,12 +155,13 @@ export const DOCUMENTATION: readonly DocumentationPage[] = [
         heading: 'Primitive creation and scene recipes',
         paragraphs: [
           'Choose a primitive kind in Scene and press Add to open a non-modal floating builder. QuadSphere, Cube, Cylinder, Grid, Cone, Torus, Disc, Wedge, and Pyramid each expose their catalog parameters: dimensions, radii, segments, and subdivisions. While you type or drag a value, before the field commits, a preview object updates in the live viewport at the origin where the object will be created. The viewport stays interactive, so you can orbit and inspect the preview against the existing project; its faint x-ray tint and accent edges show through existing geometry and Frame preview reframes it on request. The preview is not part of the scene, history, or autosave. Cancel removes it; Add primitive commits an ordinary editable object with default seams and an initial UV layout, and dimensions and topology remain normal editing state afterward.',
-          'Import / Export → Import scene recipe reads a versioned JSON description of native mesh objects, including primitive parameters, position, rotation in degrees, scale, material colors, shading, visibility, and modifiers. A recipe appends to the current scene as one undoable transaction; use New Project first for a clean recipe scene. Version 1 builds geometry only, not textures, lights, cameras, or animation. See docs/SCENE_RECIPES.md for the schema, catalog limits, and development automation API.'
+          'Import / Export → Import scene recipe reads a versioned JSON description. Version 1 appends native mesh objects as one undoable transaction; it includes primitive parameters, transforms, material colors, shading, visibility, and modifiers, but no textures, lights, cameras, groups, or animation. Version 2 is a complete static scene snapshot: after confirmation it replaces the current scene with exact mesh topology, embedded texture layers, groups, cameras, lights, and the Environment, and starts a new autosave baseline. Export scene recipe writes the current document as version 2. Export refuses animation, shape keys, Mesh Motion, rigged assets, audio, or annotations instead of dropping them. See docs/SCENE_RECIPES.md for both schemas, limits, and the development automation API.'
         ],
         controls: [
           'Scene primitive selector → Add…: open the floating builder and update the viewport preview',
           'Floating builder → Frame preview: frame the transient preview without committing',
-          'Import / Export → Import scene recipe…: append native objects from versioned JSON',
+          'Import / Export → Import scene recipe…: append v1 recipes or replace with a v2 scene recipe',
+          'Import / Export → Export scene recipe…: write the complete supported scene as v2 JSON',
           'Scene recipe rotation values are XYZ degrees; lengths are metres'
         ]
       },
@@ -301,12 +302,16 @@ export const DOCUMENTATION: readonly DocumentationPage[] = [
         ]
       },
       {
-        heading: 'Environment fog',
+        heading: 'Environment background and fog',
         paragraphs: [
-          'The Environment section is shared by Light and Render. Fog is a scene property, not a post effect: it is evaluated from camera distance, affects the interactive viewport, and is included in stills, frame sequences, and video. Linear fog uses Near and Far distances; Exponential fog uses a density. Editor overlays, reference planes, and annotations remain clear.',
-          'The PS1/Texture shader receives the same fog values as the Lit and Solid material paths. Ray traced final renders apply fog once after the per-light passes, using the camera hit distance, so the fog is not multiplied by the number of lights.'
+          'The Environment section is shared by Light and Render. Background is document data: Solid fills the view with one color, Gradient blends top to bottom in screen space, and PSX/N64 skybox uses a low-resolution, nearest-sampled generated sky with adjustable sky, horizon, and ground colors plus cloud density. The skybox has no image assets and uses five-bit color banding. It is visible in the viewport, render preview, stills, sequences, and video; Transparent background remains a clean-render override.',
+          'Fog is also a scene property, not a post effect: it is evaluated from camera distance and affects the viewport, preview, stills, sequences, and video. Linear fog uses Near and Far distances; Exponential fog uses a density. Editor overlays, reference planes, and annotations remain clear. The PS1/Texture shader receives the same fog values as the Lit and Solid material paths. Ray traced final renders sample the background per camera ray and apply fog once after the per-light passes.'
         ],
         controls: [
+          'Background: Solid, Gradient, or PSX/N64 skybox',
+          'Color / Top / Bottom: solid or screen-space gradient colors',
+          'Sky top / Horizon / Ground: world-space skybox colors',
+          'Clouds: procedural sky cloud density (0–1)',
           'Fog: enable scene fog',
           'Color: fog and distance haze color',
           'Mode: Linear with Near/Far, or Exponential with Density',

@@ -204,6 +204,10 @@ export type JournalPatch =
       readonly fog: import('../render/fog').FogSettings;
     }
   | {
+      readonly type: 'set-background';
+      readonly background: import('../render/background').SceneBackground;
+    }
+  | {
       readonly type: 'insert-camera';
       readonly index: number;
       readonly camera: CameraSnapshot;
@@ -507,6 +511,10 @@ export function applyJournalPatch(
       document.fog = { ...patch.fog };
       return;
     }
+    case 'set-background': {
+      document.background = { ...patch.background };
+      return;
+    }
     case 'insert-camera': {
       document.insertCamera(SceneCamera.fromSnapshot(patch.camera), patch.index);
       return;
@@ -616,6 +624,9 @@ export function journalPatchBytes(patch: JournalPatch): number {
   }
   if (patch.type === 'set-fog') {
     return 96;
+  }
+  if (patch.type === 'set-background') {
+    return 144;
   }
   if (
     patch.type === 'insert-camera' ||

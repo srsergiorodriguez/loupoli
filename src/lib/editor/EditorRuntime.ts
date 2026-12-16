@@ -119,7 +119,10 @@ import {
   type TextureBlendMode,
   type TextureLayerPattern
 } from '../texture/TextureAsset';
-import { TextureLibrary } from '../texture/TextureLibrary';
+import {
+  TextureLibrary,
+  type TextureAssetRecord
+} from '../texture/TextureLibrary';
 import { rotateUv, scaleUv, uvMedian, uvScaleFactor } from '../uv/uvTransform';
 import {
   pickUvGizmoHandle,
@@ -251,6 +254,14 @@ import {
   type SceneRecipe,
   type SceneRecipeApplication
 } from '../io/sceneRecipe';
+import { base64ToBytes } from '../io/base64';
+import {
+  buildSceneRecipeV2Document,
+  exportSceneRecipeV2,
+  parseSceneRecipeV2,
+  SCENE_RECIPE_VERSION_V2,
+  type SceneRecipeV2
+} from '../io/sceneRecipeV2';
 import { buildExportAtlas, type ExportAtlasResult } from '../texture/exportAtlas';
 import type { ModelExportOptions } from '../io/exportOptions';
 import { SetAnimationCommand } from './commands/AnimationCommands';
@@ -348,9 +359,15 @@ import {
   SetAmbientLightCommand,
   UpdateLightCommand,
   SetAmbientOcclusionCommand,
+  SetBackgroundCommand,
   SetFogCommand,
   type AmbientLightSnapshot
 } from './commands/LightCommands';
+import {
+  backgroundFallbackColor,
+  normalizeSceneBackground,
+  type SceneBackground
+} from '../render/background';
 import { SceneLight, type LightKind, type LightSnapshot } from '../scene/SceneLight';
 import { SceneCamera, type CameraSnapshot } from '../scene/SceneCamera';
 import {
@@ -716,6 +733,7 @@ interface EditorRuntimeOptions {
 
 /** Persisted user preference for background autosave. */
 const AUTOSAVE_ENABLED_KEY = 'loupoli-autosave-enabled';
+const MAX_SCENE_RECIPE_BYTES = 25_000_000;
 
 const DEFAULT_WORKSPACE_SHADING: Readonly<Record<Workspace, ShadingMode>> = {
   model: 'texture-wire',
@@ -1018,7 +1036,6 @@ export class EditorRuntime {
   private renderShadowMode: RenderShadowMode = 'pcf';
   private nativeMp4 = false;
   private renderTransparent = false;
-  private renderBackground = '#121214';
   private animationFrame = 0;
   private animationPlaying = false;
   private animationLoop = true;
@@ -1423,6 +1440,7 @@ export class EditorRuntime {
       ambientIntensity: this.document.ambientIntensity,
       ambientOcclusion: { ...this.document.ambientOcclusion },
       fog: { ...this.document.fog },
+      background: { ...this.document.background },
       groups: this.document.groupSummaries(),
       selectedNodeIds: [...this.selectedNodeIds],
       additiveNodeSelection: this.additiveNodeSelection,
@@ -1456,7 +1474,6 @@ export class EditorRuntime {
       renderShadowMode: this.renderShadowMode,
       nativeMp4Available: this.nativeMp4,
       renderTransparent: this.renderTransparent,
-      renderBackground: this.renderBackground,
       renderPreviewSplit: this.renderPreviewSplit,
       renderPreviewRevision: this.renderPreviewRevision,
       animationFrame: this.animationFrame,
@@ -3297,6 +3314,7 @@ export class EditorRuntime {
     this.document.ambientIntensity = fresh.ambientIntensity;
     this.document.ambientOcclusion = { ...fresh.ambientOcclusion };
     this.document.fog = { ...fresh.fog };
+    this.document.background = { ...fresh.background };
     this.projectName = 'Untitled';
     this.lengthUnit = DEFAULT_LENGTH_UNIT;
     this.pendingObjImportFile = null;
@@ -8436,7 +8454,6 @@ export class EditorRuntime {
       renderShading: RenderShading;
       renderShadowMode: RenderShadowMode;
       renderTransparent: boolean;
-      renderBackground: string;
       renderKind: 'still' | 'sequence' | 'webm' | 'mp4';
       renderStartFrame: number;
       renderEndFrame: number;
@@ -8478,9 +8495,6 @@ export class EditorRuntime {
     }
     if (patch.renderTransparent !== undefined) {
       this.renderTransparent = patch.renderTransparent;
-    }
-    if (patch.renderBackground !== undefined) {
-      this.renderBackground = patch.renderBackground;
     }
     if (patch.renderKind !== undefined) {
       this.renderKind = patch.renderKind;
@@ -8559,7 +8573,7 @@ export class EditorRuntime {
         shadowMode: this.renderShadowMode,
         camera: view,
         transparent: this.renderTransparent,
-        backgroundColor: this.renderBackground
+        background: this.document.background
       }, true);
       await this.saveRenderImage(image, 'render');
     } catch (error) {
@@ -8596,7 +8610,7 @@ export class EditorRuntime {
             orthoScale: view.orthoScale
           },
           transparent: this.renderTransparent,
-          backgroundColor: this.renderBackground
+          background: this.document.background
         },
         true
       );
@@ -8623,7 +8637,7 @@ export class EditorRuntime {
       this.renderUpscale,
       {
         transparent: this.renderTransparent,
-        background: this.renderBackground
+        background: backgroundFallbackColor(this.document.background)
       }
     );
     const bytes = await canvasToPng(canvas);
@@ -11243,7 +11257,7 @@ export class EditorRuntime {
         shadowMode: 'pcf',
         camera: view,
         transparent: this.renderTransparent,
-        backgroundColor: this.renderBackground
+        background: this.document.background
       });
     } catch {
       return;
@@ -11267,7 +11281,7 @@ export class EditorRuntime {
       height
     );
     if (!this.renderTransparent) {
-      context.fillStyle = this.renderBackground;
+      context.fillStyle = backgroundFallbackColor(this.document.background);
       context.fillRect(
         outputFrame.x,
         outputFrame.y,
@@ -11372,7 +11386,7 @@ export class EditorRuntime {
           shadowMode: this.renderShadowMode,
           camera: view,
           transparent: this.renderTransparent,
-          backgroundColor: this.renderBackground
+          background: this.document.background
         }, frame === start);
         const canvas = upscaleRenderImage(
           image,
@@ -11381,7 +11395,7 @@ export class EditorRuntime {
           this.renderUpscale,
           {
             transparent: this.renderTransparent,
-            background: this.renderBackground
+            background: backgroundFallbackColor(this.document.background)
           }
         );
         frames.push({
@@ -11603,7 +11617,7 @@ export class EditorRuntime {
           shadowMode: this.renderShadowMode,
           camera: pose,
           transparent: false,
-          backgroundColor: this.renderBackground
+          background: this.document.background
         }, frame === start);
         const frameCanvas = upscaleRenderImage(
           image,
@@ -11612,7 +11626,7 @@ export class EditorRuntime {
           this.renderUpscale,
           {
             transparent: this.renderTransparent,
-            background: this.renderBackground
+            background: backgroundFallbackColor(this.document.background)
           }
         );
         const frameBytes = await canvasToJpeg(frameCanvas, 0.95);
@@ -11872,7 +11886,7 @@ export class EditorRuntime {
           shadowMode: this.renderShadowMode,
           camera: pose,
           transparent: false,
-          backgroundColor: this.renderBackground
+          background: this.document.background
         }, frame === start);
         const canvas = upscaleRenderImage(
           image,
@@ -11881,7 +11895,7 @@ export class EditorRuntime {
           this.renderUpscale,
           {
             transparent: false,
-            background: this.renderBackground
+            background: backgroundFallbackColor(this.document.background)
           }
         );
         await appendNativeMp4(session, await canvasToJpeg(canvas));
@@ -13474,6 +13488,20 @@ export class EditorRuntime {
     this.publish();
   }
 
+  /** Update the document's environment background as one undoable edit. */
+  setBackground(patch: Partial<SceneBackground>): void {
+    const before = { ...this.document.background };
+    const after = normalizeSceneBackground({ ...before, ...patch });
+    if (JSON.stringify(before) === JSON.stringify(after)) {
+      return;
+    }
+    this.history.execute(
+      new SetBackgroundCommand(this.document, before, after)
+    );
+    this.renderer.setEnvironmentBackground(this.document.background);
+    this.publish();
+  }
+
   private setAmbientLighting(after: AmbientLightSnapshot): void {
     const before: AmbientLightSnapshot = {
       color: this.document.ambientColor,
@@ -13944,10 +13972,40 @@ export class EditorRuntime {
   }
 
   /**
-   * Validate one scene recipe, append its native mesh objects as one undoable
-   * transaction, and select the final object for immediate inspection.
+   * Validate one scene recipe.
+   *
+   * Version 1 recipes append native mesh objects as one undoable transaction.
+   * Version 2 recipes are complete scene snapshots and replace the document.
    */
-  applySceneRecipe(
+  async applySceneRecipe(
+    input: unknown,
+    sourceName = ''
+  ): Promise<SceneRecipeApplication | null> {
+    if (this.meshPoseEdit || this.shapeEdit) {
+      this.notify(
+        'warning',
+        'Scene recipe blocked',
+        'Finish the active mesh or shape edit first.'
+      );
+      return null;
+    }
+    if (
+      typeof input === 'object' &&
+      input !== null &&
+      (input as { version?: unknown }).version === SCENE_RECIPE_VERSION_V2
+    ) {
+      return this.applySceneRecipeV2(input, sourceName);
+    }
+    return this.applySceneRecipeV1(input, sourceName);
+  }
+
+  /**
+   * Synchronous v1 entry retained for the stable automation API.
+   *
+   * Version 2 recipes need texture decoding and are applied through the async
+   * import path instead.
+   */
+  applySceneRecipeSync(
     input: unknown,
     sourceName = ''
   ): SceneRecipeApplication | null {
@@ -13959,6 +14017,26 @@ export class EditorRuntime {
       );
       return null;
     }
+    if (
+      typeof input === 'object' &&
+      input !== null &&
+      (input as { version?: unknown }).version === SCENE_RECIPE_VERSION_V2
+    ) {
+      this.notify(
+        'warning',
+        'Scene recipe needs async import',
+        'Version 2 recipes decode embedded textures and must be applied asynchronously.'
+      );
+      return null;
+    }
+    return this.applySceneRecipeV1(input, sourceName);
+  }
+
+  /** Append one validated v1 recipe as one undoable transaction. */
+  private applySceneRecipeV1(
+    input: unknown,
+    sourceName: string
+  ): SceneRecipeApplication | null {
     let recipe: SceneRecipe;
     let nodes: MeshNode[];
     try {
@@ -14002,6 +14080,120 @@ export class EditorRuntime {
     };
   }
 
+  /**
+   * Load one complete v2 scene recipe, replacing the document on success.
+   *
+   * Texture PNGs decode before the scene replacement, and autosave starts a new
+   * checkpoint once the new document and texture library are installed.
+   */
+  private async applySceneRecipeV2(
+    input: unknown,
+    sourceName: string
+  ): Promise<SceneRecipeApplication | null> {
+    if (this.recoveryAvailable) {
+      this.notify(
+        'warning',
+        'Scene recipe blocked',
+        'Recover or discard the available autosave before replacing the scene.'
+      );
+      return null;
+    }
+    let recipe: SceneRecipeV2;
+    let document: SceneDocument;
+    let textureRecords: TextureAssetRecord[];
+    try {
+      recipe = parseSceneRecipeV2(input);
+      document = buildSceneRecipeV2Document(recipe);
+      textureRecords = recipe.textures.map((texture) => ({
+        id: texture.id,
+        name: texture.name,
+        width: texture.width,
+        height: texture.height,
+        filter: texture.filter,
+        alphaMode: texture.alphaMode,
+        role: texture.role,
+        activeId: texture.active,
+        layers: texture.layers.map((layer) => ({
+          id: layer.id,
+          name: layer.name,
+          visible: layer.visible,
+          opacity: layer.opacity,
+          color: layer.color,
+          pattern: layer.pattern,
+          blendMode: layer.blendMode,
+          kind: layer.kind,
+          role: layer.role,
+          effect: layer.effect ?? null,
+          png: base64ToBytes(layer.png)
+        }))
+      }));
+    } catch (error) {
+      this.notify(
+        'error',
+        'Scene recipe failed',
+        this.errorMessage(error)
+      );
+      return null;
+    }
+    try {
+      await this.textureLibrary.importRecords(textureRecords);
+      this.applyLoadedDocument(
+        {
+          document,
+          settings: this.getSettings()
+        },
+        recipe.name,
+        true
+      );
+      const active = this.textureLibrary.get(
+        this.getActiveNode()?.textureId ?? null
+      );
+      const modelAsset =
+        active && (active.role ?? 'model') === 'model'
+          ? active.id
+          : this.textureLibrary
+              .summaries()
+              .find((asset) => (asset.role ?? 'model') === 'model')?.id ?? null;
+      if (modelAsset) {
+        this.textureLibrary.setActive(modelAsset);
+      }
+      this.renderer.refreshTexture();
+    } catch (error) {
+      this.notify(
+        'error',
+        'Scene recipe failed',
+        this.errorMessage(error)
+      );
+      return null;
+    }
+    try {
+      this.recovered = false;
+      this.recoveryAvailable = false;
+      this.recoveryUpdatedAt = null;
+      this.pendingRecovery = null;
+      await this.autosave.clear();
+      const checkpoint = await this.makeCheckpoint();
+      await this.autosave.start(checkpoint.bytes, checkpoint.settings);
+    } catch (error) {
+      this.autosaveError = this.errorMessage(error);
+      this.autosaveStatus = 'error';
+    }
+    this.notify(
+      'success',
+      'Scene recipe loaded',
+      `${this.document.nodes.length} object${this.document.nodes.length === 1 ? '' : 's'} · ${recipe.name}${sourceName ? ` · ${sourceName}` : ''}`
+    );
+    this.publish();
+    return {
+      recipe: recipe.name,
+      objects: this.document.nodes.map((node) => ({
+        id: node.id,
+        name: node.name,
+        primitive: node.primitive
+      }))
+    };
+  }
+
   /** Read a JSON recipe file and append its objects to the open scene. */
   async importSceneRecipeFile(file: File): Promise<void> {
     if (this.fileBusy) {
@@ -14011,8 +14203,8 @@ export class EditorRuntime {
     this.projectError = null;
     this.publish();
     try {
-      if (file.size > 5_000_000) {
-        throw new Error('Scene recipe file is larger than 5 MB.');
+      if (file.size > MAX_SCENE_RECIPE_BYTES) {
+        throw new Error('Scene recipe file is larger than 25 MB.');
       }
       const text = await file.text();
       let input: unknown;
@@ -14021,11 +14213,70 @@ export class EditorRuntime {
       } catch {
         throw new Error('File is not valid JSON.');
       }
-      this.applySceneRecipe(input, file.name);
+      await this.applySceneRecipe(input, file.name);
     } catch (error) {
       const message = this.errorMessage(error);
       this.projectError = message;
       this.notify('error', 'Scene recipe failed', message);
+    } finally {
+      this.fileBusy = false;
+      this.publish();
+    }
+  }
+
+  /** Export the complete scene as a self-contained v2 scene recipe JSON file. */
+  async exportSceneRecipe(): Promise<void> {
+    if (this.fileBusy) {
+      return;
+    }
+    if (this.meshPoseEdit || this.shapeEdit) {
+      this.notify(
+        'warning',
+        'Scene recipe export blocked',
+        'Finish the active mesh or shape edit first.'
+      );
+      return;
+    }
+    this.fileBusy = true;
+    this.projectError = null;
+    this.publish();
+    try {
+      const textures = await this.textureLibrary.exportRecords();
+      const recipe = exportSceneRecipeV2(
+        this.document,
+        textures,
+        this.projectName
+      );
+      const bytes = new TextEncoder().encode(JSON.stringify(recipe, null, 2));
+      if (bytes.byteLength > MAX_SCENE_RECIPE_BYTES) {
+        throw new Error(
+          'The exported scene recipe would exceed the 25 MB import limit. Reduce texture size or split the scene.'
+        );
+      }
+      const baseName =
+        this.projectName
+          .replace(/\.(lpoli|lpoly)$/i, '')
+          .trim()
+          .replace(/[\\/:*?"<>|]+/g, '-') || 'scene';
+      const saved = await saveBinaryFile(
+        bytes,
+        `${baseName}.scene-recipe`,
+        'json',
+        'Scene recipe'
+      );
+      if (saved) {
+        this.notify(
+          'success',
+          'Scene recipe exported',
+          `${this.document.nodes.length} object${this.document.nodes.length === 1 ? '' : 's'} · ${recipe.name}`
+        );
+      }
+    } catch (error) {
+      this.notify(
+        'error',
+        'Scene recipe export failed',
+        this.errorMessage(error)
+      );
     } finally {
       this.fileBusy = false;
       this.publish();
@@ -19980,6 +20231,7 @@ export class EditorRuntime {
     );
     this.renderer.setAmbientOcclusion(this.document.ambientOcclusion);
     this.renderer.setFog(this.document.fog);
+    this.renderer.setEnvironmentBackground(this.document.background);
     this.renderer.syncScene(
       [...this.document.nodes, ...this.prefabProxyNodesForScene()],
       this.document.groups,
@@ -20124,13 +20376,19 @@ export class EditorRuntime {
     this.publish();
   }
 
-  private applyLoadedDocument(decoded: DecodedProject, name: string): void {
+  private applyLoadedDocument(
+    decoded: DecodedProject,
+    name: string,
+    preserveTextures = false
+  ): void {
     this.disposePaintSelection();
     this.clearPaintCloneSource(false);
     this.paintSelectionMode = null;
     this.paintSelectionOverlayCache = null;
     this.renderer.clearAllTextureMaterials();
-    this.textureLibrary.reset(512);
+    if (!preserveTextures) {
+      this.textureLibrary.reset(512);
+    }
     this.document.replaceRigAssets(decoded.document.rigAssets);
     this.document.replaceNodes(decoded.document.nodes);
     this.document.replaceGroups(decoded.document.groups);
@@ -20150,6 +20408,7 @@ export class EditorRuntime {
     this.document.ambientIntensity = decoded.document.ambientIntensity;
     this.document.ambientOcclusion = { ...decoded.document.ambientOcclusion };
     this.document.fog = { ...decoded.document.fog };
+    this.document.background = { ...decoded.document.background };
     this.projectName = name;
     this.lengthUnit = normalizeLengthUnit(decoded.settings.lengthUnit);
     this.pendingObjImportFile = null;

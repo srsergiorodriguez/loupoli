@@ -4,12 +4,15 @@ import {
   Box3,
   BufferAttribute,
   BufferGeometry,
+  CanvasTexture,
+  ClampToEdgeWrapping,
   Color,
   DirectionalLight,
   DoubleSide,
   Fog,
   FogExp2,
   FrontSide,
+  EquirectangularReflectionMapping,
   Group as ThreeGroup,
   KeepStencilOp,
   LineBasicMaterial,
@@ -17,6 +20,7 @@ import {
   Matrix4,
   Mesh,
   MeshBasicMaterial,
+  NearestFilter,
   Object3D,
   PCFShadowMap,
   OrthographicCamera,
@@ -30,10 +34,12 @@ import {
   Raycaster,
   Scene,
   SRGBColorSpace,
+  LinearFilter,
+  RepeatWrapping,
+  Texture,
   type Ray,
   ShaderMaterial,
   type Material,
-  type Texture,
   Vector2,
   Vector3,
   WebGLRenderer,
@@ -97,6 +103,15 @@ import {
   type ViewportMaterials
 } from './materials';
 import { DEFAULT_FOG, fogAmount, type FogSettings } from './fog';
+import {
+  backgroundFallbackColor,
+  buildSkyboxImage,
+  hexToRgbBytes,
+  sampleGradientScreen,
+  sampleSkyboxImage,
+  sceneBackgroundKey,
+  type SceneBackground
+} from './background';
 
 /** Screen-space radius, in CSS pixels, used for topology picking. */
 export const PICK_RADIUS_CSS = 16;
@@ -153,6 +168,8 @@ export class ViewportRenderer {
   private readonly grid: ViewportGrid;
   private readonly materials: ViewportMaterials;
   private fog: FogSettings = { ...DEFAULT_FOG };
+  private environmentBackgroundKey = '';
+  private environmentBackgroundTexture: Texture | null = null;
   private ps1Snap = false;
   private ps1Affine = false;
   private ps1Resolution: readonly [number, number] = [320, 240];
@@ -1189,6 +1206,15 @@ export class ViewportRenderer {
   renderStill(options: RenderStillOptions): ImageData {
     const width = Math.max(1, Math.min(4096, Math.round(options.width)));
     const height = Math.max(1, Math.min(4096, Math.round(options.height)));
+    if (
+      this.environmentBackgroundKey !== sceneBackgroundKey(options.background)
+    ) {
+      this.setEnvironmentBackground(options.background);
+    }
+    const previousBackground = this.scene.background;
+    const previousBackgroundRotation = this.scene.backgroundRotation.clone();
+    const rayTraced =
+      options.shadowMode === 'raytraced' && options.shading === 'lit';
     const previousMode = this.currentMode;
     const previousGrid = this.grid.group.visible;
     const previousGizmo = this.objectGizmo.group.visible;
@@ -1259,6 +1285,9 @@ export class ViewportRenderer {
       camera.lookAt(new Vector3(...options.camera.target));
       camera.updateMatrixWorld(true);
       this.updateAmbientOcclusionPreview(true);
+      if (options.transparent || rayTraced) {
+        this.scene.background = null;
+      }
       if (
         options.shadowMode === 'raytraced' &&
         options.shading === 'lit'
@@ -1274,7 +1303,11 @@ export class ViewportRenderer {
       this.renderer.setRenderTarget(target);
       this.renderer.setViewport(0, 0, width, height);
       this.renderer.setClearColor(
-        new Color(options.transparent ? '#000000' : options.backgroundColor),
+        new Color(
+          options.transparent
+            ? '#000000'
+            : backgroundFallbackColor(options.background)
+        ),
         options.transparent ? 0 : 1
       );
       this.renderer.clear(true, true, true);
@@ -1297,6 +1330,8 @@ export class ViewportRenderer {
         this.canvas.clientHeight
       );
       this.renderer.setClearColor(previousClear, previousClearAlpha);
+      this.scene.background = previousBackground;
+      this.scene.backgroundRotation.copy(previousBackgroundRotation);
       this.setShadingMode(previousMode);
       this.grid.group.visible = previousGrid;
       this.objectGizmo.group.visible = previousGizmo;
@@ -1454,7 +1489,29 @@ export class ViewportRenderer {
         entry.light.castShadow = savedLightShadows[index];
       });
     }
-    const background = new Color(options.backgroundColor);
+    const background = options.background;
+    const solidBackground =
+      background.mode === 'solid'
+        ? hexToRgbBytes(background.solid)
+        : null;
+    const skyBackground =
+      background.mode === 'skybox' ? buildSkyboxImage(background) : null;
+    const backgroundInverseProjection = new Matrix4();
+    const backgroundWorld = new Matrix4();
+    const backgroundCameraPosition = new Vector3();
+    const backgroundViewDirection = new Vector3();
+    const backgroundDirection = new Vector3();
+    let backgroundOrthographic = false;
+    if (skyBackground) {
+      camera.updateMatrixWorld(true);
+      backgroundInverseProjection.copy(camera.projectionMatrixInverse);
+      backgroundWorld.copy(camera.matrixWorld);
+      backgroundCameraPosition.copy(camera.position);
+      backgroundOrthographic = camera instanceof OrthographicCamera;
+      if (backgroundOrthographic) {
+        camera.getWorldDirection(backgroundViewDirection);
+      }
+    }
     const flipped = new Uint8ClampedArray(width * height * 4);
     for (let y = 0; y < height; y += 1) {
       const sourceY = height - 1 - y;
@@ -1494,9 +1551,50 @@ export class ViewportRenderer {
           }
         }
         if (!options.transparent) {
-          r += background.r * (1 - alpha);
-          g += background.g * (1 - alpha);
-          b += background.b * (1 - alpha);
+          let backgroundR: number;
+          let backgroundG: number;
+          let backgroundB: number;
+          if (solidBackground) {
+            backgroundR = srgbToLinear(solidBackground[0]);
+            backgroundG = srgbToLinear(solidBackground[1]);
+            backgroundB = srgbToLinear(solidBackground[2]);
+          } else if (background.mode === 'gradient') {
+            const [sampleR, sampleG, sampleB] = sampleGradientScreen(
+              background,
+              (y + 0.5) / height
+            );
+            backgroundR = srgbToLinear(sampleR);
+            backgroundG = srgbToLinear(sampleG);
+            backgroundB = srgbToLinear(sampleB);
+          } else {
+            if (backgroundOrthographic) {
+              backgroundDirection.copy(backgroundViewDirection);
+            } else {
+              const ndcX = ((x + 0.5) / width) * 2 - 1;
+              const ndcY = 1 - ((y + 0.5) / height) * 2;
+              backgroundDirection
+                .set(ndcX, ndcY, 1)
+                .applyMatrix4(backgroundInverseProjection)
+                .applyMatrix4(backgroundWorld)
+                .sub(backgroundCameraPosition)
+                .normalize();
+            }
+            const [sampleR, sampleG, sampleB] = sampleSkyboxImage(
+              skyBackground!,
+              // The generated sky uses Y-up source space. Convert the world
+              // Z-up direction to source space with (x, y, z) → (x, z, -y);
+              // this matches the converted Three background cube.
+              backgroundDirection.x,
+              backgroundDirection.z,
+              -backgroundDirection.y
+            );
+            backgroundR = srgbToLinear(sampleR);
+            backgroundG = srgbToLinear(sampleG);
+            backgroundB = srgbToLinear(sampleB);
+          }
+          r += backgroundR * (1 - alpha);
+          g += backgroundG * (1 - alpha);
+          b += backgroundB * (1 - alpha);
           outputAlpha = 255;
         }
         const targetOffset = targetPixel * 4;
@@ -1711,6 +1809,84 @@ export class ViewportRenderer {
     ) {
       this.schedule();
     }
+  }
+
+  /**
+   * Apply the document background to the interactive scene.
+   *
+   * Solid backgrounds use a Color; gradients use a screen-space CanvasTexture;
+   * skyboxes use a tiny nearest-filtered equirectangular CanvasTexture which
+   * Three.js converts to a cube map for world-space projection.
+   */
+  setEnvironmentBackground(background: SceneBackground): void {
+    const key = sceneBackgroundKey(background);
+    if (key === this.environmentBackgroundKey) {
+      return;
+    }
+    const previousTexture = this.environmentBackgroundTexture;
+    let next: Color | Texture;
+    if (background.mode === 'solid') {
+      next = new Color(background.solid);
+    } else {
+      const canvas = document.createElement('canvas');
+      if (background.mode === 'gradient') {
+        canvas.width = 2;
+        canvas.height = 256;
+        const context = canvas.getContext('2d');
+        if (!context) {
+          throw new Error('Unable to create the background canvas.');
+        }
+        const gradient = context.createLinearGradient(0, 0, 0, canvas.height);
+        gradient.addColorStop(0, background.gradientTop);
+        gradient.addColorStop(1, background.gradientBottom);
+        context.fillStyle = gradient;
+        context.fillRect(0, 0, canvas.width, canvas.height);
+        const texture = new CanvasTexture(canvas);
+        texture.colorSpace = SRGBColorSpace;
+        texture.minFilter = LinearFilter;
+        texture.magFilter = LinearFilter;
+        texture.generateMipmaps = false;
+        next = texture;
+      } else {
+        const image = buildSkyboxImage(background);
+        canvas.width = image.width;
+        canvas.height = image.height;
+        const context = canvas.getContext('2d');
+        if (!context) {
+          throw new Error('Unable to create the skybox canvas.');
+        }
+        const pixels = new Uint8ClampedArray(image.data.length);
+        pixels.set(image.data);
+        context.putImageData(
+          new ImageData(pixels, image.width, image.height),
+          0,
+          0
+        );
+        const texture = new CanvasTexture(canvas);
+        texture.mapping = EquirectangularReflectionMapping;
+        texture.wrapS = RepeatWrapping;
+        texture.wrapT = ClampToEdgeWrapping;
+        texture.minFilter = NearestFilter;
+        texture.magFilter = NearestFilter;
+        texture.generateMipmaps = false;
+        texture.colorSpace = SRGBColorSpace;
+        texture.needsUpdate = true;
+        next = texture;
+      }
+    }
+    this.scene.background = next;
+    this.scene.backgroundRotation.set(
+      // Three transposes the scene rotation for its cube background lookup.
+      // +90° around X therefore maps world Z-up directions to the generated
+      // Y-up equirect sky while keeping the horizon plane world-aligned.
+      background.mode === 'skybox' ? Math.PI / 2 : 0,
+      0,
+      0
+    );
+    this.environmentBackgroundKey = key;
+    this.environmentBackgroundTexture = next instanceof Texture ? next : null;
+    previousTexture?.dispose();
+    this.schedule();
   }
 
   /** Update fog uniforms on shared and per-texture PS1 materials. */
@@ -2760,6 +2936,8 @@ export class ViewportRenderer {
     this.documentLights.clear();
     disposeViewportMaterials(this.materials);
     this.cameraOrbitGizmo.dispose();
+    this.environmentBackgroundTexture?.dispose();
+    this.environmentBackgroundTexture = null;
 
     this.scene.clear();
     this.renderer.dispose();

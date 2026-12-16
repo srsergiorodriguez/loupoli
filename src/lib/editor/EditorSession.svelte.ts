@@ -19,6 +19,10 @@ import type {
   RenderEffectPreset
 } from '../render/effects';
 import { DEFAULT_FOG } from '../render/fog';
+import {
+  DEFAULT_SCENE_BACKGROUND,
+  type SceneBackground
+} from '../render/background';
 import { NEUTRAL_DEFORM } from '../animation/AnimationDeform';
 import { emptyPaintSelectionStats } from '../paint/PaintSelection';
 import type {
@@ -196,6 +200,7 @@ const INITIAL_SNAPSHOT: EditorSnapshot = {
     samples: 8
   },
   fog: { ...DEFAULT_FOG },
+  background: { ...DEFAULT_SCENE_BACKGROUND },
   bakeBusy: false,
   bakeAtlasPrompt: null,
   renderBusy: false,
@@ -215,7 +220,6 @@ const INITIAL_SNAPSHOT: EditorSnapshot = {
   renderShadowMode: 'pcf',
   nativeMp4Available: false,
   renderTransparent: false,
-  renderBackground: '#121214',
   renderPreviewSplit: 0.38,
   renderPreviewRevision: 0,
   animationFrame: 0,
@@ -1424,7 +1428,6 @@ export class EditorSession {
     renderShading: 'lit' | 'texture' | 'solid';
     renderShadowMode: 'pcf' | 'raytraced' | 'baked';
     renderTransparent: boolean;
-    renderBackground: string;
     renderKind: 'still' | 'sequence' | 'webm' | 'mp4';
     renderStartFrame: number;
     renderEndFrame: number;
@@ -1833,6 +1836,10 @@ export class EditorSession {
     this.runtime?.setFog(patch);
   }
 
+  setBackground(patch: Partial<SceneBackground>): void {
+    this.runtime?.setBackground(patch);
+  }
+
   setAmbientOcclusion(
     patch: Partial<import('../lighting/ao').AmbientOcclusionSettings>
   ): void {
@@ -1913,12 +1920,20 @@ export class EditorSession {
     this.runtime?.framePrimitivePreview();
   }
 
-  applySceneRecipe(input: unknown): SceneRecipeApplication | null {
-    return this.runtime?.applySceneRecipe(input) ?? null;
+  applySceneRecipe(input: unknown): Promise<SceneRecipeApplication | null> {
+    return this.runtime?.applySceneRecipe(input) ?? Promise.resolve(null);
+  }
+
+  applySceneRecipeSync(input: unknown): SceneRecipeApplication | null {
+    return this.runtime?.applySceneRecipeSync(input) ?? null;
   }
 
   importSceneRecipeFile(file: File): Promise<void> {
     return this.runtime?.importSceneRecipeFile(file) ?? Promise.resolve();
+  }
+
+  exportSceneRecipe(): Promise<void> {
+    return this.runtime?.exportSceneRecipe() ?? Promise.resolve();
   }
 
   setActiveNodeSurfaceShading(shading: 'flat' | 'smooth'): void {

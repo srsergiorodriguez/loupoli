@@ -481,6 +481,7 @@ export interface EditorSnapshot {
   readonly ambientIntensity: number;
   readonly ambientOcclusion: AmbientOcclusionSettings;
   readonly fog: FogSettings;
+  readonly background: import('../render/background').SceneBackground;
   readonly bakeBusy: boolean;
   readonly bakeAtlasPrompt: BakeAtlasPrompt | null;
   readonly renderBusy: boolean;
@@ -500,7 +501,6 @@ export interface EditorSnapshot {
   readonly renderShadowMode: RenderShadowMode;
   readonly nativeMp4Available: boolean;
   readonly renderTransparent: boolean;
-  readonly renderBackground: string;
   readonly renderPreviewSplit: number;
   readonly renderPreviewRevision: number;
   readonly animationFrame: number;

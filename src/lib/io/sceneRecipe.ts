@@ -83,7 +83,8 @@ function rejectUnknownKeys(
   }
 }
 
-function readName(
+/** Validate an optional recipe name field. */
+export function readName(
   value: unknown,
   path: string
 ): string | null {
@@ -100,7 +101,8 @@ function readName(
   return trimmed;
 }
 
-function readVector(
+/** Validate an optional three-component numeric vector. */
+export function readVector(
   value: unknown,
   path: string,
   fallback: Vec3
@@ -121,14 +123,16 @@ function readVector(
   return [value[0] as number, value[1] as number, value[2] as number];
 }
 
-function readColor(value: unknown, path: string): string {
+/** Validate one six-digit hex color. */
+export function readColor(value: unknown, path: string): string {
   if (typeof value !== 'string' || !HEX_COLOR.test(value)) {
     fail(path, 'Expected a six-digit hex color such as "#c9f45c".');
   }
   return value.toLowerCase();
 }
 
-function readPalette(value: unknown, path: string): readonly string[] {
+/** Validate a non-empty list of material palette colors. */
+export function readPalette(value: unknown, path: string): readonly string[] {
   if (
     !Array.isArray(value) ||
     value.length === 0 ||
@@ -141,7 +145,8 @@ function readPalette(value: unknown, path: string): readonly string[] {
   );
 }
 
-function readModifiers(
+/** Validate a recipe modifier stack and give each entry a fresh id. */
+export function readModifiers(
   value: unknown,
   path: string
 ): readonly Modifier[] {
@@ -365,7 +370,8 @@ export function parseSceneRecipe(value: unknown): SceneRecipe {
   };
 }
 
-function recipeName(
+/** Choose an unused object name from a preferred name or primitive label. */
+export function recipeName(
   preferred: string | null,
   primitive: PrimitiveKind,
   used: Set<string>

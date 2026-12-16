@@ -24,7 +24,10 @@ declare global {
       ) => { id: string; name: string } | null;
       readonly applyRecipe: (
         recipe: unknown
-      ) => SceneRecipeApplication | null;
+      ) =>
+        | SceneRecipeApplication
+        | null
+        | Promise<SceneRecipeApplication | null>;
       readonly scene: () => {
         readonly projectName: string;
         readonly activeNodeId: string | null;

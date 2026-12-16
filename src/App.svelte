@@ -144,7 +144,12 @@
           primitives: () => primitiveCatalog(),
           createPrimitive: (kind, parameters) =>
             session.createPrimitive(kind, parameters),
-          applyRecipe: (recipe) => session.applySceneRecipe(recipe),
+          applyRecipe: (recipe) =>
+            typeof recipe === 'object' &&
+            recipe !== null &&
+            (recipe as { version?: unknown }).version === 2
+              ? session.applySceneRecipe(recipe)
+              : session.applySceneRecipeSync(recipe),
           scene: () => ({
             projectName: session.snapshot.projectName,
             activeNodeId: session.snapshot.activeNodeId,
