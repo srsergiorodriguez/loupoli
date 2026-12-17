@@ -431,6 +431,7 @@ import {
   audioPeaksFromChannels
 } from '../audio/AudioAsset';
 import {
+  canReuseLpolyAsCheckpoint,
   decodeLpoly,
   encodeLpoly,
   type DecodedProject,
@@ -734,6 +735,36 @@ interface EditorRuntimeOptions {
 /** Persisted user preference for background autosave. */
 const AUTOSAVE_ENABLED_KEY = 'loupoli-autosave-enabled';
 const MAX_SCENE_RECIPE_BYTES = 25_000_000;
+
+function projectSettingsMatch(
+  left: ProjectSettings,
+  right: ProjectSettings
+): boolean {
+  if (
+    left.shading !== right.shading ||
+    left.ps1Snap !== right.ps1Snap ||
+    left.ps1Affine !== right.ps1Affine ||
+    normalizeLengthUnit(left.lengthUnit) !== normalizeLengthUnit(right.lengthUnit)
+  ) {
+    return false;
+  }
+  const leftEffects = left.renderEffects ?? [];
+  const rightEffects = right.renderEffects ?? [];
+  if (leftEffects.length !== rightEffects.length) {
+    return false;
+  }
+  const canonical = (
+    effect: NonNullable<ProjectSettings['renderEffects']>[number]
+  ): string =>
+    JSON.stringify(
+      Object.fromEntries(
+        Object.entries(effect).sort(([a], [b]) => a.localeCompare(b))
+      )
+    );
+  return leftEffects.every(
+    (effect, index) => canonical(effect) === canonical(rightEffects[index])
+  );
+}
 
 const DEFAULT_WORKSPACE_SHADING: Readonly<Record<Workspace, ShadingMode>> = {
   model: 'texture-wire',
@@ -7505,6 +7536,8 @@ export class EditorRuntime {
     if (this.selection.mode === mode) {
       return;
     }
+    const blockedBefore = this.selectionSyncIsBlocked();
+    const previousLightId = this.activeLightId;
     if (this.drag) {
       this.cancelToolPointer();
     }
@@ -7512,7 +7545,17 @@ export class EditorRuntime {
     if (mode !== 'vertex') {
       this.axisLock = null;
     }
-    this.syncScene();
+    if (
+      this.canUseSelectionFastPath(
+        this.activeNodeId,
+        previousLightId,
+        blockedBefore
+      )
+    ) {
+      this.syncSelectionScene();
+    } else {
+      this.syncScene();
+    }
     this.publish();
   }
 
@@ -7601,9 +7644,21 @@ export class EditorRuntime {
     if (this.selection.count === 0) {
       return;
     }
+    const blockedBefore = this.selectionSyncIsBlocked();
+    const previousLightId = this.activeLightId;
     const before = this.captureSelection();
     this.selection.clear();
-    this.syncScene();
+    if (
+      this.canUseSelectionFastPath(
+        this.activeNodeId,
+        previousLightId,
+        blockedBefore
+      )
+    ) {
+      this.syncSelectionScene();
+    } else {
+      this.syncScene();
+    }
     this.publish();
     this.recordSelection(before, 'Clear selection');
   }
@@ -13523,6 +13578,9 @@ export class EditorRuntime {
     if (!group) {
       return;
     }
+    const previousActiveNodeId = this.activeNodeId;
+    const previousActiveLightId = this.activeLightId;
+    const blockedBefore = this.selectionSyncIsBlocked();
     if (this.drag || this.gizmoDrag) {
       this.cancelToolPointer();
     }
@@ -13533,7 +13591,17 @@ export class EditorRuntime {
     this.selection.clear();
     this.selection.setContext(null, this.selection.mode);
     this.axisLock = null;
-    this.syncScene();
+    if (
+      this.canUseSelectionFastPath(
+        previousActiveNodeId,
+        previousActiveLightId,
+        blockedBefore
+      )
+    ) {
+      this.syncSelectionScene();
+    } else {
+      this.syncScene();
+    }
     this.publish();
   }
 
@@ -13821,6 +13889,8 @@ export class EditorRuntime {
 
   selectNode(nodeId: string, additive = false): void {
     const previousActiveNodeId = this.activeNodeId;
+    const previousActiveLightId = this.activeLightId;
+    const blockedBefore = this.selectionSyncIsBlocked();
     const candidate = this.document.getNode(nodeId);
     if (
       candidate?.rig &&
@@ -13875,7 +13945,17 @@ export class EditorRuntime {
     }
     this.selection.setContext(this.activeNodeId, this.selection.mode);
     this.syncPaintTextureToActiveNode();
-    this.syncScene();
+    if (
+      this.canUseSelectionFastPath(
+        previousActiveNodeId,
+        previousActiveLightId,
+        blockedBefore
+      )
+    ) {
+      this.syncSelectionScene();
+    } else {
+      this.syncScene();
+    }
     this.publish();
   }
 
@@ -16431,7 +16511,15 @@ export class EditorRuntime {
       this.recoveryUpdatedAt = null;
       this.pendingRecovery = null;
       await this.autosave.clear();
-      const checkpoint = await this.makeCheckpoint();
+      const currentSettings = this.getSettings();
+      // A current-format file already encodes the state we just loaded. Use
+      // its bytes as the autosave baseline instead of re-encoding every layer;
+      // older formats can migrate while decoding, so they take the full path.
+      const checkpoint =
+        canReuseLpolyAsCheckpoint(file.bytes) &&
+        projectSettingsMatch(decoded.settings, currentSettings)
+          ? { bytes: file.bytes, settings: currentSettings }
+          : await this.makeCheckpoint();
       await this.autosave.start(checkpoint.bytes, checkpoint.settings);
       this.notify('success', 'Project opened', name);
     } catch (error) {
@@ -20195,6 +20283,74 @@ export class EditorRuntime {
           height: modulator.height
         }
       : null;
+  }
+
+  /** Interaction/edit states that make a full scene reconciliation unsafe. */
+  private selectionSyncIsBlocked(): boolean {
+    return (
+      this.animationPlaying ||
+      this.shapeEdit !== null ||
+      this.meshPoseEdit !== null ||
+      this.deformPreview !== null ||
+      this.modalTransform !== null ||
+      this.drag !== null ||
+      this.gizmoDrag !== null ||
+      this.imagePlacement !== null
+    );
+  }
+
+  /** Nodes whose selection state is self-contained in their node view. */
+  private selectionNodeIsFastPathSafe(node: MeshNode | null): boolean {
+    return (
+      node === null ||
+      (node.rig === null &&
+        !node.reference &&
+        !node.modifiers.some((modifier) => modifier.enabled))
+    );
+  }
+
+  /**
+   * Whether selection-only renderer reconciliation is safe.
+   *
+   * Modifiers, rigs, references, active previews, and light highlighting can
+   * affect renderer state beyond node interactions, so those cases keep the
+   * full scene-sync path.
+   */
+  private canUseSelectionFastPath(
+    previousNodeId: string | null,
+    previousLightId: string | null,
+    blockedBefore: boolean
+  ): boolean {
+    if (
+      blockedBefore ||
+      this.selectionSyncIsBlocked() ||
+      (previousLightId !== null && this.activeLightId === null)
+    ) {
+      return false;
+    }
+    const previous =
+      (previousNodeId !== null
+        ? this.document.getNode(previousNodeId)
+        : null) ?? null;
+    return (
+      this.selectionNodeIsFastPathSafe(previous) &&
+      this.selectionNodeIsFastPathSafe(this.getActiveNode())
+    );
+  }
+
+  /** Update only selection-dependent renderer state, not scene geometry. */
+  private syncSelectionScene(): void {
+    this.updateSelectionGizmoFrame();
+    const overlayVisible = this.selectionOverlayVisible();
+    this.renderer.syncSelection(
+      this.activeNodeId,
+      this.activeGroupId,
+      this.selection.mode,
+      overlayVisible ? this.evaluatedSelectionValues() : [],
+      workspaceCan(this.workspace, 'edit3d') ? this.transformMode : 'select',
+      this.transformOrientation,
+      overlayVisible
+    );
   }
 
   private syncScene(): void {

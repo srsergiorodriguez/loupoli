@@ -12,6 +12,7 @@ import {
 import { createCubeMesh } from '../geometry/primitives';
 import { MeshNode } from '../scene/MeshNode';
 import { MeshNodeView } from './MeshNodeView';
+import type { FrontWireTarget } from './FrontWireBatch';
 import type { ViewportMaterials } from './materials';
 import type { NodeViewSharedMaterials } from './MeshNodeView';
 
@@ -96,6 +97,51 @@ describe('MeshNodeView geometry snapping', () => {
     expect(
       view.findSnapCandidate(camera, 500, 500, x + 100, y + 100, 'auto')
     ).toBeNull();
+    view.dispose();
+  });
+
+  it('tracks rendered position revisions separately from UV edits', () => {
+    const node = new MeshNode(createCubeMesh(2), 'cube', 'Cube');
+    const created = materials();
+    const view = new MeshNodeView(node, created.viewport, created.shared);
+    const initial = view.renderedGeometryRevision;
+    const uv = node.mesh.getCornerUv(0);
+
+    node.mesh.setCornerUv(0, [uv[0] + 0.25, uv[1]]);
+    view.refreshMesh();
+    expect(view.renderedGeometryRevision).toBe(initial);
+
+    const position = node.mesh.getVertexPosition(0);
+    node.mesh.setVertexPosition(0, [
+      position[0] + 0.1,
+      position[1],
+      position[2]
+    ]);
+    view.refreshMesh();
+    expect(view.renderedGeometryRevision).toBeGreaterThan(initial);
+    view.dispose();
+  });
+
+  it('collects only front-facing edges for Texture + Wire', () => {
+    const node = new MeshNode(createCubeMesh(2), 'cube', 'Cube');
+    const created = materials();
+    const view = new MeshNodeView(node, created.viewport, created.shared);
+    view.setShadingMode('texture-wire');
+    const camera = new PerspectiveCamera(42, 1, 0.01, 100);
+    camera.position.set(0, -6, 0);
+    camera.up.set(0, 0, 1);
+    camera.lookAt(0, 0, 0);
+    camera.updateMatrixWorld(true);
+    camera.updateProjectionMatrix();
+    const collected: Vector3[] = [];
+    const target: FrontWireTarget = {
+      addEdge: (start) => {
+        collected.push(start.clone());
+      }
+    };
+
+    view.collectFrontWire(camera, target);
+    expect(collected).toHaveLength(4);
     view.dispose();
   });
 });

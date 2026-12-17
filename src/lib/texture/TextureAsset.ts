@@ -109,6 +109,11 @@ interface TextureLayer {
   effect: TextureEffect | null;
   readonly canvas: OffscreenCanvas;
   readonly context: OffscreenCanvasRenderingContext2D;
+  /**
+   * Last encoded PNG bytes for this layer. Null means the bytes must be
+   * regenerated from the canvas on the next export.
+   */
+  pngCache: Uint8Array | null;
 }
 
 let nextLayerNumber = 1;
@@ -193,10 +198,10 @@ function sameState(a: TextureAssetState, b: TextureAssetState): boolean {
   });
 }
 
-/** Cached transparent PNG used as the binary payload of effect layers. */
-let blankLayerPngPromise: Promise<Blob> | null = null;
+/** Cached transparent PNG bytes used as the binary payload of effect layers. */
+let blankLayerPngPromise: Promise<Uint8Array> | null = null;
 
-function blankLayerPng(): Promise<Blob> {
+function blankLayerPng(): Promise<Uint8Array> {
   blankLayerPngPromise ??= (async () => {
     const canvas = new OffscreenCanvas(1, 1);
     const context = canvas.getContext('2d');
@@ -204,7 +209,8 @@ function blankLayerPng(): Promise<Blob> {
       throw new Error('Unable to create the effect layer payload.');
     }
     context.clearRect(0, 0, 1, 1);
-    return canvas.convertToBlob({ type: 'image/png' });
+    const blob = await canvas.convertToBlob({ type: 'image/png' });
+    return new Uint8Array(await blob.arrayBuffer());
   })();
   return blankLayerPngPromise;
 }
@@ -259,6 +265,11 @@ export class TextureAsset {
   private readonly checkerB: string;
   private revision = 0;
   private alphaMaskCache: TextureAlphaMask | null = null;
+
+  /** Drop the cached PNG bytes after a committed pixel or fill change. */
+  private invalidateLayerPng(layer: TextureLayer): void {
+    layer.pngCache = null;
+  }
 
   constructor(options: TextureAssetOptions) {
     const width = options.width;
@@ -462,6 +473,9 @@ export class TextureAsset {
           summary.kind
         );
       }
+      const previousKind = layer.kind;
+      const previousColor = layer.color;
+      const previousPattern = layer.pattern;
       layer.visible = summary.visible;
       layer.opacity = summary.opacity;
       layer.color = summary.color;
@@ -472,6 +486,17 @@ export class TextureAsset {
       layer.effect = normalizeTextureEffect(summary.effect);
       if (layer.kind === 'fill') {
         this.drawLayer(layer);
+        if (
+          previousKind !== 'fill' ||
+          previousColor !== layer.color ||
+          previousPattern !== layer.pattern
+        ) {
+          this.invalidateLayerPng(layer);
+        }
+      } else if (layer.kind !== previousKind) {
+        // A raster layer may have inherited fill pixels or vice versa; its
+        // serialized bitmap must be rebuilt if it was converted.
+        this.invalidateLayerPng(layer);
       }
       next.push(layer);
       byId.delete(summary.id);
@@ -976,6 +1001,7 @@ export class TextureAsset {
     const before = layer.context.getImageData(x, y, width, height);
     layer.context.clearRect(0, 0, this.width, this.height);
     layer.context.drawImage(preview, 0, 0);
+    this.invalidateLayerPng(layer);
     const after = layer.context.getImageData(x, y, width, height);
     this.paintLayerId = null;
     this.previewCanvas = null;
@@ -1024,6 +1050,7 @@ export class TextureAsset {
       patch.x,
       patch.y
     );
+    this.invalidateLayerPng(layer);
     this.compositeLayers();
   }
 
@@ -1121,10 +1148,16 @@ export class TextureAsset {
   async exportData(): Promise<TextureAssetData> {
     const layers: TextureLayerRecord[] = [];
     for (const layer of this.layers) {
-      const blob =
-        layer.kind === 'effect'
-          ? await blankLayerPng()
-          : await layer.canvas.convertToBlob({ type: 'image/png' });
+      let png = layer.pngCache;
+      if (png === null) {
+        if (layer.kind === 'effect') {
+          png = await blankLayerPng();
+        } else {
+          const blob = await layer.canvas.convertToBlob({ type: 'image/png' });
+          png = new Uint8Array(await blob.arrayBuffer());
+        }
+        layer.pngCache = png;
+      }
       layers.push({
         id: layer.id,
         name: layer.name,
@@ -1136,7 +1169,7 @@ export class TextureAsset {
         kind: layer.kind,
         role: layer.role,
         effect: layer.effect,
-        png: new Uint8Array(await blob.arrayBuffer())
+        png
       });
     }
     return {
@@ -1192,7 +1225,8 @@ export class TextureAsset {
         role: record.role ?? 'color',
         effect,
         canvas,
-        context
+        context,
+        pngCache: kind === 'effect' ? await blankLayerPng() : record.png
       });
     }
     if (imported.length === 0) {
@@ -1276,6 +1310,7 @@ export class TextureAsset {
     }
     layer.kind = 'raster';
     layer.context.putImageData(pixels, 0, 0);
+    this.invalidateLayerPng(layer);
     this.compositeLayers();
     return true;
   }
@@ -1470,6 +1505,7 @@ export class TextureAsset {
     layer.pattern = 'solid';
     layer.kind = 'fill';
     this.drawLayer(layer);
+    this.invalidateLayerPng(layer);
     this.compositeLayers();
     return true;
   }
@@ -1488,6 +1524,7 @@ export class TextureAsset {
     layer.pattern = pattern;
     layer.kind = 'fill';
     this.drawLayer(layer);
+    this.invalidateLayerPng(layer);
     this.compositeLayers();
     return true;
   }
@@ -1540,7 +1577,8 @@ export class TextureAsset {
       role,
       effect,
       canvas,
-      context
+      context,
+      pngCache: null
     };
     return layer;
   }

@@ -103,6 +103,7 @@ export class HalfEdgeMesh {
   readonly boundaryEdgeCount: number;
 
   private revision = 0;
+  private positionRevision = 0;
   private boundsRevision = -1;
   private boundsMin: Vec3 = [0, 0, 0];
   private boundsMax: Vec3 = [0, 0, 0];
@@ -370,6 +371,17 @@ export class HalfEdgeMesh {
     return this.revision;
   }
 
+  /**
+   * Monotonic revision incremented only when vertex positions change.
+   *
+   * UV edits, seam flags, and topology-preserving attribute changes bump
+   * `meshRevision` but cannot affect shadow-map culling geometry, so the
+   * viewport uses this narrower revision to invalidate shadow maps.
+   */
+  get geometryRevision(): number {
+    return this.positionRevision;
+  }
+
   /** Return the number of corners in a face. */
   faceVertexCount(face: number): number {
     const start = this.faceHalfEdge[face];
@@ -473,6 +485,7 @@ export class HalfEdgeMesh {
     this.positions[offset + 1] = position[1];
     this.positions[offset + 2] = position[2];
     this.revision += 1;
+    this.positionRevision += 1;
   }
 
   /** Read one per-corner UV coordinate. */

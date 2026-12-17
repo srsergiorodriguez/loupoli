@@ -107,6 +107,27 @@ const MAX_RIG_ASSETS = 16;
 const MAX_RIG_ASSET_BYTES = 48 * 1024 * 1024;
 const MAX_TOTAL_RIG_BYTES = 96 * 1024 * 1024;
 
+/**
+ * True when a successfully decoded file was written in the current format.
+ *
+ * Opening a current-format file produces an in-memory document that encodes
+ * back to the same bytes. Callers may therefore use the original bytes as an
+ * autosave checkpoint instead of re-encoding every texture layer. Older
+ * formats are excluded because decoding them can migrate or normalize data.
+ */
+export function canReuseLpolyAsCheckpoint(bytes: Uint8Array): boolean {
+  if (bytes.byteLength < HEADER_BYTES) {
+    return false;
+  }
+  for (let index = 0; index < MAGIC.length; index += 1) {
+    if (bytes[index] !== MAGIC[index]) {
+      return false;
+    }
+  }
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  return view.getUint16(8, true) === FORMAT_VERSION;
+}
+
 /** Project-level settings saved with a document but not part of its DCEL. */
 export interface ProjectSettings {
   readonly shading: ShadingMode;

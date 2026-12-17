@@ -131,6 +131,45 @@
   const activeNodeId = $derived(session.snapshot.activeNodeId);
   const activeGroupId = $derived(session.snapshot.activeGroupId);
   const groups = $derived(session.snapshot.groups);
+  type SceneListRow =
+    | {
+        readonly key: string;
+        readonly kind: 'group';
+        readonly group: (typeof groups)[number];
+      }
+    | {
+        readonly key: string;
+        readonly kind: 'node';
+        readonly node: (typeof sceneNodes)[number];
+        readonly child: boolean;
+      };
+  const sceneListRows = $derived.by((): SceneListRow[] => {
+    const rows: SceneListRow[] = [];
+    for (const group of groups) {
+      rows.push({ key: `group:${group.id}`, kind: 'group', group });
+      for (const node of sceneNodes) {
+        if (node.parentId === group.id) {
+          rows.push({
+            key: `node:${node.id}`,
+            kind: 'node',
+            node,
+            child: true
+          });
+        }
+      }
+    }
+    for (const node of sceneNodes) {
+      if (node.parentId === null) {
+        rows.push({
+          key: `node:${node.id}`,
+          kind: 'node',
+          node,
+          child: false
+        });
+      }
+    }
+    return rows;
+  });
   const activeNode = $derived(nodes.find((node) => node.id === activeNodeId) ?? null);
   const activeNodeLinked = $derived(activeNode?.linked === true);
   const activeLinkGroupSize = $derived(activeNode?.linkGroupSize ?? 1);
@@ -701,8 +740,119 @@
 
   let reorder = $state<ReorderState | null>(null);
 
+  // The Scene outliner keeps its full scroll height but only mounts the rows
+  // that intersect the Inspector viewport plus a small overscan window.
+  let panelBody = $state<HTMLDivElement>();
+  let sceneObjectList = $state<HTMLDivElement>();
+  let sceneWindowStart = $state(0);
+  let sceneWindowEnd = $state(32);
+  let sceneRowHeight = $state(sceneRowHeightFallback());
+  let sceneWindowRaf = 0;
+  const sceneRowSlot = $derived(sceneRowHeight + 2);
+  const sceneListHeight = $derived(
+    sceneListRows.length === 0
+      ? 0
+      : sceneListRows.length * sceneRowHeight +
+          (sceneListRows.length - 1) * 2
+  );
+  const visibleSceneRows = $derived(
+    sceneListRows.slice(sceneWindowStart, sceneWindowEnd)
+  );
+
+  function sceneRowHeightFallback(): number {
+    if (typeof document === 'undefined') {
+      return 38;
+    }
+    const controlHeight = Number.parseFloat(
+      getComputedStyle(document.documentElement).getPropertyValue(
+        '--control-h'
+      )
+    );
+    // A row adds 2px padding and 1px border on both vertical sides.
+    return Number.isFinite(controlHeight) ? controlHeight + 6 : 38;
+  }
+
+  function updateSceneWindow(): void {
+    const total = sceneListRows.length;
+    const list = sceneObjectList;
+    const panel = panelBody;
+    if (!list || !panel || !sections.scene || total === 0) {
+      sceneWindowStart = 0;
+      sceneWindowEnd = 0;
+      return;
+    }
+    const sample = list.querySelector<HTMLElement>(
+      '.scene-object-window .outliner-row'
+    );
+    const measured = sample?.getBoundingClientRect().height ?? 0;
+    const rowHeight =
+      measured > 0 ? measured : sceneRowHeightFallback();
+    if (measured > 0 && Math.abs(measured - sceneRowHeight) > 0.5) {
+      sceneRowHeight = measured;
+    }
+    const slot = rowHeight + 2;
+    const listRect = list.getBoundingClientRect();
+    const panelRect = panel.getBoundingClientRect();
+    const viewportTop = panelRect.top - listRect.top;
+    const viewportBottom = panelRect.bottom - listRect.top;
+    const overscan = 6;
+    let start = Math.floor(viewportTop / slot) - overscan;
+    let end = Math.ceil(viewportBottom / slot) + overscan;
+    start = Math.max(0, Math.min(total, start));
+    end = Math.max(start, Math.min(total, end));
+    if (sceneWindowStart !== start) {
+      sceneWindowStart = start;
+    }
+    if (sceneWindowEnd !== end) {
+      sceneWindowEnd = end;
+    }
+  }
+
+  function scheduleSceneWindowUpdate(): void {
+    if (sceneWindowRaf !== 0) {
+      return;
+    }
+    sceneWindowRaf = requestAnimationFrame(() => {
+      sceneWindowRaf = 0;
+      updateSceneWindow();
+    });
+  }
+
   onDestroy(cleanupReorder);
   onDestroy(() => session.clearPrimitivePreview());
+  onDestroy(() => {
+    if (sceneWindowRaf !== 0) {
+      cancelAnimationFrame(sceneWindowRaf);
+      sceneWindowRaf = 0;
+    }
+  });
+
+  onMount(() => {
+    const pointerQuery = window.matchMedia('(pointer: coarse)');
+    pointerQuery.addEventListener('change', scheduleSceneWindowUpdate);
+    scheduleSceneWindowUpdate();
+    return () => {
+      pointerQuery.removeEventListener('change', scheduleSceneWindowUpdate);
+    };
+  });
+
+  onMount(() => {
+    if (!panelBody) {
+      return;
+    }
+    const observer = new ResizeObserver(scheduleSceneWindowUpdate);
+    observer.observe(panelBody);
+    return () => observer.disconnect();
+  });
+
+  $effect(() => {
+    void sections.scene;
+    void canEdit3d;
+    void sceneListRows.length;
+    void panelBody;
+    void sceneObjectList;
+    scheduleSceneWindowUpdate();
+  });
 
   function beginReorder(
     kind: ReorderKind,
@@ -1216,6 +1366,30 @@
 
 </script>
 
+      {#snippet sceneGroupRow(group: (typeof groups)[number])}
+        <OutlinerRow
+          group
+          active={group.id === activeGroupId}
+          hidden={!group.visible}
+          visible={group.visible}
+          visibilityLabel={group.visible ? `Hide ${group.name}` : `Show ${group.name}`}
+          onToggleVisibility={(event) =>
+            toggleGroupVisibility(event, group.id, group.visible)}
+          selectLabel={`Select ${group.name}`}
+          onSelect={() => session.selectGroup(group.id)}
+        >
+          <span class="object-glyph">
+            <Icon name={group.sourceGroupId ? 'stack' : 'folder'} size={14} />
+          </span>
+          <span class="object-name">{group.name}</span>
+          <span class="object-kind">
+            {group.sourceGroupId
+              ? `Instance · ${group.sourceGroupName ?? 'source'}`
+              : plural(sceneNodes.filter((node) => node.parentId === group.id).length, 'object')}
+          </span>
+        </OutlinerRow>
+      {/snippet}
+
       {#snippet objectRow(node: (typeof nodes)[number], child: boolean)}
         <OutlinerRow
           active={node.id === activeNodeId}
@@ -1255,6 +1429,8 @@
         </OutlinerRow>
       {/snippet}
 
+<svelte:window onresize={scheduleSceneWindowUpdate} />
+
 <aside
   id="inspector-panel"
   class="inspector loupoli-panel"
@@ -1275,7 +1451,11 @@
     />
   </header>
 
-  <div class="panel-body">
+  <div
+    class="panel-body"
+    bind:this={panelBody}
+    onscroll={scheduleSceneWindowUpdate}
+  >
     {#snippet sceneSection()}
 <InspectorSection
       title="Scene"
@@ -1331,36 +1511,25 @@
         </ActionRow>
       {/if}
 
-      <div class="object-list">
-        {#each groups as group (group.id)}
-          <OutlinerRow
-            group
-            active={group.id === activeGroupId}
-            hidden={!group.visible}
-            visible={group.visible}
-            visibilityLabel={group.visible ? `Hide ${group.name}` : `Show ${group.name}`}
-            onToggleVisibility={(event) =>
-              toggleGroupVisibility(event, group.id, group.visible)}
-            selectLabel={`Select ${group.name}`}
-            onSelect={() => session.selectGroup(group.id)}
+      <div
+        class="object-list scene-object-list"
+        bind:this={sceneObjectList}
+        style:height={`${sceneListHeight}px`}
+      >
+        {#if visibleSceneRows.length > 0}
+          <div
+            class="scene-object-window"
+            style:top={`${sceneWindowStart * sceneRowSlot}px`}
           >
-            <span class="object-glyph">
-              <Icon name={group.sourceGroupId ? 'stack' : 'folder'} size={14} />
-            </span>
-            <span class="object-name">{group.name}</span>
-            <span class="object-kind">
-              {group.sourceGroupId
-                ? `Instance · ${group.sourceGroupName ?? 'source'}`
-                : plural(sceneNodes.filter((node) => node.parentId === group.id).length, 'object')}
-            </span>
-          </OutlinerRow>
-          {#each sceneNodes.filter((node) => node.parentId === group.id) as node (node.id)}
-            {@render objectRow(node, true)}
-          {/each}
-        {/each}
-        {#each sceneNodes.filter((node) => node.parentId === null) as node (node.id)}
-          {@render objectRow(node, false)}
-        {/each}
+            {#each visibleSceneRows as row (row.key)}
+              {#if row.kind === 'group'}
+                {@render sceneGroupRow(row.group)}
+              {:else}
+                {@render objectRow(row.node, row.child)}
+              {/if}
+            {/each}
+          </div>
+        {/if}
       </div>
 
     </InspectorSection>
@@ -4637,6 +4806,21 @@
   }
 
   .object-list {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .scene-object-list {
+    position: relative;
+    display: block;
+    flex: 0 0 auto;
+  }
+
+  .scene-object-window {
+    position: absolute;
+    right: 0;
+    left: 0;
     display: flex;
     flex-direction: column;
     gap: 2px;

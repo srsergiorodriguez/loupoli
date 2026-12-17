@@ -11,6 +11,7 @@ import {
   createReferencePlaneMesh
 } from '../geometry/primitives';
 import {
+  canReuseLpolyAsCheckpoint,
   decodeLpoly,
   encodeLpoly,
   restoreNode,
@@ -24,6 +25,18 @@ const SETTINGS: ProjectSettings = {
   ps1Snap: false,
   ps1Affine: false
 };
+
+describe('canReuseLpolyAsCheckpoint', () => {
+  it('accepts current-format files and rejects other versions', () => {
+    const bytes = encodeLpoly(makeDocument(), SETTINGS);
+    expect(canReuseLpolyAsCheckpoint(bytes)).toBe(true);
+
+    const otherVersion = bytes.slice();
+    new DataView(otherVersion.buffer).setUint16(8, 999, true);
+    expect(canReuseLpolyAsCheckpoint(otherVersion)).toBe(false);
+    expect(canReuseLpolyAsCheckpoint(new Uint8Array(8))).toBe(false);
+  });
+});
 
 function makeDocument(): SceneDocument {
   const document = SceneDocument.createDefault();

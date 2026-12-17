@@ -545,6 +545,15 @@ Wireframe, Solid, Texture (the PS1/Unlit path), Texture + Wire, and Lit. A fresh
 
 Materials are shared per mode where possible. Object-specific material properties (albedo/map) are uniform or material clones that are disposed with the node or cache entry.
 
+### Viewport performance structures
+
+- **Static surfaces.** Opaque, front-sided, non-reference node surfaces that share the current material are grouped into one `BatchedMesh` per material. The active node draws through its node view so direct vertex drags stay incremental; inactive edits update their batched geometry in place. Scatter nodes and nodes with enabled outline effects are excluded. Batching is disabled in Wireframe and in Lit while ambient-occlusion preview is enabled, and it is skipped when the duplicated vertex buffers would exceed 250,000 vertices. Clean still renders suspend the batches and use node views so frame capture never rebuilds the material grouping.
+- **Wire overlays.** Texture + Wire front-wire lines and tubes are collected into one shared `FrontWireBatch`; node views only submit camera-facing edges. Wireframe mode keeps its own per-node edge overlay because it has different edit/highlight semantics.
+- **Shadows.** The renderer owns `shadowMap.autoUpdate = false` and rebuilds shadow maps only for scene, geometry, material-map, light, directional-fit, mode, and context-restore changes. Camera orbit, selection, and UI-only changes reuse the maps.
+- **Texture restore.** Project texture assets decode PNG layers with at most four in-flight assets; order and atomic replacement of the library are preserved.
+- **Selection.** Object and group selection plus selection-mode changes update node-view interactions, the selection-gizmo frame, and the active batch override without re-running scene reconciliation. Modifiers, rigs, references, animation playback, active previews, active-light changes, and pointer gestures fall back to full scene sync.
+- **Scene outliner.** The Scene list mounts only rows intersecting the Inspector scroll viewport plus a small overscan window while reserving the full list height. Group and node rows are flattened for the window; selection, visibility, and reorder handlers remain on the mounted rows.
+
 ### Color management
 
 - WebGL renderer outputs sRGB.

@@ -40,6 +40,7 @@ import type { ViewportMaterials } from './materials';
 import type { FogSettings } from './fog';
 import type { SurfaceHit } from './SurfaceHit';
 import type { ProjectedPaintMesh } from './PaintProjection';
+import type { FrontWireTarget } from './FrontWireBatch';
 import {
   acceptsSnapKind,
   nearestPointOnSegment2D,
@@ -232,7 +233,6 @@ export class MeshNodeView {
   private readonly pickingMesh: Mesh;
   private selectedEdgeMesh: InstancedMesh;
   private wireTubeMesh: InstancedMesh;
-  private frontWireTubeMesh: InstancedMesh;
   private readonly edgeUnitGeometry: CylinderGeometry;
   private edgeCapacity = 1;
   private readonly selectedFaceMesh: Mesh;
@@ -244,11 +244,8 @@ export class MeshNodeView {
   private triangleUvs: Float32Array;
   private readonly wirePositions: Float32Array;
   private readonly seamPositions: Float32Array;
-  private readonly frontWirePositions: Float32Array;
   private readonly vertexPositions: Float32Array;
   private readonly faceNormals: Float32Array;
-  private readonly frontWireGeometry = new BufferGeometry();
-  private readonly frontWireSegments: LineSegments;
   private readonly previewLineGeometry = new BufferGeometry();
   private readonly previewLine: LineSegments;
 
@@ -256,8 +253,15 @@ export class MeshNodeView {
   private readonly pointerNdc = new Vector2();
   private readonly scratchProjected = new Vector3();
   private readonly scratchDirection = new Vector3();
+  private readonly frontWireCameraLocal = new Vector3();
+  private readonly frontWireStart = new Vector3();
+  private readonly frontWireEnd = new Vector3();
+  private readonly frontWireInverse = new Matrix4();
 
   private lastMeshRevision = -1;
+  private lastGeometryRevision = -1;
+  private surfaceBufferRevision = 0;
+  private staticBatched = false;
   private referenceMaterial: MeshBasicMaterial | null = null;
   private doubleSided = false;
   private readonly doubleSidedMaterials = new Map<Material, Material>();
@@ -285,7 +289,6 @@ export class MeshNodeView {
     this.triangleUvs = new Float32Array(mesh.triangleVertexCount * 2);
     this.wirePositions = new Float32Array(mesh.edgeCount * 6);
     this.seamPositions = new Float32Array(mesh.edgeCount * 6);
-    this.frontWirePositions = new Float32Array(mesh.edgeCount * 6);
     this.vertexPositions = new Float32Array(mesh.vertexCount * 3);
     this.faceNormals = new Float32Array(mesh.faceCount * 3);
 
@@ -310,13 +313,6 @@ export class MeshNodeView {
       'position',
       new BufferAttribute(this.wirePositions, 3).setUsage(DynamicDrawUsage)
     );
-    this.frontWireGeometry.setAttribute(
-      'position',
-      new BufferAttribute(this.frontWirePositions, 3).setUsage(
-        DynamicDrawUsage
-      )
-    );
-    this.frontWireGeometry.setDrawRange(0, 0);
     this.seamGeometry.setAttribute(
       'position',
       new BufferAttribute(this.seamPositions, 3).setUsage(DynamicDrawUsage)
@@ -404,15 +400,6 @@ export class MeshNodeView {
     this.wireSegments.visible = false;
     this.wireSegments.renderOrder = 1;
 
-    this.frontWireSegments = new LineSegments(
-      this.frontWireGeometry,
-      surfaceMaterials.wireOverlay
-    );
-    this.frontWireSegments.name = 'loupoli-front-wire';
-    this.frontWireSegments.frustumCulled = false;
-    this.frontWireSegments.visible = false;
-    this.frontWireSegments.renderOrder = 1;
-
     this.seamSegments = new LineSegments(
       this.seamGeometry,
       shared.seam
@@ -452,12 +439,6 @@ export class MeshNodeView {
       'loupoli-wire-tubes',
       1
     );
-    this.frontWireTubeMesh = this.createEdgeInstances(
-      surfaceMaterials.wireOverlayTube,
-      Math.max(1, mesh.edgeCount),
-      'loupoli-front-wire-tubes',
-      2
-    );
     this.seamEdgeMesh = this.createEdgeInstances(
       shared.seamEdge,
       1,
@@ -493,8 +474,6 @@ export class MeshNodeView {
       this.triangleMesh,
       this.wireSegments,
       this.wireTubeMesh,
-      this.frontWireSegments,
-      this.frontWireTubeMesh,
       this.seamSegments,
       this.previewLine,
       this.vertexPoints,
@@ -514,6 +493,26 @@ export class MeshNodeView {
   /** Revision of the mesh data last written into this view. */
   get meshRevision(): number {
     return this.lastMeshRevision;
+  }
+
+  /** Vertex-position revision represented by the current GPU buffers. */
+  get renderedGeometryRevision(): number {
+    return this.lastGeometryRevision;
+  }
+
+  /** Revision of every surface buffer, including vertex colors. */
+  get batchDataRevision(): number {
+    return this.surfaceBufferRevision;
+  }
+
+  /** Actual surface material selected for the current shading mode. */
+  get batchSurfaceMaterial(): Material {
+    return this.triangleMesh.material as Material;
+  }
+
+  /** Whether an enabled outline modifier currently draws a silhouette. */
+  get hasOutlineSurface(): boolean {
+    return this.outlineSettings !== null && this.outlineSettings.enabled;
   }
 
   /** Apply a node transform without touching derived geometry. */
@@ -539,6 +538,7 @@ export class MeshNodeView {
       normals
     );
     this.triangleGeometry.getAttribute('normal').needsUpdate = true;
+    this.surfaceBufferRevision += 1;
   }
 
   /** Hide the shaded surface when an instanced batch draws it. */
@@ -550,6 +550,20 @@ export class MeshNodeView {
     this.setShadingMode(this.shadingMode);
   }
 
+  /** Hide the shaded surface while a static material batch draws it. */
+  setStaticBatched(batched: boolean): void {
+    if (this.staticBatched === batched) {
+      return;
+    }
+    this.staticBatched = batched;
+    if (this.referenceMaterial === null) {
+      this.triangleMesh.visible =
+        this.shadingMode !== 'wireframe' &&
+        !this.surfaceBatched &&
+        !this.staticBatched;
+    }
+  }
+
   /** Revision of the surface buffers used by instancing. */
   get surfaceRevision(): number {
     return this.mesh.meshRevision;
@@ -558,6 +572,11 @@ export class MeshNodeView {
   /** Shading mode represented by the current surface buffers. */
   get surfaceShadingStyle(): SurfaceShading {
     return this.surfaceShading;
+  }
+
+  /** Current front/back-face rendering state. */
+  get doubleSidedStyle(): boolean {
+    return this.doubleSided;
   }
 
   /** Detached surface buffers for creating one shared instanced geometry. */
@@ -619,8 +638,6 @@ export class MeshNodeView {
       this.selectedFaceOutline.visible = false;
       this.wireSegments.visible = false;
       this.wireTubeMesh.visible = false;
-      this.frontWireSegments.visible = false;
-      this.frontWireTubeMesh.visible = false;
       this.seamSegments.visible = false;
       this.seamEdgeMesh.visible = false;
       this.previewLine.visible = false;
@@ -664,22 +681,15 @@ export class MeshNodeView {
   setShadingMode(mode: ShadingMode): void {
     this.shadingMode = mode;
     const isWire = mode === 'wireframe';
-    const isTextureWire = mode === 'texture-wire';
-    this.triangleMesh.visible = !isWire && !this.surfaceBatched;
+    this.triangleMesh.visible =
+      !isWire && !this.surfaceBatched && !this.staticBatched;
     this.wireSegments.visible = isWire;
     this.wireTubeMesh.visible = isWire;
-    this.frontWireSegments.visible = isTextureWire;
-    this.frontWireTubeMesh.visible = isTextureWire;
-    if (this.frontWireSegments.visible) {
-      this.frontWireGeometry.setDrawRange(0, 0);
-    }
     if (this.referenceMaterial) {
       this.triangleMesh.visible = true;
       this.triangleMesh.material = this.referenceMaterial;
       this.wireSegments.visible = false;
       this.wireTubeMesh.visible = false;
-      this.frontWireSegments.visible = false;
-      this.frontWireTubeMesh.visible = false;
       this.seamSegments.visible = false;
       this.seamEdgeMesh.visible = false;
       this.vertexPoints.visible = false;
@@ -738,10 +748,13 @@ export class MeshNodeView {
     this.outlineMaskMesh.visible = visible;
   }
 
-  /** Swap the per-texture material set without rebuilding geometry. */
-  setSurfaceMaterials(materials: ViewportMaterials): void {
+  /**
+   * Swap the per-texture material set without rebuilding geometry.
+   * Returns true when the material set changed.
+   */
+  setSurfaceMaterials(materials: ViewportMaterials): boolean {
     if (materials === this.surfaceMaterials) {
-      return;
+      return false;
     }
     for (const material of this.doubleSidedMaterials.values()) {
       material.dispose();
@@ -749,6 +762,7 @@ export class MeshNodeView {
     this.doubleSidedMaterials.clear();
     this.surfaceMaterials = materials;
     this.setShadingMode(this.shadingMode);
+    return true;
   }
 
   /**
@@ -828,8 +842,6 @@ export class MeshNodeView {
       this.seamEdgeMesh.visible = false;
       this.wireSegments.visible = false;
       this.wireTubeMesh.visible = false;
-      this.frontWireSegments.visible = false;
-      this.frontWireTubeMesh.visible = false;
       this.previewLine.visible = false;
       return;
     }
@@ -885,6 +897,8 @@ export class MeshNodeView {
     this.wireGeometry.computeBoundingSphere();
     this.vertexGeometry.computeBoundingSphere();
     this.lastMeshRevision = mesh.meshRevision;
+    this.lastGeometryRevision = mesh.geometryRevision;
+    this.surfaceBufferRevision += 1;
     this.updateSelectionGeometry();
   }
 
@@ -895,6 +909,7 @@ export class MeshNodeView {
     }
     this.writeMaterialColors(this.mesh);
     this.triangleGeometry.getAttribute('color').needsUpdate = true;
+    this.surfaceBufferRevision += 1;
   }
 
   /** Write one flat material color per render triangle. */
@@ -1656,13 +1671,11 @@ export class MeshNodeView {
       material.dispose();
     }
     this.wireGeometry.dispose();
-    this.frontWireGeometry.dispose();
     this.previewLineGeometry.dispose();
     this.vertexGeometry.dispose();
     this.selectedVertexGeometry.dispose();
     this.selectedEdgeMesh.dispose();
     this.wireTubeMesh.dispose();
-    this.frontWireTubeMesh.dispose();
     for (const material of this.doubleSidedMaterials.values()) {
       material.dispose();
     }
@@ -1795,8 +1808,6 @@ export class MeshNodeView {
       const material = this.selectedEdgeMesh.material as MeshBasicMaterial;
       this.group.remove(this.selectedEdgeMesh);
       this.selectedEdgeMesh.dispose();
-    this.wireTubeMesh.dispose();
-    this.frontWireTubeMesh.dispose();
       this.edgeCapacity = nextPowerOfTwo(edges.length);
       this.selectedEdgeMesh = this.createEdgeInstances(
         material,
@@ -2032,21 +2043,20 @@ export class MeshNodeView {
   }
 
   /**
-   * Rebuild the camera-facing wire subset used by Texture + Wire.
+   * Submit the camera-facing wire subset used by Texture + Wire to a batch.
    *
    * An edge is kept when either adjacent face points toward the camera. This
    * avoids unstable depth-bias tuning; occluded concave edges are still drawn.
    */
-  updateFrontWire(camera: Camera): void {
-    if (!this.frontWireSegments.visible) {
+  collectFrontWire(camera: Camera, target: FrontWireTarget): void {
+    if (this.shadingMode !== 'texture-wire' || this.referenceMaterial) {
       return;
     }
     this.group.updateWorldMatrix(true, false);
-    const cameraLocal = camera.position
-      .clone()
-      .applyMatrix4(this.group.matrixWorld.clone().invert());
-    let cursor = 0;
-    let tubeCount = 0;
+    this.frontWireInverse.copy(this.group.matrixWorld).invert();
+    this.frontWireCameraLocal
+      .copy(camera.position)
+      .applyMatrix4(this.frontWireInverse);
     for (let edge = 0; edge < this.mesh.edgeCount; edge += 1) {
       const halfEdge = this.mesh.edgeHalfEdge[edge];
       const fromVertex = this.mesh.heOrigin[halfEdge];
@@ -2059,9 +2069,9 @@ export class MeshNodeView {
         (this.mesh.positions[from + 1] + this.mesh.positions[to + 1]) / 2;
       const midZ =
         (this.mesh.positions[from + 2] + this.mesh.positions[to + 2]) / 2;
-      const viewX = cameraLocal.x - midX;
-      const viewY = cameraLocal.y - midY;
-      const viewZ = cameraLocal.z - midZ;
+      const viewX = this.frontWireCameraLocal.x - midX;
+      const viewY = this.frontWireCameraLocal.y - midY;
+      const viewZ = this.frontWireCameraLocal.z - midZ;
       const faceA = this.mesh.heFace[halfEdge];
       const faceB = this.mesh.heFace[this.mesh.heTwin[halfEdge]];
       const frontA =
@@ -2095,36 +2105,23 @@ export class MeshNodeView {
       const cameraDistance = Math.hypot(viewX, viewY, viewZ);
       const offset = Math.max(0.0005, cameraDistance * 0.0012);
       const scale = normalLength > 1e-8 ? offset / normalLength : 0;
-      const start = new Vector3(
+      this.frontWireStart.set(
         this.mesh.positions[from] + nx * scale,
         this.mesh.positions[from + 1] + ny * scale,
         this.mesh.positions[from + 2] + nz * scale
       );
-      const end = new Vector3(
+      this.frontWireEnd.set(
         this.mesh.positions[to] + nx * scale,
         this.mesh.positions[to + 1] + ny * scale,
         this.mesh.positions[to + 2] + nz * scale
       );
-      this.frontWirePositions[cursor] = start.x;
-      this.frontWirePositions[cursor + 1] = start.y;
-      this.frontWirePositions[cursor + 2] = start.z;
-      this.frontWirePositions[cursor + 3] = end.x;
-      this.frontWirePositions[cursor + 4] = end.y;
-      this.frontWirePositions[cursor + 5] = end.z;
-      this.writeEdgeTubePositions(
-        this.frontWireTubeMesh,
-        tubeCount,
-        start,
-        end,
-        FRONT_WIRE_TUBE_RADIUS
+      target.addEdge(
+        this.frontWireStart,
+        this.frontWireEnd,
+        FRONT_WIRE_TUBE_RADIUS,
+        this.group.matrixWorld
       );
-      tubeCount += 1;
-      cursor += 6;
     }
-    this.frontWireGeometry.getAttribute('position').needsUpdate = true;
-    this.frontWireGeometry.setDrawRange(0, cursor / 3);
-    this.frontWireTubeMesh.count = tubeCount;
-    this.frontWireTubeMesh.instanceMatrix.needsUpdate = true;
   }
 
   /** Show or clear the temporary action loop preview line. */

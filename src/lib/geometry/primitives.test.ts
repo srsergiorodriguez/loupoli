@@ -81,14 +81,35 @@ describe('createCubeMesh', () => {
   it('moves a vertex without invalidating topology', () => {
     const mesh = createCubeMesh(2);
     const beforeRevision = mesh.meshRevision;
+    const beforeGeometryRevision = mesh.geometryRevision;
 
     mesh.setVertexPosition(0, [-2.5, -1, -1]);
     expect(mesh.meshRevision).toBe(beforeRevision + 1);
+    expect(mesh.geometryRevision).toBe(beforeGeometryRevision + 1);
     expect(mesh.getVertexPosition(0)).toEqual([-2.5, -1, -1]);
     expect(() => mesh.validate()).not.toThrow();
 
     const bounds = mesh.getBounds();
     expect(bounds.min[0]).toBe(-2.5);
+  });
+
+  it('keeps the geometry revision stable for UV and seam edits', () => {
+    const mesh = createCubeMesh(2);
+    const geometryRevision = mesh.geometryRevision;
+    const revision = mesh.meshRevision;
+    const currentUv = mesh.getCornerUv(0);
+
+    mesh.setCornerUv(0, [currentUv[0] + 0.25, currentUv[1] - 0.25]);
+    expect(mesh.meshRevision).toBe(revision + 1);
+    expect(mesh.geometryRevision).toBe(geometryRevision);
+
+    const edge = Array.from(mesh.edgeFlags).findIndex(
+      (flags) => (flags & 1) === 0
+    );
+    expect(edge).toBeGreaterThanOrEqual(0);
+    mesh.setEdgeSeam(edge, true);
+    expect(mesh.meshRevision).toBe(revision + 2);
+    expect(mesh.geometryRevision).toBe(geometryRevision);
   });
 
   it('bilinearly tessellates bent quads while preserving the DCEL quad', () => {

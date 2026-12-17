@@ -94,18 +94,19 @@ function createCheckerTexture(theme: Theme, nearest: boolean): CanvasTexture {
 }
 
 /**
- * The custom PS1 unlit shader.
+ * The custom PS1 unlit material.
  *
  * Vertices are snapped to a virtual low-resolution raster after projection but
  * before the perspective divide is committed, and affine UVs are reconstructed
  * manually because GLSL ES 3.00 has no `noperspective` qualifier.
  */
-function createPs1Material(texture: Texture): ShaderMaterial {
+export function createPs1Material(texture: Texture): ShaderMaterial {
   const material = new ShaderMaterial({
     name: 'loupoli-ps1-unlit',
     side: FrontSide,    transparent: false,
     toneMapped: false,
     vertexShader: /* glsl */ `
+      #include <batching_pars_vertex>
       uniform vec2 uSnapResolution;
       uniform float uSnapEnabled;
 
@@ -117,9 +118,13 @@ function createPs1Material(texture: Texture): ShaderMaterial {
       attribute vec3 color;
 
       void main() {
+        #include <batching_vertex>
         vec4 localPosition = vec4(position, 1.0);
         #ifdef USE_INSTANCING
           localPosition = instanceMatrix * localPosition;
+        #endif
+        #ifdef USE_BATCHING
+          localPosition = batchingMatrix * localPosition;
         #endif
         vec4 mvPosition = modelViewMatrix * localPosition;
         vec4 clip = projectionMatrix * mvPosition;
@@ -127,9 +132,14 @@ function createPs1Material(texture: Texture): ShaderMaterial {
         // Quantize in normalized device coordinates, then reconstruct clip
         // space with the original w. Keeping w untouched preserves clipping and
         // depth while giving the characteristic PS1 vertex wobble.
-        if (uSnapEnabled > 0.5) {
+        // Only snap vertices in front of the camera. Vertices with tiny or
+        // negative w are at or behind the near plane: their projected NDC is
+        // undefined or unstable, and snapping them produces huge clip-space
+        // coordinates that can cover the whole frame after clipping. Leave
+        // them untouched so the hardware clipper handles them.
+        if (uSnapEnabled > 0.5 && clip.w > 0.00001) {
           vec2 halfResolution = max(uSnapResolution * 0.5, vec2(1.0));
-          vec2 ndc = clip.xy / max(clip.w, 0.00001);
+          vec2 ndc = clip.xy / clip.w;
           ndc = floor(ndc * halfResolution + 0.5) / halfResolution;
           clip.xy = ndc * clip.w;
         }
@@ -238,9 +248,14 @@ export function createSkinnedPs1Material(
         vec4 mvPosition = modelViewMatrix * localPosition;
         vec4 clip = projectionMatrix * mvPosition;
 
-        if (uSnapEnabled > 0.5) {
+        // Only snap vertices in front of the camera. Vertices with tiny or
+        // negative w are at or behind the near plane: their projected NDC is
+        // undefined or unstable, and snapping them produces huge clip-space
+        // coordinates that can cover the whole frame after clipping. Leave
+        // them untouched so the hardware clipper handles them.
+        if (uSnapEnabled > 0.5 && clip.w > 0.00001) {
           vec2 halfResolution = max(uSnapResolution * 0.5, vec2(1.0));
-          vec2 ndc = clip.xy / max(clip.w, 0.00001);
+          vec2 ndc = clip.xy / clip.w;
           ndc = floor(ndc * halfResolution + 0.5) / halfResolution;
           clip.xy = ndc * clip.w;
         }

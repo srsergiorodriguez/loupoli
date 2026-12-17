@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { TextureLibrary } from './TextureLibrary';
+import {
+  TextureLibrary,
+  type TextureAssetRecord
+} from './TextureLibrary';
 
 class FakeContext {
   globalAlpha = 1;
@@ -58,6 +61,53 @@ describe('TextureLibrary', () => {
   it('refuses to delete the last asset', () => {
     const library = new TextureLibrary(64, 'nearest', '#000000', '#ffffff');
     expect(library.remove(library.activeAssetId as string)).toBe(false);
+    library.dispose();
+  });
+
+  it('imports independent assets concurrently while preserving order', async () => {
+    const gates: Array<(value: { close(): void }) => void> = [];
+    vi.stubGlobal(
+      'createImageBitmap',
+      vi.fn(
+        () =>
+          new Promise<{ close(): void }>((resolve) => {
+            gates.push(resolve);
+          })
+      )
+    );
+    const library = new TextureLibrary(64, 'nearest', '#000000', '#ffffff');
+    const record = (id: string): TextureAssetRecord => ({
+      id,
+      name: id,
+      width: 64,
+      height: 64,
+      filter: 'nearest',
+      alphaMode: 'opaque',
+      role: 'model',
+      activeId: 'layer',
+      layers: [
+        {
+          id: 'layer',
+          name: 'Base',
+          visible: true,
+          opacity: 1,
+          color: '#000000',
+          pattern: 'solid',
+          blendMode: 'normal',
+          kind: 'fill',
+          role: 'color',
+          effect: null,
+          png: new Uint8Array([1, 2, 3])
+        }
+      ]
+    });
+    const promise = library.importRecords([record('a'), record('b')]);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(gates).toHaveLength(2);
+    gates[1]({ close() {} });
+    gates[0]({ close() {} });
+    await promise;
+    expect(library.list().map((asset) => asset.id)).toEqual(['a', 'b']);
     library.dispose();
   });
 });

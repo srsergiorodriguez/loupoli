@@ -11,6 +11,7 @@ class FakeContext {
   fillStyle = '';
   clearRect(): void {}
   fillRect(): void {}
+  putImageData(): void {}
   save(): void {}
   restore(): void {}
   translate(): void {}
@@ -28,6 +29,9 @@ class FakeCanvas {
   getContext(): FakeContext {
     return this.context;
   }
+  async convertToBlob(): Promise<Blob> {
+    return new Blob([new Uint8Array([9, 9, 9])], { type: 'image/png' });
+  }
 }
 
 class FakeOffscreenCanvas extends FakeCanvas {}
@@ -35,12 +39,17 @@ class FakeOffscreenCanvas extends FakeCanvas {}
 describe('TextureAsset', () => {
   beforeEach(() => {
     vi.stubGlobal('OffscreenCanvas', FakeOffscreenCanvas);
+    vi.stubGlobal(
+      'createImageBitmap',
+      vi.fn(async () => ({ close() {} }))
+    );
     vi.stubGlobal('document', {
       createElement: () => new FakeCanvas()
     });
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
 
@@ -220,6 +229,79 @@ describe('TextureAsset', () => {
       a: 1
     });
     expect(stack.sampleComposite(-1, 0)).toBeNull();
+    stack.dispose();
+  });
+
+  it('reuses imported layer PNGs until pixels or fill metadata change', async () => {
+    const stack = new TextureAsset({
+      id: 'cache-test',
+      name: 'Cache',
+      width: 64,
+      height: 64,
+      checkerA: '#000000',
+      checkerB: '#ffffff'
+    });
+    const basePng = new Uint8Array([1, 2, 3]);
+    const paintPng = new Uint8Array([4, 5, 6]);
+    await stack.importData({
+      width: 64,
+      height: 64,
+      activeId: 'base',
+      layers: [
+        {
+          id: 'base',
+          name: 'Base',
+          visible: true,
+          opacity: 1,
+          color: '#c8c2ad',
+          pattern: 'solid',
+          blendMode: 'normal',
+          kind: 'fill',
+          role: 'color',
+          effect: null,
+          png: basePng
+        },
+        {
+          id: 'paint',
+          name: 'Paint',
+          visible: true,
+          opacity: 1,
+          color: '#ffffff',
+          pattern: 'solid',
+          blendMode: 'normal',
+          kind: 'raster',
+          role: 'color',
+          effect: null,
+          png: paintPng
+        }
+      ]
+    });
+    const convert = vi.spyOn(FakeCanvas.prototype, 'convertToBlob');
+
+    const first = await stack.exportData();
+    expect(first.layers[0].png).toBe(basePng);
+    expect(first.layers[1].png).toBe(paintPng);
+    expect(convert).not.toHaveBeenCalled();
+
+    // Metadata changes that cannot affect pixels must keep the cache.
+    stack.setOpacity('paint', 0.5);
+    await stack.exportData();
+    expect(convert).not.toHaveBeenCalled();
+
+    // A fill pattern change invalidates only that fill layer.
+    stack.setPattern('base', 'checker');
+    await stack.exportData();
+    expect(convert).toHaveBeenCalledTimes(1);
+
+    // A raster pixel change invalidates only that raster layer.
+    stack.setLayerPixels('paint', {
+      width: 64,
+      height: 64,
+      data: new Uint8ClampedArray(64 * 64 * 4)
+    } as ImageData);
+    const third = await stack.exportData();
+    expect(convert).toHaveBeenCalledTimes(2);
+    expect(third.layers[1].png).not.toBe(paintPng);
     stack.dispose();
   });
 });

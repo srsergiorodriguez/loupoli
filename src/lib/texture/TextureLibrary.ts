@@ -26,6 +26,12 @@ export interface TextureAssetRecord extends TextureAssetSummary {
 
 let nextAssetNumber = 1;
 
+/**
+ * Cap concurrent project texture decodes. Four bounds peak ImageBitmap memory
+ * while still overlapping PNG decoding across independent assets.
+ */
+const TEXTURE_IMPORT_CONCURRENCY = 4;
+
 function assetId(): string {
   const id = `texasset-${nextAssetNumber}`;
   nextAssetNumber += 1;
@@ -220,7 +226,6 @@ export class TextureLibrary {
       this.reset();
       return;
     }
-    const imported: TextureAsset[] = [];
     for (const record of records) {
       if (
         !Number.isInteger(record.width) ||
@@ -233,37 +238,66 @@ export class TextureLibrary {
       ) {
         throw new Error('Decoded texture dimensions are invalid.');
       }
-      const asset = new TextureAsset({
-        id: record.id,
-        name: record.name,
-        width: record.width,
-        height: record.height,
-        filter: record.filter,
-        alphaMode: record.alphaMode,
-        role: record.role ?? 'model',
-        checkerA: this.checkerA,
-        checkerB: this.checkerB
-      });
-      await asset.importData({
-        width: record.width,
-        height: record.height,
-        activeId: record.activeId,
-        layers: record.layers
-      });
-      imported.push(asset);
     }
+    const imported: Array<TextureAsset | undefined> = new Array(records.length);
+    let nextIndex = 0;
+    const worker = async (): Promise<void> => {
+      while (nextIndex < records.length) {
+        const index = nextIndex;
+        nextIndex += 1;
+        const record = records[index];
+        const asset = new TextureAsset({
+          id: record.id,
+          name: record.name,
+          width: record.width,
+          height: record.height,
+          filter: record.filter,
+          alphaMode: record.alphaMode,
+          role: record.role ?? 'model',
+          checkerA: this.checkerA,
+          checkerB: this.checkerB
+        });
+        await asset.importData({
+          width: record.width,
+          height: record.height,
+          activeId: record.activeId,
+          layers: record.layers
+        });
+        imported[index] = asset;
+      }
+    };
+    const settled = await Promise.allSettled(
+      Array.from(
+        {
+          length: Math.min(TEXTURE_IMPORT_CONCURRENCY, records.length)
+        },
+        () => worker()
+      )
+    );
+    const failure = settled.find(
+      (result): result is PromiseRejectedResult => result.status === 'rejected'
+    );
+    if (failure) {
+      for (const asset of imported) {
+        asset?.dispose();
+      }
+      throw failure.reason;
+    }
+    const assets = imported.filter(
+      (asset): asset is TextureAsset => asset !== undefined
+    );
     for (const asset of this.assets.values()) {
       asset.dispose();
     }
     this.assets.clear();
-    for (const asset of imported) {
+    for (const asset of assets) {
       this.assets.set(asset.id, asset);
       const match = /^texasset-(\d+)$/.exec(asset.id);
       if (match) {
         nextAssetNumber = Math.max(nextAssetNumber, Number(match[1]) + 1);
       }
     }
-    this.activeId = imported[0].id;
+    this.activeId = assets[0].id;
   }
 
   /** Release all CPU/GPU texture resources. */

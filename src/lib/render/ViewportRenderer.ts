@@ -84,6 +84,8 @@ import {
 import { RigNodeView } from './RigNodeView';
 import type { RigAsset } from '../scene/RigAsset';
 import { MeshNodeView } from './MeshNodeView';
+import { FrontWireBatch } from './FrontWireBatch';
+import { StaticSurfaceBatcher } from './StaticSurfaceBatcher';
 import type { OutlineModifier } from '../geometry/modifiers';
 import { LightGizmos } from './LightGizmos';
 import { CameraGizmos } from './CameraGizmos';
@@ -175,6 +177,8 @@ export class ViewportRenderer {
   private ps1Resolution: readonly [number, number] = [320, 240];
   private outlineMaskMaterial!: MeshBasicMaterial;
   private readonly nodeViews = new Map<string, MeshNodeView>();
+  private readonly frontWireBatch: FrontWireBatch;
+  private readonly staticSurfaces: StaticSurfaceBatcher;
   private readonly rigViews = new Map<string, RigNodeView>();
   private readonly subdivisionGhosts = new Map<string, SubdivisionGhostView>();
   private readonly scatterBatches = new Map<string, ScatterBatchView>();
@@ -253,11 +257,16 @@ export class ViewportRenderer {
     event.preventDefault();
   };
   private readonly handleContextRestored = (): void => {
+    this.invalidateShadowMaps();
     this.resize();
     this.schedule();
   };
 
   private currentMode: ShadingMode = 'texture-wire';
+  private shadowMapsDirty = true;
+  private lastLightShadowSignature = '';
+  private lastDirectionalShadowFitSignature = '';
+  private readonly lastRigShadowSignatures = new Map<string, string>();
   private ambientOcclusion: AmbientOcclusionSettings = {
     ...DEFAULT_AMBIENT_OCCLUSION
   };
@@ -324,6 +333,13 @@ export class ViewportRenderer {
     this.renderer.autoClear = true;
 
     this.materials = createViewportMaterials(theme);
+    this.frontWireBatch = new FrontWireBatch(
+      this.materials.wireOverlay,
+      this.materials.wireOverlayTube
+    );
+    this.scene.add(this.frontWireBatch.group);
+    this.staticSurfaces = new StaticSurfaceBatcher();
+    this.scene.add(this.staticSurfaces.group);
     this.grid = new ViewportGrid(theme);
     this.scene.add(this.grid.group);
     this.objectGizmo = new ObjectGizmo(theme);
@@ -617,11 +633,15 @@ export class ViewportRenderer {
     rigPoses: ReadonlyMap<string, { clipIndex: number | null; time: number }> = new Map()
   ): void {
     const incoming = new Set(nodes.map((node) => node.id));
+    let shadowChanged = false;
+    let staticMatricesChanged = false;
+    const rigShadowSignatures = new Map<string, string>();
 
     for (const [id, view] of this.nodeViews) {
       if (!incoming.has(id)) {
         view.dispose();
         this.nodeViews.delete(id);
+        shadowChanged = true;
       }
     }
     for (const [id, ghost] of this.subdivisionGhosts) {
@@ -634,6 +654,7 @@ export class ViewportRenderer {
       if (!incoming.has(id)) {
         view.dispose();
         this.rigViews.delete(id);
+        shadowChanged = true;
       }
     }
 
@@ -652,8 +673,17 @@ export class ViewportRenderer {
         wrapper.name = `loupoli-group-${group.id}`;
         this.groupViews.set(group.id, wrapper);
         this.scene.add(wrapper);
+        shadowChanged = true;
+        staticMatricesChanged = true;
       }
       const transform = animationPose.get(group.id) ?? group.transform;
+      if (this.transformDiffers(wrapper, transform)) {
+        shadowChanged = true;
+        staticMatricesChanged = true;
+      }
+      if (wrapper.visible !== group.visible) {
+        shadowChanged = true;
+      }
       wrapper.position.set(...transform.position);
       wrapper.rotation.set(...transform.rotation);
       wrapper.scale.set(...transform.scale);
@@ -663,7 +693,32 @@ export class ViewportRenderer {
 
     for (const node of nodes) {
       if (node.rig !== null) {
+        const previousRig = this.rigViews.get(node.id);
+        const rigPose = rigPoses.get(node.id);
+        const pose = animationPose.get(node.id) ?? node.transform;
+        rigShadowSignatures.set(
+          node.id,
+          [
+            node.rig.assetId,
+            node.rig.materialMode,
+            node.textureId ?? '',
+            rigPose ? `${rigPose.clipIndex ?? '-'}:${rigPose.time}` : '',
+            pose.position.join(','),
+            pose.rotation.join(','),
+            pose.scale.join(','),
+            node.visible ? '1' : '0',
+            node.parentId ?? ''
+          ].join('|')
+        );
         this.syncRigNode(node, rigAssets.get(node.rig.assetId) ?? null, rigPoses.get(node.id), animationPose);
+        const nextRig = this.rigViews.get(node.id);
+        if (
+          !previousRig ||
+          !nextRig ||
+          previousRig.assetId !== nextRig.assetId
+        ) {
+          shadowChanged = true;
+        }
         continue;
       }
       let view = this.nodeViews.get(node.id);
@@ -674,7 +729,9 @@ export class ViewportRenderer {
         view.dispose();
         this.nodeViews.delete(node.id);
         view = undefined;
+        shadowChanged = true;
       }
+      const created = view === undefined;
       if (!view) {
         view = new MeshNodeView(
           node,
@@ -686,15 +743,44 @@ export class ViewportRenderer {
         view.setShadingMode(this.currentMode);
         view.setSeamVisible(this.seamOverlayVisible);
         view.setOutlineResolution(this.viewportCssWidth, this.viewportCssHeight);
+        shadowChanged = true;
+      }
+      const pose = animationPose.get(node.id) ?? node.transform;
+      const geometryRevision = view.renderedGeometryRevision;
+      const previousShading = view.surfaceShadingStyle;
+      const previousDoubleSided = view.doubleSidedStyle;
+      const previousReference = view.isReference;
+      const previousParent = view.group.parent;
+      const transformChanged = this.transformDiffers(view.group, pose);
+      const parent =
+        node.parentId !== null
+          ? (this.groupViews.get(node.parentId) ?? this.scene)
+          : this.scene;
+      if (
+        !created &&
+        (transformChanged || previousParent !== parent)
+      ) {
+        staticMatricesChanged = true;
+      }
+      if (
+        !created &&
+        (transformChanged ||
+          previousParent !== parent ||
+          view.group.visible !== node.visible ||
+          previousShading !== node.surfaceShading ||
+          previousDoubleSided !== node.doubleSided)
+      ) {
+        shadowChanged = true;
       }
       view.setSurfaceShading(node.surfaceShading);
+      let materialChanged = false;
       if (node.reference) {
         view.setSurfaceMaterials(this.materials);
         view.setReferenceMaterial(this.referenceMaterialFor(node));
         view.setOutline(null);
       } else {
         view.setReferenceMaterial(null);
-        view.setSurfaceMaterials(this.materialsForNode(node));
+        materialChanged = view.setSurfaceMaterials(this.materialsForNode(node));
         const stale = this.referenceMaterials.get(node.id);
         if (stale) {
           stale.material.dispose();
@@ -707,19 +793,27 @@ export class ViewportRenderer {
         // A base-cage outline would trace the unmirrored/unsubdivided half.
         view.setOutline(cageEditing ? null : (outline ?? null));
       }
+      if (
+        materialChanged ||
+        previousReference !== view.isReference
+      ) {
+        shadowChanged = true;
+      }
 
-      const parent =
-        node.parentId !== null
-          ? (this.groupViews.get(node.parentId) ?? this.scene)
-          : this.scene;
       if (view.group.parent !== parent) {
         parent.add(view.group);
       }
 
-      view.setTransform(animationPose.get(node.id) ?? node.transform);
+      view.setTransform(pose);
       view.setDoubleSided(node.doubleSided);
       view.setVisible(node.visible);
       view.refreshMesh();
+      if (
+        !created &&
+        view.renderedGeometryRevision !== geometryRevision
+      ) {
+        shadowChanged = true;
+      }
       const isActive =
         activeGroupId === null && node.id === activeNodeId;
       view.setInteraction(
@@ -737,6 +831,18 @@ export class ViewportRenderer {
         parent,
         animationPose.get(node.id) ?? node.transform
       );
+    }
+    for (const [id, signature] of rigShadowSignatures) {
+      if (this.lastRigShadowSignatures.get(id) !== signature) {
+        shadowChanged = true;
+        this.lastRigShadowSignatures.set(id, signature);
+      }
+    }
+    for (const id of [...this.lastRigShadowSignatures.keys()]) {
+      if (!rigShadowSignatures.has(id)) {
+        this.lastRigShadowSignatures.delete(id);
+        shadowChanged = true;
+      }
     }
 
     this.syncScatterBatches(nodes, animationPose);
@@ -781,8 +887,80 @@ export class ViewportRenderer {
     }
 
     this.applyActionPreviewLine();
-    this.fitDirectionalShadowCameras();
+    if (this.fitDirectionalShadowCameras()) {
+      shadowChanged = true;
+    }
+    if (shadowChanged) {
+      this.invalidateShadowMaps();
+    }
+    this.syncStaticSurfaceBatches(staticMatricesChanged);
     this.markAmbientOcclusionDirty();
+    this.schedule();
+  }
+
+  /**
+   * Reconcile selection-only state without rebuilding meshes or batches.
+   *
+   * The runtime uses this when the document, transforms, materials, lights,
+   * camera, and scene membership are unchanged. Static batching only swaps the
+   * active node between direct rendering and its batch instance.
+   */
+  syncSelection(
+    activeNodeId: string | null,
+    activeGroupId: string | null,
+    selectionMode: SelectionMode,
+    selectedElements: readonly number[],
+    transformMode: TransformMode,
+    transformOrientation: TransformOrientation,
+    showEditHandles = true
+  ): void {
+    const previousNodeId = this.activeNodeId;
+    this.activeGroupId =
+      activeGroupId !== null && this.groupViews.has(activeGroupId)
+        ? activeGroupId
+        : null;
+    this.activeNodeId =
+      this.activeGroupId === null &&
+      activeNodeId !== null &&
+      this.nodeViews.has(activeNodeId)
+        ? activeNodeId
+        : null;
+    this.transformMode = transformMode;
+    this.transformOrientation = transformOrientation;
+    this.objectGizmo.setMode(transformMode);
+    this.staticSurfaces.setActiveNode(this.activeNodeId);
+
+    const ids = new Set<string>();
+    if (previousNodeId !== null) {
+      ids.add(previousNodeId);
+    }
+    if (this.activeNodeId !== null) {
+      ids.add(this.activeNodeId);
+    }
+    for (const id of ids) {
+      const view = this.nodeViews.get(id);
+      if (!view) {
+        continue;
+      }
+      const active =
+        this.activeGroupId === null && id === this.activeNodeId;
+      view.setInteraction(
+        active,
+        selectionMode,
+        active ? selectedElements : [],
+        active ? showEditHandles : false
+      );
+    }
+
+    this.applyActionPreviewLine();
+    this.updateGizmo();
+    if (
+      !this.hasFramed &&
+      (this.activeNodeId !== null || this.activeGroupId !== null)
+    ) {
+      this.frameActiveNode();
+      this.hasFramed = true;
+    }
     this.schedule();
   }
 
@@ -874,6 +1052,7 @@ export class ViewportRenderer {
         node,
         asset,
         () => {
+          this.invalidateShadowMaps();
           this.schedule();
           if (this.activeNodeId === node.id) {
             this.frameActiveNode();
@@ -910,7 +1089,18 @@ export class ViewportRenderer {
   /** Refresh one node after a direct runtime edit such as a drag preview. */
   refreshNode(nodeId: string, scheduleRender = true): void {
     const view = this.nodeViews.get(nodeId);
+    const geometryRevision = view?.renderedGeometryRevision;
     view?.refreshMesh();
+    if (
+      view &&
+      geometryRevision !== undefined &&
+      view.renderedGeometryRevision !== geometryRevision
+    ) {
+      this.invalidateShadowMaps();
+    }
+    if (view) {
+      this.staticSurfaces.refreshNode(view);
+    }
     if (view && this.subdivisionGhosts.has(nodeId)) {
       const ghost = this.subdivisionGhosts.get(nodeId);
       const parent = view.group.parent;
@@ -1257,6 +1447,7 @@ export class ViewportRenderer {
     });
     target.texture.colorSpace = SRGBColorSpace;
     try {
+      this.staticSurfaces.suspend();
       const baked = options.shadowMode === 'baked';
       const shading = baked ? 'texture' : options.shading;
       this.setShadingMode(shading === 'texture' ? 'unlit' : shading);
@@ -1311,7 +1502,9 @@ export class ViewportRenderer {
         options.transparent ? 0 : 1
       );
       this.renderer.clear(true, true, true);
+      this.primeShadowMaps();
       this.renderer.render(this.scene, camera);
+      this.completeShadowMaps();
       const raw = new Uint8Array(width * height * 4);
       this.renderer.readRenderTargetPixels(target, 0, 0, width, height, raw);
       const flipped = new Uint8ClampedArray(raw.length);
@@ -1351,6 +1544,11 @@ export class ViewportRenderer {
       for (const view of hiddenReferences) {
         view.group.visible = true;
       }
+      this.staticSurfaces.resume(
+        [...this.nodeViews.values()],
+        this.staticBatchingAllowed(),
+        this.activeNodeId
+      );
       target.dispose();
       this.schedule();
     }
@@ -1914,6 +2112,7 @@ export class ViewportRenderer {
     activeLightId: string | null = null,
     showLightGizmos = false
   ): void {
+    const shadowSignature = this.lightShadowSignature(lights);
     this.lightGizmos.sync(lights, activeLightId, showLightGizmos);
     this.sceneAmbient.color.set(ambientColor);
     this.sceneAmbient.intensity = Math.max(0, ambientIntensity);
@@ -1946,6 +2145,10 @@ export class ViewportRenderer {
         entry = created;
       }
       this.updateDocumentLight(entry, summary);
+    }
+    if (shadowSignature !== this.lastLightShadowSignature) {
+      this.lastLightShadowSignature = shadowSignature;
+      this.invalidateShadowMaps();
     }
     this.applyDocumentLightVisibility();
     this.schedule();
@@ -2083,7 +2286,7 @@ export class ViewportRenderer {
   }
 
   /** Fit each shadow-casting directional light to the visible scene bounds. */
-  private fitDirectionalShadowCameras(): void {
+  private fitDirectionalShadowCameras(): boolean {
     const bounds = new Box3();
     for (const view of this.nodeViews.values()) {
       if (!view.isReference && this.isViewVisible(view)) {
@@ -2105,6 +2308,7 @@ export class ViewportRenderer {
     const radius = Math.max(2, Math.ceil(rawRadius * 2) * 0.5);
     const mapSize = DIRECTIONAL_SHADOW_MAP_SIZE;
     const texel = (radius * 2) / mapSize;
+    let fitSignature = '';
 
     for (const entry of this.documentLights.values()) {
       if (
@@ -2173,7 +2377,30 @@ export class ViewportRenderer {
         0.004 + 0.003 * softness,
         texel
       );
+      fitSignature += [
+        entry.id,
+        center.x,
+        center.y,
+        center.z,
+        radius,
+        directional.position.x,
+        directional.position.y,
+        directional.position.z,
+        entry.target.position.x,
+        entry.target.position.y,
+        entry.target.position.z,
+        shadowCamera.up.x,
+        shadowCamera.up.y,
+        shadowCamera.up.z,
+        shadowCamera.left,
+        shadowCamera.right,
+        shadowCamera.top,
+        shadowCamera.bottom
+      ].join(',') + ';';
     }
+    const changed = fitSignature !== this.lastDirectionalShadowFitSignature;
+    this.lastDirectionalShadowFitSignature = fitSignature;
+    return changed;
   }
 
   private applyDocumentLightVisibility(): void {
@@ -2194,6 +2421,10 @@ export class ViewportRenderer {
       return;
     }
     this.ambientOcclusion = { ...settings };
+    if (this.aoApplied && (!settings.enabled || this.currentMode !== 'lit')) {
+      this.clearAmbientOcclusionPreview();
+    }
+    this.syncStaticSurfaceBatches();
     this.markAmbientOcclusionDirty();
     this.schedule();
   }
@@ -2804,6 +3035,7 @@ export class ViewportRenderer {
    * 3D projection keeps drawing the prior texture until the node is rebound.
    */
   refreshNodeMaterials(nodeIds?: readonly string[]): void {
+    this.invalidateShadowMaps();
     const targets = nodeIds
       ? nodeIds
           .map((id) => this.nodeViews.get(id))
@@ -2812,6 +3044,7 @@ export class ViewportRenderer {
     for (const view of targets) {
       view.refreshSurfaceMaterial();
     }
+    this.syncStaticSurfaceBatches();
     this.schedule();
   }
 
@@ -2841,6 +3074,10 @@ export class ViewportRenderer {
 
   /** Schedule a frame after a texture composite or layer change. */
   refreshTexture(): void {
+    // Repainting a cutout texture changes its alpha silhouette in the shadow
+    // map. Opaque content changes are harmless, but the renderer does not know
+    // which asset changed here without walking every material again.
+    this.invalidateShadowMaps();
     this.schedule();
   }
 
@@ -2893,6 +3130,7 @@ export class ViewportRenderer {
       this.scene.remove(batch.group);
     }
     this.scatterBatches.clear();
+    this.staticSurfaces.dispose();
 
     this.scene.remove(this.grid.group);
     this.grid.dispose();
@@ -2934,6 +3172,7 @@ export class ViewportRenderer {
       this.disposeDocumentLight(entry);
     }
     this.documentLights.clear();
+    this.frontWireBatch.dispose();
     disposeViewportMaterials(this.materials);
     this.cameraOrbitGizmo.dispose();
     this.environmentBackgroundTexture?.dispose();
@@ -2991,15 +3230,19 @@ export class ViewportRenderer {
   }
 
   private applyShadingMode(mode: ShadingMode): void {
+    if (mode === 'lit') {
+      this.invalidateShadowMaps();
+    }
     this.markAmbientOcclusionDirty();
     for (const view of this.nodeViews.values()) {
       view.setShadingMode(mode);
-      if (mode === 'texture-wire') {
-        view.updateFrontWire(this.cameraRig.camera);
-      }
     }
     for (const view of this.rigViews.values()) {
       view.setShadingMode(mode);
+    }
+    this.frontWireBatch.group.visible = mode === 'texture-wire';
+    if (mode !== 'lit' || !this.ambientOcclusion.enabled) {
+      this.clearAmbientOcclusionPreview();
     }
 
     const solid = mode === 'solid';
@@ -3010,6 +3253,7 @@ export class ViewportRenderer {
     this.keyLight.visible = solid;
     this.fillLight.visible = solid;
     this.applyDocumentLightVisibility();
+    this.syncStaticSurfaceBatches();
   }
 
   private markAmbientOcclusionDirty(): void {
@@ -3022,6 +3266,19 @@ export class ViewportRenderer {
       this.aoTimer = 0;
       this.schedule();
     }, 90);
+  }
+
+  /** Drop preview AO factors before a mode/material change that needs clean colors. */
+  private clearAmbientOcclusionPreview(): void {
+    if (!this.aoApplied) {
+      this.aoDirty = false;
+      return;
+    }
+    for (const view of this.nodeViews.values()) {
+      view.setCornerAo(null);
+    }
+    this.aoApplied = false;
+    this.aoDirty = false;
   }
 
   /** Recompute the per-face AO preview when the Lit scene changes. */
@@ -3186,6 +3443,110 @@ export class ViewportRenderer {
     this.schedule();
   }
 
+  /**
+   * Mark viewport shadow maps stale. They are rebuilt lazily on the next Lit
+   * frame; camera movement alone never invalidates them.
+   */
+  private invalidateShadowMaps(): void {
+    this.shadowMapsDirty = true;
+  }
+
+  /** Apply the managed shadow-map update mode before a scene render. */
+  private primeShadowMaps(): void {
+    this.renderer.shadowMap.autoUpdate = false;
+    this.renderer.shadowMap.needsUpdate =
+      this.currentMode === 'lit' && this.shadowMapsDirty;
+  }
+
+  /** Clear the dirty bit once a Lit render has consumed the shadow maps. */
+  private completeShadowMaps(): void {
+    if (this.currentMode === 'lit' && this.renderer.shadowMap.enabled) {
+      this.shadowMapsDirty = false;
+    }
+  }
+
+  /** Whether a group currently differs from the desired node transform. */
+  private transformDiffers(
+    group: ThreeGroup,
+    transform: NodeTransform
+  ): boolean {
+    const { position, rotation, scale } = transform;
+    return (
+      group.position.x !== position[0] ||
+      group.position.y !== position[1] ||
+      group.position.z !== position[2] ||
+      group.rotation.x !== rotation[0] ||
+      group.rotation.y !== rotation[1] ||
+      group.rotation.z !== rotation[2] ||
+      group.scale.x !== scale[0] ||
+      group.scale.y !== scale[1] ||
+      group.scale.z !== scale[2]
+    );
+  }
+
+  /** Stable signature of everything a light contributes to its shadow map. */
+  private lightShadowSignature(lights: readonly LightSummary[]): string {
+    return [...lights]
+      .sort((a, b) => a.id.localeCompare(b.id))
+      .map((light) => {
+        const enabled = light.enabled && light.intensity > 0 ? 1 : 0;
+        const shadow = enabled && light.castShadows ? 1 : 0;
+        const spatial =
+          light.kind === 'directional'
+            ? light.direction.join(',')
+            : light.position.join(',');
+        return [
+          light.id,
+          light.kind,
+          enabled,
+          shadow,
+          light.shadowSoftness,
+          spatial
+        ].join(':');
+      })
+      .join('|');
+  }
+
+  /** Rebuild the batched camera-facing wire overlay for the current camera. */
+  private updateFrontWireOverlay(): void {
+    if (this.currentMode !== 'texture-wire') {
+      this.frontWireBatch.group.visible = false;
+      return;
+    }
+    const views: MeshNodeView[] = [];
+    let edgeBudget = 0;
+    for (const view of this.nodeViews.values()) {
+      if (view.isReference || !this.isViewVisible(view)) {
+        continue;
+      }
+      views.push(view);
+      edgeBudget += view.boundMesh.edgeCount;
+    }
+    this.frontWireBatch.begin(edgeBudget);
+    for (const view of views) {
+      view.collectFrontWire(this.cameraRig.camera, this.frontWireBatch);
+    }
+    this.frontWireBatch.end();
+    this.frontWireBatch.group.visible = this.frontWireBatch.edgeCount > 0;
+  }
+
+  /** Static batching is safe for opaque surfaces except AO-driven Lit. */
+  private staticBatchingAllowed(): boolean {
+    return (
+      this.currentMode !== 'wireframe' &&
+      !(this.currentMode === 'lit' && this.ambientOcclusion.enabled)
+    );
+  }
+
+  private syncStaticSurfaceBatches(updateMatrices = false): void {
+    this.staticSurfaces.sync(
+      [...this.nodeViews.values()],
+      this.staticBatchingAllowed(),
+      this.activeNodeId,
+      updateMatrices
+    );
+  }
+
   private schedule(): void {
     if (this.disposed || this.rafId !== 0) {
       return;
@@ -3210,12 +3571,10 @@ export class ViewportRenderer {
     for (const ghost of this.subdivisionGhosts.values()) {
       ghost.updateSilhouette(this.cameraRig.camera);
     }
-    if (this.currentMode === 'texture-wire') {
-      for (const view of this.nodeViews.values()) {
-        view.updateFrontWire(this.cameraRig.camera);
-      }
-    }
+    this.updateFrontWireOverlay();
+    this.primeShadowMaps();
     this.renderer.render(this.scene, this.cameraRig.camera);
+    this.completeShadowMaps();
     this.renderCount += 1;
 
     if (this.cameraChanged) {
@@ -3277,6 +3636,7 @@ export class ViewportRenderer {
     this.renderer.setPixelRatio(this.pixelRatio);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = PCFShadowMap;
+    this.renderer.shadowMap.autoUpdate = false;
     this.renderer.setSize(width, height, false);
 
     this.cameraRig.setAspect(width / height);
@@ -3290,12 +3650,10 @@ export class ViewportRenderer {
     // resize never leaves a blank frame before the next animation-frame paint.
     this.updateGizmo();
     this.updateAmbientOcclusionPreview();
-    if (this.currentMode === 'texture-wire') {
-      for (const view of this.nodeViews.values()) {
-        view.updateFrontWire(this.cameraRig.camera);
-      }
-    }
+    this.updateFrontWireOverlay();
+    this.primeShadowMaps();
     this.renderer.render(this.scene, this.cameraRig.camera);
+    this.completeShadowMaps();
     this.renderCount += 1;
     this.schedule();
   }
