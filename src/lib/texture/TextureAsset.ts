@@ -4,15 +4,6 @@ import {
   type ImagePlacementTransform
 } from './imageFit';
 import {
-  applyTextureEffect,
-  createTextureEffect,
-  normalizeTextureEffect,
-  textureEffectLabel,
-  textureEffectsEqual,
-  type TextureEffect,
-  type TextureEffectType
-} from './effects';
-import {
   CanvasTexture,
   LinearFilter,
   NearestFilter,
@@ -34,7 +25,7 @@ export type TextureLayerPattern = 'checker' | 'solid' | 'transparent';
 export type TextureBlendMode = 'normal' | 'multiply' | 'screen';
 
 /** Authored content kind for one texture layer. */
-export type TextureLayerKind = 'fill' | 'raster' | 'effect';
+export type TextureLayerKind = 'fill' | 'raster';
 
 /** Whether an asset is a model texture or an editor-only reference image. */
 export type TextureAssetRole = 'model' | 'reference';
@@ -63,7 +54,6 @@ export interface TextureLayerSummary {
   readonly blendMode: TextureBlendMode;
   readonly kind: TextureLayerKind;
   readonly role: TextureLayerRole;
-  readonly effect?: TextureEffect | null;
 }
 
 /** Serializable metadata for the complete layer stack. */
@@ -106,7 +96,6 @@ interface TextureLayer {
   blendMode: TextureBlendMode;
   kind: TextureLayerKind;
   role: TextureLayerRole;
-  effect: TextureEffect | null;
   readonly canvas: OffscreenCanvas;
   readonly context: OffscreenCanvasRenderingContext2D;
   /**
@@ -192,27 +181,9 @@ function sameState(a: TextureAssetState, b: TextureAssetState): boolean {
       layer.pattern === other.pattern &&
       layer.blendMode === other.blendMode &&
       layer.kind === other.kind &&
-      layer.role === other.role &&
-      textureEffectsEqual(layer.effect ?? null, other.effect ?? null)
+      layer.role === other.role
     );
   });
-}
-
-/** Cached transparent PNG bytes used as the binary payload of effect layers. */
-let blankLayerPngPromise: Promise<Uint8Array> | null = null;
-
-function blankLayerPng(): Promise<Uint8Array> {
-  blankLayerPngPromise ??= (async () => {
-    const canvas = new OffscreenCanvas(1, 1);
-    const context = canvas.getContext('2d');
-    if (!context) {
-      throw new Error('Unable to create the effect layer payload.');
-    }
-    context.clearRect(0, 0, 1, 1);
-    const blob = await canvas.convertToBlob({ type: 'image/png' });
-    return new Uint8Array(await blob.arrayBuffer());
-  })();
-  return blankLayerPngPromise;
 }
 
 /**
@@ -377,8 +348,7 @@ export class TextureAsset {
         pattern: layer.pattern,
         blendMode: layer.blendMode,
         kind: layer.kind,
-        role: layer.role,
-        effect: layer.effect
+        role: layer.role
       })),
       activeId: this.activeId
     };
@@ -442,8 +412,7 @@ export class TextureAsset {
       pattern: layer.pattern,
       blendMode: layer.blendMode,
       kind: layer.kind,
-      role: layer.role,
-      effect: layer.effect
+      role: layer.role
     }));
   }
 
@@ -483,7 +452,6 @@ export class TextureAsset {
       layer.blendMode = summary.blendMode;
       layer.kind = summary.kind;
       layer.role = summary.role;
-      layer.effect = normalizeTextureEffect(summary.effect);
       if (layer.kind === 'fill') {
         this.drawLayer(layer);
         if (
@@ -512,7 +480,7 @@ export class TextureAsset {
   /** Committed source canvas for a Clone Stamp stroke. */
   getLayerCanvas(layerId: string): CanvasImageSource | null {
     const layer = this.layers.find((item) => item.id === layerId);
-    return layer && layer.kind !== 'effect' ? layer.canvas : null;
+    return layer?.canvas ?? null;
   }
 
   /**
@@ -608,7 +576,7 @@ export class TextureAsset {
     bleed: PaintBleedContext | null = null
   ): boolean {
     const layer = this.layers.find((item) => item.id === layerId);
-    if (!layer || this.paintLayerId !== null || layer.kind === 'effect') {
+    if (!layer || this.paintLayerId !== null) {
       return false;
     }
     if (
@@ -656,8 +624,8 @@ export class TextureAsset {
   /**
    * Refresh only one dirty rectangle of the live composite.
    *
-   * Effect and lighting layers depend on the full accumulated image, so they
-   * fall back to a full composite. Plain raster stacks can be rebuilt locally.
+   * Lighting layers depend on the full accumulated image, so they fall back
+   * to a full composite. Plain raster stacks can be rebuilt locally.
    */
   refreshPreviewRegion(
     minX: number,
@@ -678,8 +646,8 @@ export class TextureAsset {
     const fullDependency = this.layers.some(
       (layer) =>
         layer.visible &&
-        (layer.kind === 'effect' ||
-          (layer.role === 'lighting' && layer.blendMode === 'multiply'))
+        layer.role === 'lighting' &&
+        layer.blendMode === 'multiply'
     );
     if (fullDependency) {
       this.refreshPreview();
@@ -1150,12 +1118,8 @@ export class TextureAsset {
     for (const layer of this.layers) {
       let png = layer.pngCache;
       if (png === null) {
-        if (layer.kind === 'effect') {
-          png = await blankLayerPng();
-        } else {
-          const blob = await layer.canvas.convertToBlob({ type: 'image/png' });
-          png = new Uint8Array(await blob.arrayBuffer());
-        }
+        const blob = await layer.canvas.convertToBlob({ type: 'image/png' });
+        png = new Uint8Array(await blob.arrayBuffer());
         layer.pngCache = png;
       }
       layers.push({
@@ -1168,7 +1132,6 @@ export class TextureAsset {
         blendMode: layer.blendMode,
         kind: layer.kind,
         role: layer.role,
-        effect: layer.effect,
         png
       });
     }
@@ -1189,30 +1152,27 @@ export class TextureAsset {
     }
     const imported: TextureLayer[] = [];
     for (const record of data.layers) {
-      const kind = record.kind === 'raster' || record.kind === 'effect'
-        ? record.kind
-        : 'fill';
-      const canvas = createLayerCanvas(
-        kind === 'effect' ? 1 : this.width,
-        kind === 'effect' ? 1 : this.height
-      );
+      if (
+        (record.kind as string) !== 'fill' &&
+        (record.kind as string) !== 'raster'
+      ) {
+        throw new Error('Texture effect layers are no longer supported.');
+      }
+      const kind = record.kind === 'raster' ? 'raster' : 'fill';
+      const canvas = createLayerCanvas(this.width, this.height);
       const context = canvas.getContext('2d');
       if (!context) {
         throw new Error('Unable to create a texture layer context.');
       }
-      const effect =
-        kind === 'effect' ? normalizeTextureEffect(record.effect) : null;
-      if (kind !== 'effect') {
-        const pngBuffer = record.png.buffer.slice(
-          record.png.byteOffset,
-          record.png.byteOffset + record.png.byteLength
-        ) as ArrayBuffer;
-        const bitmap = await createImageBitmap(
-          new Blob([pngBuffer], { type: 'image/png' })
-        );
-        context.drawImage(bitmap, 0, 0);
-        bitmap.close();
-      }
+      const pngBuffer = record.png.buffer.slice(
+        record.png.byteOffset,
+        record.png.byteOffset + record.png.byteLength
+      ) as ArrayBuffer;
+      const bitmap = await createImageBitmap(
+        new Blob([pngBuffer], { type: 'image/png' })
+      );
+      context.drawImage(bitmap, 0, 0);
+      bitmap.close();
       imported.push({
         id: record.id,
         name: record.name,
@@ -1223,10 +1183,9 @@ export class TextureAsset {
         blendMode: record.blendMode ?? 'normal',
         kind,
         role: record.role ?? 'color',
-        effect,
         canvas,
         context,
-        pngCache: kind === 'effect' ? await blankLayerPng() : record.png
+        pngCache: record.png
       });
     }
     if (imported.length === 0) {
@@ -1302,7 +1261,6 @@ export class TextureAsset {
     const layer = this.layers.find((item) => item.id === id);
     if (
       !layer ||
-      layer.kind === 'effect' ||
       pixels.width !== this.width ||
       pixels.height !== this.height
     ) {
@@ -1332,45 +1290,6 @@ export class TextureAsset {
     this.layers.push(layer);
     this.activeId = layer.id;
     this.drawLayer(layer);
-    this.compositeLayers();
-    return true;
-  }
-
-  /** Add a non-destructive effect layer at the top. */
-  addEffectLayer(type: TextureEffectType): boolean {
-    if (this.layers.length >= 8) {
-      return false;
-    }
-    const effect = createTextureEffect(type);
-    const layer = this.createLayer(
-      textureEffectLabel(type),
-      'transparent',
-      '#ffffff',
-      1,
-      layerId(),
-      'normal',
-      'effect',
-      'color',
-      effect
-    );
-    layer.context.clearRect(0, 0, this.width, this.height);
-    this.layers.push(layer);
-    this.activeId = layer.id;
-    this.compositeLayers();
-    return true;
-  }
-
-  /** Change a bounded parameter on an effect layer. */
-  setEffect(id: string, effect: TextureEffect): boolean {
-    const layer = this.layers.find((item) => item.id === id);
-    if (!layer || layer.kind !== 'effect') {
-      return false;
-    }
-    const normalized = normalizeTextureEffect(effect);
-    if (!normalized || textureEffectsEqual(layer.effect, normalized)) {
-      return false;
-    }
-    layer.effect = normalized;
     this.compositeLayers();
     return true;
   }
@@ -1496,7 +1415,6 @@ export class TextureAsset {
     const layer = this.layers.find((item) => item.id === id);
     if (
       !layer ||
-      layer.kind === 'effect' ||
       (layer.color === color && layer.pattern === 'solid')
     ) {
       return false;
@@ -1516,7 +1434,6 @@ export class TextureAsset {
     if (
       !layer ||
       layer.kind === 'raster' ||
-      layer.kind === 'effect' ||
       layer.pattern === pattern
     ) {
       return false;
@@ -1554,13 +1471,9 @@ export class TextureAsset {
     id = layerId(),
     blendMode: TextureBlendMode = 'normal',
     kind: TextureLayerKind = 'fill',
-    role: TextureLayerRole = 'color',
-    effect: TextureEffect | null = null
+    role: TextureLayerRole = 'color'
   ): TextureLayer {
-    const canvas =
-      kind === 'effect'
-        ? createLayerCanvas(1, 1)
-        : createLayerCanvas(this.width, this.height);
+    const canvas = createLayerCanvas(this.width, this.height);
     const context = canvas.getContext('2d');
     if (!context) {
       throw new Error('Unable to create a texture layer context.');
@@ -1575,7 +1488,6 @@ export class TextureAsset {
       blendMode,
       kind,
       role,
-      effect,
       canvas,
       context,
       pngCache: null
@@ -1584,9 +1496,6 @@ export class TextureAsset {
   }
 
   private drawLayer(layer: TextureLayer): void {
-    if (layer.kind === 'effect') {
-      return;
-    }
     const { context } = layer;
     context.clearRect(0, 0, this.width, this.height);
     if (layer.pattern === 'transparent') {
@@ -1651,40 +1560,6 @@ export class TextureAsset {
     this.compositeContext.putImageData(base, 0, 0);
   }
 
-  /** Apply one adjustment layer to the current sRGB composite. */
-  private compositeEffectLayer(layer: TextureLayer): void {
-    if (!layer.effect) {
-      return;
-    }
-    const before = this.compositeContext.getImageData(
-      0,
-      0,
-      this.width,
-      this.height
-    );
-    const processed = new ImageData(
-      new Uint8ClampedArray(before.data),
-      this.width,
-      this.height
-    );
-    applyTextureEffect(
-      processed.data,
-      this.width,
-      this.height,
-      layer.effect
-    );
-    const pixels = before.data;
-    const next = processed.data;
-    const opacity = layer.opacity;
-    for (let offset = 0; offset < pixels.length; offset += 4) {
-      for (let channel = 0; channel < 3; channel += 1) {
-        pixels[offset + channel] +=
-          (next[offset + channel] - pixels[offset + channel]) * opacity;
-      }
-    }
-    this.compositeContext.putImageData(before, 0, 0);
-  }
-
   private compositeLayers(
     usePreview = false,
     dirty?: { minX: number; minY: number; maxX: number; maxY: number }
@@ -1708,10 +1583,6 @@ export class TextureAsset {
     this.compositeContext.clearRect(left, top, width, height);
     for (const layer of this.layers) {
       if (!layer.visible || layer.opacity <= 0) {
-        continue;
-      }
-      if (layer.kind === 'effect') {
-        this.compositeEffectLayer(layer);
         continue;
       }
       if (layer.role === 'lighting' && layer.blendMode === 'multiply') {

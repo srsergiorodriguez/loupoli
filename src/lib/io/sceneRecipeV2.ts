@@ -43,10 +43,6 @@ import {
   normalizeAmbientOcclusion,
   type AmbientOcclusionSettings
 } from '../lighting/ao';
-import {
-  normalizeTextureEffect,
-  type TextureEffect
-} from '../texture/effects';
 import type {
   TextureAlphaMode,
   TextureAssetRole,
@@ -130,7 +126,6 @@ export interface SceneRecipeV2TextureLayer {
   readonly blendMode: TextureBlendMode;
   readonly kind: TextureLayerKind;
   readonly role: TextureLayerRole;
-  readonly effect?: TextureEffect | null;
   readonly png: string;
 }
 
@@ -664,7 +659,6 @@ function readTextureLayer(
       'blendMode',
       'kind',
       'role',
-      'effect',
       'png'
     ],
     path
@@ -702,8 +696,8 @@ function readTextureLayer(
     fail(`${path}.blendMode`, 'Expected "normal", "multiply", or "screen".');
   }
   const kind = value.kind ?? 'fill';
-  if (kind !== 'fill' && kind !== 'raster' && kind !== 'effect') {
-    fail(`${path}.kind`, 'Expected "fill", "raster", or "effect".');
+  if (kind !== 'fill' && kind !== 'raster') {
+    fail(`${path}.kind`, 'Expected "fill" or "raster".');
   }
   const role = value.role ?? 'color';
   if (role !== 'color' && role !== 'detail' && role !== 'lighting') {
@@ -732,15 +726,6 @@ function readTextureLayer(
   if (pngBytes.byteLength > MAX_TEXTURE_PNG_BYTES) {
     fail(`${path}.png`, 'Texture PNG exceeds the supported size limit.');
   }
-  let effect: TextureEffect | null = null;
-  if (kind === 'effect') {
-    effect = normalizeTextureEffect(value.effect);
-    if (effect === null) {
-      fail(`${path}.effect`, 'Effect layers need a valid color effect.');
-    }
-  } else if (value.effect !== undefined && value.effect !== null) {
-    fail(`${path}.effect`, 'Only effect layers carry an effect.');
-  }
   return {
     id,
     name,
@@ -751,7 +736,6 @@ function readTextureLayer(
     blendMode,
     kind,
     role,
-    ...(effect ? { effect } : {}),
     png: value.png
   };
 }
@@ -1743,7 +1727,6 @@ export function exportSceneRecipeV2(
         blendMode: layer.blendMode,
         kind: layer.kind,
         role: layer.role,
-        ...(layer.effect ? { effect: layer.effect } : {}),
         png: bytesToBase64(layer.png)
       }))
     })

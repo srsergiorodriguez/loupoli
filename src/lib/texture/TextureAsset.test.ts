@@ -258,7 +258,6 @@ describe('TextureAsset', () => {
           blendMode: 'normal',
           kind: 'fill',
           role: 'color',
-          effect: null,
           png: basePng
         },
         {
@@ -271,7 +270,6 @@ describe('TextureAsset', () => {
           blendMode: 'normal',
           kind: 'raster',
           role: 'color',
-          effect: null,
           png: paintPng
         }
       ]
@@ -304,6 +302,39 @@ describe('TextureAsset', () => {
     expect(third.layers[1].png).not.toBe(paintPng);
     stack.dispose();
   });
+
+  it('rejects removed texture effect layer kinds', async () => {
+    const stack = new TextureAsset({
+      id: 'legacy-effect-test',
+      name: 'Legacy',
+      width: 64,
+      height: 64,
+      checkerA: '#000000',
+      checkerB: '#ffffff'
+    });
+    await expect(
+      stack.importData({
+        width: 64,
+        height: 64,
+        activeId: 'legacy',
+        layers: [
+          {
+            id: 'legacy',
+            name: 'Posterize',
+            visible: true,
+            opacity: 1,
+            color: '#ffffff',
+            pattern: 'solid',
+            blendMode: 'normal',
+            kind: 'effect' as unknown as 'fill',
+            role: 'color',
+            png: new Uint8Array([1, 2, 3])
+          }
+        ]
+      })
+    ).rejects.toThrow('no longer supported');
+    stack.dispose();
+  });
 });
   it('remaps layer ids when cloning texture data', () => {
     const data = {
@@ -321,7 +352,6 @@ describe('TextureAsset', () => {
           blendMode: 'normal' as const,
           kind: 'fill' as const,
           role: 'color' as const,
-          effect: null,
           png: new Uint8Array([1, 2, 3])
         }
       ]

@@ -96,7 +96,6 @@ describe('TextureLibrary', () => {
           blendMode: 'normal',
           kind: 'fill',
           role: 'color',
-          effect: null,
           png: new Uint8Array([1, 2, 3])
         }
       ]

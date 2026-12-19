@@ -61,6 +61,92 @@ describe('render effects', () => {
     expect(first[3]).toBe(255);
   });
 
+  it('adds exposure and gamma to color grading', () => {
+    const exposureSource = new Uint8ClampedArray([
+      16, 32, 64, 255,
+      16, 32, 64, 255
+    ]);
+    const exposed = applyPostEffects(exposureSource, 2, 1, [
+      { ...createRenderEffect('color-grade', 'grade'), exposure: 1 }
+    ]);
+    expect(Array.from(exposed.slice(0, 3))).toEqual([32, 64, 128]);
+    expect(exposed[3]).toBe(255);
+
+    const gammaSource = imageOf(2, 1, [64, 64, 64, 255]);
+    const gamma = applyPostEffects(gammaSource, 2, 1, [
+      { ...createRenderEffect('color-grade', 'grade'), gamma: 2 }
+    ]);
+    expect(gamma[0]).toBe(128);
+    expect(gamma[1]).toBe(128);
+    expect(gamma[2]).toBe(128);
+  });
+
+  it('supports 2x2 ordered, error-diffusion, and monochrome dithering', () => {
+    const source = imageOf(4, 4, [128, 128, 128, 255]);
+    const ordered = {
+      ...createRenderEffect('dither', 'dither'),
+      depth: '1bit' as const,
+      pattern: 'bayer2' as const
+    };
+    const diffusion = {
+      ...createRenderEffect('dither', 'dither'),
+      mode: 'diffusion' as const,
+      depth: 'rgb555' as const
+    };
+    const orderedResult = applyPostEffects(source, 4, 4, [ordered]);
+    const patternSource = imageOf(4, 4, [96, 96, 96, 255]);
+    const orderedBayer2 = applyPostEffects(patternSource, 4, 4, [ordered]);
+    const orderedBayer4 = applyPostEffects(patternSource, 4, 4, [
+      { ...ordered, pattern: 'bayer4' as const }
+    ]);
+    const diffusionFirst = applyPostEffects(source, 4, 4, [diffusion]);
+    const diffusionSecond = applyPostEffects(source, 4, 4, [diffusion]);
+    expect(Array.from(orderedResult)).not.toEqual(Array.from(source));
+    expect(Array.from(orderedBayer2)).not.toEqual(Array.from(orderedBayer4));
+    expect(Array.from(diffusionFirst)).toEqual(Array.from(diffusionSecond));
+    expect(Array.from(diffusionFirst)).not.toEqual(Array.from(source));
+    expect(diffusionFirst[3]).toBe(255);
+
+    const color = imageOf(2, 1, [200, 50, 25, 255]);
+    const monochrome = applyPostEffects(color, 2, 1, [
+      {
+        ...createRenderEffect('dither', 'dither'),
+        mode: 'diffusion' as const,
+        monochrome: true
+      }
+    ]);
+    for (const index of [0, 8]) {
+      expect(monochrome[index]).toBe(monochrome[index + 1]);
+      expect(monochrome[index + 1]).toBe(monochrome[index + 2]);
+    }
+  });
+
+  it('normalizes new render effect parameters', () => {
+    const normalized = normalizeRenderEffects([
+      {
+        id: 'grade',
+        kind: 'color-grade',
+        enabled: true,
+        exposure: 9,
+        gamma: 0
+      },
+      {
+        id: 'dither',
+        kind: 'dither',
+        enabled: true,
+        depth: 'rgb332',
+        pattern: 'bayer2'
+      }
+    ]);
+    expect(normalized).not.toBeNull();
+    expect(normalized?.[0]).toMatchObject({ exposure: 2, gamma: 0.2 });
+    expect(normalized?.[1]).toMatchObject({
+      mode: 'ordered',
+      monochrome: false,
+      pattern: 'bayer2'
+    });
+  });
+
   it('builds the PS1 preset in material-then-post order', () => {
     const effects = renderEffectPreset('ps1', (kind) => kind);
     expect(effects.map((effect) => effect.kind)).toEqual([

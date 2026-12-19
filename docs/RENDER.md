@@ -121,7 +121,7 @@ Material stage
   Affine texture
 
 Post stage
-  Color grade      saturation, contrast, mono / sepia / invert
+  Color grade      exposure, contrast, gamma, saturation, mono / sepia / invert
   Posterize
   Pixelate
   Scanlines
@@ -143,11 +143,13 @@ Post stage
   Rain             density, speed, wind, streak length
   Snow             density, speed, drift, flake size
   Color depth      RGB555 / RGB332 / 1-bit
-  Dither           Bayer 4×4 / Bayer 8×8
+  Dither           Bayer 2×2 / 4×4 / 8×8 or error diffusion; monochrome
 ```
 
 - **Material effects** feed the PS1 unlit shader. Vertex snap changes the projected vertices; affine texture changes UV interpolation. They require Texture shading and switch the viewport/render shading to Texture when enabled.
 - **Post effects** run on the virtual-resolution image after the scene is rendered and before it is upscaled to the output size. This keeps dither cells tied to virtual pixels instead of being enlarged or lost in the output scale.
+- **Color grade** applies exposure (in stops) and gamma first, then mode, saturation, and contrast.
+- **Dither** quantizes to the selected color depth. Method selects ordered Bayer 2×2/4×4/8×8 or serpentine Floyd–Steinberg error diffusion; Strength scales the threshold or error spread. Monochrome converts to luminance before dithering.
 - **Rain** and **Snow** are deterministic 2D weather overlays in the post stage. Their positions depend only on the layer parameters and animation frame, so repeated animation loops produce identical weather and video exports do not need particles.
 - Post effects apply to the live render preview, PNG stills, frame sequences, and video. They do not alter the interactive 3D viewport.
 - Presets are starting points, not hard modes:

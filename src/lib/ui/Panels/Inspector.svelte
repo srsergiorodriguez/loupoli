@@ -42,7 +42,6 @@
   } from './inspectorLayout';
   import InspectorSection from './InspectorSection.svelte';
   import type { EditorSession } from '../../editor/EditorSession.svelte';
-  import type { TextureEffect } from '../../texture/effects';
   import { formatAnimationDuration } from '../../animation/formatDuration';
   import {
     TRANSFORM_CHANNELS,
@@ -131,6 +130,26 @@
   const activeNodeId = $derived(session.snapshot.activeNodeId);
   const activeGroupId = $derived(session.snapshot.activeGroupId);
   const groups = $derived(session.snapshot.groups);
+  const COLLAPSED_GROUPS_STORAGE_KEY =
+    'loupoli:inspector:collapsed-groups:v1';
+  let collapsedGroupIds = $state<Record<string, boolean>>({});
+  const sceneGroupChildren = $derived.by(
+    (): Map<string, (typeof sceneNodes)[number][]> => {
+      const children = new Map<string, (typeof sceneNodes)[number][]>();
+      for (const node of sceneNodes) {
+        if (node.parentId === null) {
+          continue;
+        }
+        const list = children.get(node.parentId);
+        if (list) {
+          list.push(node);
+        } else {
+          children.set(node.parentId, [node]);
+        }
+      }
+      return children;
+    }
+  );
   type SceneListRow =
     | {
         readonly key: string;
@@ -147,15 +166,16 @@
     const rows: SceneListRow[] = [];
     for (const group of groups) {
       rows.push({ key: `group:${group.id}`, kind: 'group', group });
-      for (const node of sceneNodes) {
-        if (node.parentId === group.id) {
-          rows.push({
-            key: `node:${node.id}`,
-            kind: 'node',
-            node,
-            child: true
-          });
-        }
+      if (collapsedGroupIds[group.id]) {
+        continue;
+      }
+      for (const node of sceneGroupChildren.get(group.id) ?? []) {
+        rows.push({
+          key: `node:${node.id}`,
+          kind: 'node',
+          node,
+          child: true
+        });
       }
     }
     for (const node of sceneNodes) {
@@ -479,20 +499,6 @@
       pendingTextureFile = file;
     }
   }
-  const activeTextureEffect = $derived(
-    activeTextureLayer?.kind === 'effect' ? activeTextureLayer.effect ?? null : null
-  );
-
-  function patchActiveEffect(patch: Record<string, unknown>): void {
-    if (!activeTextureLayer?.effect) {
-      return;
-    }
-    session.setTextureEffect(activeTextureLayer.id, {
-      ...activeTextureLayer.effect,
-      ...patch
-    } as TextureEffect);
-  }
-
   const textureLayersTopFirst = $derived(
     textureLayers
       .map((layer, index) => ({ layer, index }))
@@ -721,7 +727,7 @@
 
   const SECTION_STORAGE_KEY = 'loupoli:inspector:sections:v4';
   let sections = $state<Record<SectionKey, boolean>>({ ...SECTION_DEFAULTS });
-  type ReorderKind = 'node' | 'layer' | 'shape';
+  type ReorderKind = 'group' | 'node' | 'layer' | 'shape';
   interface ReorderState {
     readonly kind: ReorderKind;
     readonly id: string;
@@ -733,6 +739,7 @@
   const REORDER_TARGETS: Readonly<
     Record<ReorderKind, { readonly selector: string; readonly data: string }>
   > = {
+    group: { selector: '[data-group-id]', data: 'groupId' },
     node: { selector: '[data-node-id]', data: 'nodeId' },
     layer: { selector: '[data-texture-layer-id]', data: 'textureLayerId' },
     shape: { selector: '[data-shape-key-id]', data: 'shapeKeyId' }
@@ -860,7 +867,7 @@
     id: string
   ): void {
     if (
-      (kind === 'node' && !canEdit3d) ||
+      ((kind === 'node' || kind === 'group') && !canEdit3d) ||
       (event.pointerType === 'mouse' && event.button !== 0)
     ) {
       return;
@@ -914,6 +921,8 @@
     }
     if (current.kind === 'node') {
       session.reorderNode(current.id, current.targetId, current.after);
+    } else if (current.kind === 'group') {
+      session.reorderGroup(current.id, current.targetId, current.after);
     } else if (current.kind === 'layer') {
       session.reorderTextureLayer(current.id, current.targetId, current.after);
     } else {
@@ -946,6 +955,26 @@
     session.setGroupVisibility(groupId, !visible);
   }
 
+  function toggleSceneGroupCollapsed(groupId: string): void {
+    const next = { ...collapsedGroupIds };
+    if (next[groupId]) {
+      delete next[groupId];
+    } else {
+      next[groupId] = true;
+    }
+    collapsedGroupIds = next;
+    try {
+      localStorage.setItem(
+        COLLAPSED_GROUPS_STORAGE_KEY,
+        JSON.stringify(
+          Object.keys(next).filter((id) => next[id])
+        )
+      );
+    } catch {
+      // Collapse state is a view preference; persistence is best-effort.
+    }
+  }
+
   onMount(() => {
     try {
       const stored = localStorage.getItem(SECTION_STORAGE_KEY);
@@ -955,6 +984,28 @@
       }
     } catch {
       // Corrupt or unavailable storage falls back to open sections.
+    }
+  });
+
+  onMount(() => {
+    try {
+      const stored = localStorage.getItem(COLLAPSED_GROUPS_STORAGE_KEY);
+      if (!stored) {
+        return;
+      }
+      const parsed: unknown = JSON.parse(stored);
+      if (!Array.isArray(parsed)) {
+        return;
+      }
+      const next: Record<string, boolean> = {};
+      for (const id of parsed) {
+        if (typeof id === 'string' && id.length > 0) {
+          next[id] = true;
+        }
+      }
+      collapsedGroupIds = next;
+    } catch {
+      // Collapse state is a view preference; ignore corrupt storage.
     }
   });
 
@@ -1367,14 +1418,34 @@
 </script>
 
       {#snippet sceneGroupRow(group: (typeof groups)[number])}
+        {@const children = sceneGroupChildren.get(group.id) ?? []}
         <OutlinerRow
           group
+          groupId={group.id}
           active={group.id === activeGroupId}
           hidden={!group.visible}
+          dragging={reorder?.kind === 'group' && reorder.id === group.id}
+          dropTarget={reorder?.kind === 'group' && reorder.targetId === group.id}
+          dropAfter={reorder?.kind === 'group' && reorder.after}
           visible={group.visible}
           visibilityLabel={group.visible ? `Hide ${group.name}` : `Show ${group.name}`}
           onToggleVisibility={(event) =>
             toggleGroupVisibility(event, group.id, group.visible)}
+          dragLabel={`Drag to reorder ${group.name}`}
+          dragTitle={canEdit3d ? 'Drag to reorder' : 'Reordering is available in Model'}
+          dragDisabled={!canEdit3d}
+          onDragStart={(event) => beginReorder('group', event, group.id)}
+          expanded={!collapsedGroupIds[group.id]}
+          expandLabel={
+            collapsedGroupIds[group.id]
+              ? `Expand ${group.name}`
+              : `Collapse ${group.name}`
+          }
+          onToggleExpand={
+            children.length > 0
+              ? () => toggleSceneGroupCollapsed(group.id)
+              : undefined
+          }
           selectLabel={`Select ${group.name}`}
           onSelect={() => session.selectGroup(group.id)}
         >
@@ -1385,7 +1456,7 @@
           <span class="object-kind">
             {group.sourceGroupId
               ? `Instance · ${group.sourceGroupName ?? 'source'}`
-              : plural(sceneNodes.filter((node) => node.parentId === group.id).length, 'object')}
+              : plural(children.length, 'object')}
           </span>
         </OutlinerRow>
       {/snippet}
@@ -4363,22 +4434,6 @@
                   icon: 'image',
                   separatorBefore: true,
                   onSelect: () => textureImportInput?.click()
-                },
-                {
-                  label: 'Tone effect',
-                  icon: 'sliders',
-                  separatorBefore: true,
-                  onSelect: () => session.addTextureEffect('tone')
-                },
-                {
-                  label: 'Posterize effect',
-                  icon: 'checker',
-                  onSelect: () => session.addTextureEffect('posterize')
-                },
-                {
-                  label: 'Dither effect',
-                  icon: 'rows',
-                  onSelect: () => session.addTextureEffect('dither')
                 }
               ]}
             />
@@ -4406,14 +4461,11 @@
                   class:transparent={layer.pattern === 'transparent'}
                   class:checker={layer.pattern === 'checker'}
                   class:raster={layer.kind === 'raster'}
-                  class:effect={layer.kind === 'effect'}
                   style:background={layer.pattern === 'solid' ? layer.color : undefined}
                 ></span>
                 <span class="texture-layer-name">{layer.name}</span>
                 <span class="texture-layer-meta">
-                  {layer.kind === 'effect'
-                    ? `effect · ${layer.effect?.type ?? '—'}`
-                    : `${layer.kind === 'raster' ? 'raster' : layer.pattern} · ${layer.role}`}
+                  {`${layer.kind === 'raster' ? 'raster' : layer.pattern} · ${layer.role}`}
                 </span>
               </OutlinerRow>
             {/each}
@@ -4435,11 +4487,9 @@
                   session.renameTextureLayer(activeTextureLayer.id, value)}
               />
               <span class="texture-kind">
-                {activeTextureLayer.kind === 'effect'
-                  ? `effect · ${activeTextureLayer.effect?.type ?? '—'}`
-                  : activeTextureLayer.kind === 'raster'
-                    ? 'raster'
-                    : activeTextureLayer.pattern}
+                {activeTextureLayer.kind === 'raster'
+                  ? 'raster'
+                  : activeTextureLayer.pattern}
               </span>
 
             </div>
@@ -4466,124 +4516,43 @@
               onChange={(value) =>
                 session.setTextureLayerOpacity(activeTextureLayer.id, value)}
             />
-            {#if activeTextureLayer.kind === 'effect' && activeTextureEffect}
-              {#if activeTextureEffect.type === 'tone'}
-                <SliderField
-                  label="Exposure"
-                  value={activeTextureEffect.exposure}
-                  min={-2}
-                  max={2}
-                  step={0.05}
-                  precision={2}
-                  onChange={(value) => patchActiveEffect({ exposure: value })}
-                />
-                <SliderField
-                  label="Contrast"
-                  value={activeTextureEffect.contrast}
-                  min={-1}
-                  max={1}
-                  step={0.01}
-                  precision={2}
-                  onChange={(value) => patchActiveEffect({ contrast: value })}
-                />
-                <SliderField
-                  label="Gamma"
-                  value={activeTextureEffect.gamma}
-                  min={0.2}
-                  max={3}
-                  step={0.05}
-                  precision={2}
-                  onChange={(value) => patchActiveEffect({ gamma: value })}
-                />
-              {:else if activeTextureEffect.type === 'posterize'}
-                <SliderField
-                  label="Levels"
-                  value={activeTextureEffect.levels}
-                  min={2}
-                  max={32}
-                  step={1}
-                  precision={0}
-                  onChange={(value) => patchActiveEffect({ levels: value })}
-                />
-              {:else}
-                <SelectField
-                  label="Method"
-                  value={activeTextureEffect.mode}
-                  options={[
-                    { value: 'ordered', label: 'Ordered' },
-                    { value: 'diffusion', label: 'Error diffusion' }
-                  ]}
-                  onChange={(value) => patchActiveEffect({ mode: value })}
-                />
-                {#if activeTextureEffect.mode === 'ordered'}
-                  <SelectField
-                    label="Matrix"
-                    value={String(activeTextureEffect.matrix)}
-                    options={[
-                      { value: '2', label: '2 × 2' },
-                      { value: '4', label: '4 × 4' },
-                      { value: '8', label: '8 × 8' }
-                    ]}
-                    onChange={(value) =>
-                      patchActiveEffect({ matrix: Number(value) })}
-                  />
-                {/if}
-                <SliderField
-                  label="Levels"
-                  value={activeTextureEffect.levels}
-                  min={2}
-                  max={32}
-                  step={1}
-                  precision={0}
-                  onChange={(value) => patchActiveEffect({ levels: value })}
-                />
-                <Switch
-                  label="Monochrome"
-                  description="Convert to a grayscale palette before dithering."
-                  checked={activeTextureEffect.monochrome}
-                  onChange={(value) => patchActiveEffect({ monochrome: value })}
-                />
-              {/if}
-
-            {:else}
-              <div class="texture-property-pair">
-                <SelectField
-                  label="Blend"
-                  value={activeTextureLayer.blendMode}
-                  options={[
-                    { value: 'normal', label: 'Normal' },
-                    { value: 'multiply', label: 'Multiply' },
-                    { value: 'screen', label: 'Screen' }
-                  ]}
-                  onChange={(value) =>
-                    session.setTextureLayerBlendMode(
-                      activeTextureLayer.id,
-                      value as 'normal' | 'multiply' | 'screen'
-                    )}
-                />
-                <SelectField
-                  label="Role"
-                  value={activeTextureLayer.role}
-                  options={[
-                    { value: 'color', label: 'Color' },
-                    { value: 'detail', label: 'Detail' },
-                    { value: 'lighting', label: 'Lighting' }
-                  ]}
-                  onChange={(value) =>
-                    session.setTextureLayerRole(
-                      activeTextureLayer.id,
-                      value as 'color' | 'detail' | 'lighting'
-                    )}
-                />
-              </div>
-              {#if activeTextureLayer.kind === 'fill' && activeTextureLayer.pattern === 'solid'}
-                <ColorField
-                  label="Color"
-                  value={activeTextureLayer.color}
-                  onChange={(value) =>
-                    session.setTextureLayerColor(activeTextureLayer.id, value)}
-                />
-              {/if}
+            <div class="texture-property-pair">
+              <SelectField
+                label="Blend"
+                value={activeTextureLayer.blendMode}
+                options={[
+                  { value: 'normal', label: 'Normal' },
+                  { value: 'multiply', label: 'Multiply' },
+                  { value: 'screen', label: 'Screen' }
+                ]}
+                onChange={(value) =>
+                  session.setTextureLayerBlendMode(
+                    activeTextureLayer.id,
+                    value as 'normal' | 'multiply' | 'screen'
+                  )}
+              />
+              <SelectField
+                label="Role"
+                value={activeTextureLayer.role}
+                options={[
+                  { value: 'color', label: 'Color' },
+                  { value: 'detail', label: 'Detail' },
+                  { value: 'lighting', label: 'Lighting' }
+                ]}
+                onChange={(value) =>
+                  session.setTextureLayerRole(
+                    activeTextureLayer.id,
+                    value as 'color' | 'detail' | 'lighting'
+                  )}
+              />
+            </div>
+            {#if activeTextureLayer.kind === 'fill' && activeTextureLayer.pattern === 'solid'}
+              <ColorField
+                label="Color"
+                value={activeTextureLayer.color}
+                onChange={(value) =>
+                  session.setTextureLayerColor(activeTextureLayer.id, value)}
+              />
             {/if}
           </div>
         {/if}
@@ -5300,15 +5269,6 @@
     border: var(--hairline) solid var(--border-strong);
     border-radius: 2px;
     background: var(--bg-input);
-  }
-
-  .texture-layer-swatch.effect {
-    border-color: var(--accent-primary);
-    background: linear-gradient(
-      135deg,
-      var(--accent-primary) 0 48%,
-      var(--bg-input) 52% 100%
-    );
   }
 
   .texture-layer-swatch.checker,

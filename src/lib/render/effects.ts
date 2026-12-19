@@ -35,7 +35,10 @@ export type RenderEffectKind =
 export type ColorDepthMode = 'rgb555' | 'rgb332' | '1bit';
 
 /** Ordered dither matrices. */
-export type DitherPattern = 'bayer4' | 'bayer8';
+export type DitherPattern = 'bayer2' | 'bayer4' | 'bayer8';
+
+/** Dithering algorithm used by the dither effect. */
+export type DitherMode = 'ordered' | 'diffusion';
 
 /** Color treatment used by the color-grade effect. */
 export type ColorGradeMode = 'normal' | 'monochrome' | 'sepia' | 'invert';
@@ -54,9 +57,12 @@ export interface RenderEffect {
   readonly pattern?: DitherPattern;
   readonly strength?: number;
   readonly amount?: number;
-  readonly mode?: ColorGradeMode | ChromaticMode;
+  readonly mode?: ColorGradeMode | ChromaticMode | DitherMode;
+  readonly exposure?: number;
+  readonly gamma?: number;
   readonly saturation?: number;
   readonly contrast?: number;
+  readonly monochrome?: boolean;
   readonly levels?: number;
   readonly blockSize?: number;
   readonly spacing?: number;
@@ -93,8 +99,8 @@ export const RENDER_EFFECT_DEFINITIONS: readonly RenderEffectDefinition[] = [
   { kind: 'vertex-snap', label: 'Vertex snap', stage: 'material', description: 'Quantize vertices to a virtual low-resolution raster.' },
   { kind: 'affine-texture', label: 'Affine texture', stage: 'material', description: 'Use PS1-style affine UV interpolation.' },
   { kind: 'color-depth', label: 'Color depth', stage: 'post', description: 'Quantize to RGB555, RGB332, or 1-bit colour.' },
-  { kind: 'dither', label: 'Dither', stage: 'post', description: 'Ordered dithering and color quantization.' },
-  { kind: 'color-grade', label: 'Color grade', stage: 'post', description: 'Adjust saturation and contrast, or apply monochrome, sepia, or inversion.' },
+  { kind: 'dither', label: 'Dither', stage: 'post', description: 'Ordered or error-diffusion dithering, optionally in monochrome.' },
+  { kind: 'color-grade', label: 'Color grade', stage: 'post', description: 'Adjust exposure, contrast, gamma, and saturation, or apply monochrome, sepia, or inversion.' },
   { kind: 'posterize', label: 'Posterize', stage: 'post', description: 'Reduce the number of tonal levels.' },
   { kind: 'pixelate', label: 'Pixelate', stage: 'post', description: 'Resample the image into chunky blocks.' },
   { kind: 'scanlines', label: 'Scanlines', stage: 'post', description: 'Darken rows at a fixed pixel spacing.' },
@@ -145,7 +151,11 @@ export function isColorDepthMode(value: unknown): value is ColorDepthMode {
 
 /** Whether a value is a supported dither pattern. */
 export function isDitherPattern(value: unknown): value is DitherPattern {
-  return value === 'bayer4' || value === 'bayer8';
+  return value === 'bayer2' || value === 'bayer4' || value === 'bayer8';
+}
+
+function isDitherMode(value: unknown): value is DitherMode {
+  return value === 'ordered' || value === 'diffusion';
 }
 
 function isColorGradeMode(value: unknown): value is ColorGradeMode {
@@ -169,9 +179,27 @@ export function createRenderEffect(
     case 'color-depth':
       return { id, kind, enabled: true, depth: 'rgb555' };
     case 'dither':
-      return { id, kind, enabled: true, depth: 'rgb555', pattern: 'bayer4', strength: 1 };
+      return {
+        id,
+        kind,
+        enabled: true,
+        depth: 'rgb555',
+        pattern: 'bayer4',
+        mode: 'ordered',
+        strength: 1,
+        monochrome: false
+      };
     case 'color-grade':
-      return { id, kind, enabled: true, mode: 'normal', saturation: 1, contrast: 1 };
+      return {
+        id,
+        kind,
+        enabled: true,
+        mode: 'normal',
+        exposure: 0,
+        gamma: 1,
+        saturation: 1,
+        contrast: 1
+      };
     case 'posterize':
       return { id, kind, enabled: true, levels: 6 };
     case 'pixelate':
@@ -315,6 +343,8 @@ export function normalizeRenderEffect(value: unknown): RenderEffect | null {
       return {
         ...base,
         mode: isColorGradeMode(raw.mode) ? raw.mode : 'normal',
+        exposure: clampNumber(raw.exposure, 0, -2, 2),
+        gamma: clampNumber(raw.gamma, 1, 0.2, 3),
         saturation: clampNumber(raw.saturation, 1, 0, 2),
         contrast: clampNumber(raw.contrast, 1, 0, 2)
       };
@@ -426,7 +456,9 @@ export function normalizeRenderEffect(value: unknown): RenderEffect | null {
         ...base,
         depth: raw.depth,
         pattern: raw.pattern,
-        strength: clampNumber(raw.strength, 1, 0, 1)
+        mode: isDitherMode(raw.mode) ? raw.mode : 'ordered',
+        strength: clampNumber(raw.strength, 1, 0, 1),
+        monochrome: raw.monochrome === true
       };
     case 'color-depth':
       if (!isColorDepthMode(raw.depth)) {
@@ -453,6 +485,11 @@ export function normalizeRenderEffects(value: unknown): RenderEffect[] | null {
   }
   return result;
 }
+
+const BAYER_2 = [
+  [0, 2],
+  [3, 1]
+];
 
 const BAYER_4 = [
   [0, 8, 2, 10],
@@ -488,7 +525,8 @@ function quantize(value: number, levels: number): number {
 }
 
 function ditherThreshold(pattern: DitherPattern, x: number, y: number): number {
-  const matrix = pattern === 'bayer8' ? BAYER_8 : BAYER_4;
+  const matrix =
+    pattern === 'bayer2' ? BAYER_2 : pattern === 'bayer8' ? BAYER_8 : BAYER_4;
   const size = matrix.length;
   return (matrix[y % size][x % size] + 0.5) / (size * size) - 0.5;
 }
@@ -524,10 +562,24 @@ function applyColorGrade(
   const mode = effect.mode ?? 'normal';
   const saturation = effect.saturation ?? 1;
   const contrast = effect.contrast ?? 1;
+  const exposureGain = 2 ** (effect.exposure ?? 0);
+  const gammaPower = 1 / Math.max(0.01, effect.gamma ?? 1);
+  const adjustTone = exposureGain !== 1 || gammaPower !== 1;
   for (let index = 0; index < data.length; index += 4) {
     let r = data[index];
     let g = data[index + 1];
     let b = data[index + 2];
+    if (adjustTone) {
+      r =
+        Math.pow(Math.min(1, Math.max(0, (r / 255) * exposureGain)), gammaPower) *
+        255;
+      g =
+        Math.pow(Math.min(1, Math.max(0, (g / 255) * exposureGain)), gammaPower) *
+        255;
+      b =
+        Math.pow(Math.min(1, Math.max(0, (b / 255) * exposureGain)), gammaPower) *
+        255;
+    }
     if (mode === 'monochrome' || mode === 'sepia') {
       const gray = r * 0.2126 + g * 0.7152 + b * 0.0722;
       if (mode === 'monochrome') {
@@ -558,6 +610,83 @@ function applyColorGrade(
     data[index] = r;
     data[index + 1] = g;
     data[index + 2] = b;
+  }
+  return data;
+}
+
+function applyErrorDiffusion(
+  data: Uint8ClampedArray,
+  width: number,
+  height: number,
+  levels: readonly [number, number, number],
+  strength: number
+): void {
+  const currentErrors = new Float32Array((width + 2) * 3);
+  const nextErrors = new Float32Array((width + 2) * 3);
+  for (let y = 0; y < height; y += 1) {
+    nextErrors.fill(0);
+    const reverse = y % 2 === 1;
+    const direction = reverse ? -1 : 1;
+    for (let step = 0; step < width; step += 1) {
+      const x = reverse ? width - 1 - step : step;
+      const offset = (y * width + x) * 4;
+      const errorOffset = (x + 1) * 3;
+      for (let channel = 0; channel < 3; channel += 1) {
+        const value = data[offset + channel] + currentErrors[errorOffset + channel];
+        const quantized = quantize(value, levels[channel]);
+        data[offset + channel] = quantized;
+        const error = (value - quantized) * strength;
+        currentErrors[errorOffset + direction * 3 + channel] += (error * 7) / 16;
+        nextErrors[errorOffset - direction * 3 + channel] += (error * 3) / 16;
+        nextErrors[errorOffset + channel] += (error * 5) / 16;
+        nextErrors[errorOffset + direction * 3 + channel] += (error * 1) / 16;
+      }
+    }
+    currentErrors.set(nextErrors);
+  }
+}
+
+function applyDither(
+  data: Uint8ClampedArray,
+  width: number,
+  height: number,
+  effect: RenderEffect
+): Uint8ClampedArray {
+  let levels: readonly [number, number, number] = colorLevels(
+    effect.depth ?? 'rgb555'
+  );
+  if (effect.monochrome === true) {
+    const grayLevels = levels[1];
+    for (let offset = 0; offset < data.length; offset += 4) {
+      const luma = Math.round(
+        data[offset] * 0.2126 +
+          data[offset + 1] * 0.7152 +
+          data[offset + 2] * 0.0722
+      );
+      data[offset] = luma;
+      data[offset + 1] = luma;
+      data[offset + 2] = luma;
+    }
+    levels = [grayLevels, grayLevels, grayLevels];
+  }
+  const strength = Math.max(0, Math.min(1, effect.strength ?? 1));
+  if (effect.mode === 'diffusion') {
+    applyErrorDiffusion(data, width, height, levels, strength);
+    return data;
+  }
+  const pattern = effect.pattern ?? 'bayer4';
+  const steps = levels.map((value) => 255 / Math.max(1, value - 1));
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const offset = (y * width + x) * 4;
+      const threshold = ditherThreshold(pattern, x, y) * strength;
+      for (let channel = 0; channel < 3; channel += 1) {
+        data[offset + channel] = quantize(
+          data[offset + channel] + threshold * steps[channel],
+          levels[channel]
+        );
+      }
+    }
   }
   return data;
 }
@@ -1327,25 +1456,9 @@ export function applyPostEffects(
         }
         break;
       }
-      case 'dither': {
-        const levels = colorLevels(effect.depth ?? 'rgb555');
-        const strength = effect.strength ?? 1;
-        const pattern = effect.pattern ?? 'bayer4';
-        const steps = levels.map((value) => 255 / Math.max(1, value - 1));
-        for (let y = 0; y < height; y += 1) {
-          for (let x = 0; x < width; x += 1) {
-            const offset = (y * width + x) * 4;
-            const threshold = ditherThreshold(pattern, x, y) * strength;
-            for (let channel = 0; channel < 3; channel += 1) {
-              current[offset + channel] = quantize(
-                current[offset + channel] + threshold * steps[channel],
-                levels[channel]
-              );
-            }
-          }
-        }
+      case 'dither':
+        applyDither(current, width, height, effect);
         break;
-      }
     }
   }
   return current;
@@ -1394,8 +1507,9 @@ function effectsEqual(
   }
   const keys: (keyof RenderEffect)[] = [
     'kind', 'enabled', 'width', 'height', 'depth', 'pattern', 'strength',
-    'amount', 'mode', 'saturation', 'contrast', 'levels', 'blockSize',
-    'spacing', 'radius', 'frequency', 'speed', 'count', 'threshold', 'angle', 'mix'
+    'amount', 'mode', 'exposure', 'gamma', 'saturation', 'contrast',
+    'monochrome', 'levels', 'blockSize', 'spacing', 'radius', 'frequency',
+    'speed', 'count', 'threshold', 'angle', 'mix', 'length', 'size'
   ];
   return a.every((effect, index) =>
     keys.every((key) => effect[key] === b[index][key])

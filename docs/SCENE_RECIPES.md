@@ -271,11 +271,12 @@ Each texture is one entry in `textures`:
 
 Layer fields mirror the native texture stack: `id`, `name`, `visible`,
 `opacity`, `color`, `pattern` (`solid`, `checker`, `transparent`), `blendMode`
-(`normal`, `multiply`, `screen`), `kind` (`fill`, `raster`, `effect`), `role`
-(`color`, `detail`, `lighting`), optional normalized `effect` for effect
-layers, and `png` with base64 PNG bytes. Every layer stores a PNG payload, so
+(`normal`, `multiply`, `screen`), `kind` (`fill`, `raster`), `role`
+(`color`, `detail`, `lighting`), and `png` with base64 PNG bytes. Every layer stores a PNG payload, so
 embedded textures round-trip their editable layer stack rather than only a
 flattened image.
+
+Texture effect layers from earlier builds are not accepted; recipes containing them fail import.
 
 ### Groups, cameras, and lights
 

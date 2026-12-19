@@ -40,7 +40,6 @@ function textureRecord(): TextureAssetRecord {
         blendMode: 'normal',
         kind: 'fill',
         role: 'color',
-        effect: null,
         png: FAKE_PNG
       },
       {
@@ -53,7 +52,6 @@ function textureRecord(): TextureAssetRecord {
         blendMode: 'multiply',
         kind: 'raster',
         role: 'detail',
-        effect: null,
         png: FAKE_PNG
       }
     ]

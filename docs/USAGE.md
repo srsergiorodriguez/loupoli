@@ -64,7 +64,8 @@ The Pencil toggle sits before Snap in the status bar and is stored in `localStor
 | Pen | Select a vertex, edge, or face in the current mode. In vertex mode, drag the selected vertex. Pen never moves the camera. |
 | Mouse LMB on a topology element | Select it, or drag it in vertex mode. |
 | Object row click | Make that object active. Shift/Cmd/Ctrl-click toggles multi-selection; the sticky **Multi-select objects** toggle does the same for pen/touch. |
-| Group row click | Select the group for numeric or gizmo transforms. Group children stay editable from the indented outliner rows. |
+| Group row click | Select the group for numeric or gizmo transforms. Group children stay editable from the indented outliner rows. Use the chevron before the visibility eye to collapse or expand its children. |
+| Group drag handle | Drag a group above or below another group. The reorder is undoable and persists in the project. |
 | X/Y/Z while a vertex is selected | Toggle a world-axis lock for the next vertex drag. 44 px X/Y/Z chips provide the same control for pen/touch. |
 | Grid snap toggle/step | Snap object/vertex movement, gizmo rotation, and action amounts from the status-bar control; Shift+Tab toggles snapping, world steps 0.01–1.0 m shown in the selected unit, with independent UV and rotation steps. Extrude and Bevel snap to the world step; Inset, Loop Cut, and Loop Slide snap in 5% increments. |
 | Settings & information | Open the sliders button in the Application Bar. Tabs provide **General** project/application settings, the illustrated **Guide** and shortcuts, **Licenses**, and **About**. General includes display units, the background-autosave switch, and the paint edge-bleed setting. |

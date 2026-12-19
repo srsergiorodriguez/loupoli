@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import Icon from '../Icons/Icon.svelte';
   import OutlinerDragHandle from './OutlinerDragHandle.svelte';
   import OutlinerVisibility from './OutlinerVisibility.svelte';
 
@@ -13,6 +14,7 @@
     dropAfter?: boolean;
     child?: boolean;
     group?: boolean;
+    groupId?: string;
     nodeId?: string;
     textureLayerId?: string;
     lightId?: string;
@@ -22,6 +24,9 @@
     dragTitle?: string;
     dragDisabled?: boolean;
     onDragStart?: (event: PointerEvent) => void;
+    expanded?: boolean;
+    expandLabel?: string;
+    onToggleExpand?: () => void;
     visible: boolean;
     visibilityLabel: string;
     onToggleVisibility: (event: MouseEvent) => void;
@@ -39,6 +44,7 @@
     dropAfter = false,
     child = false,
     group = false,
+    groupId = undefined,
     nodeId = undefined,
     textureLayerId = undefined,
     lightId = undefined,
@@ -48,6 +54,9 @@
     dragTitle = 'Drag to reorder',
     dragDisabled = false,
     onDragStart,
+    expanded = true,
+    expandLabel = 'Toggle children',
+    onToggleExpand,
     visible,
     visibilityLabel,
     onToggleVisibility,
@@ -67,6 +76,7 @@
   class:dragging
   class:drop-target={dropTarget}
   class:drop-after={dropTarget && dropAfter}
+  data-group-id={groupId}
   data-node-id={nodeId}
   data-texture-layer-id={textureLayerId}
   data-light-id={lightId}
@@ -92,6 +102,19 @@
   >
     {@render children()}
   </button>
+  {#if onToggleExpand}
+    <button
+      type="button"
+      class="outliner-expand"
+      class:collapsed={!expanded}
+      aria-label={expandLabel}
+      aria-expanded={expanded}
+      title={expandLabel}
+      onclick={() => onToggleExpand?.()}
+    >
+      <Icon name="chevron-down" size={12} />
+    </button>
+  {/if}
   {#if showVisibility}
     <OutlinerVisibility
       label={visibilityLabel}
@@ -173,9 +196,42 @@
     min-height: var(--control-h);
   }
 
+  .outliner-expand {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 28px;
+    min-width: 28px;
+    min-height: var(--control-h);
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--text-tertiary);
+    cursor: pointer;
+  }
+
+  .outliner-expand:hover {
+    color: var(--text-primary);
+    background: var(--bg-hover);
+  }
+
+  .outliner-expand :global(svg) {
+    transition: transform var(--motion-fast) var(--ease-out);
+  }
+
+  .outliner-expand.collapsed :global(svg) {
+    transform: rotate(-90deg);
+  }
+
   @media (pointer: coarse) {
     .outliner-drag-spacer {
       flex-basis: var(--hit-min);
+    }
+
+    .outliner-expand {
+      flex-basis: var(--hit-min);
+      min-width: var(--hit-min);
     }
   }
 </style>

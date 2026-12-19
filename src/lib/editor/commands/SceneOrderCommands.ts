@@ -33,6 +33,35 @@ export class ReorderNodeCommand implements EditorCommand {
   }
 }
 
+/** Move one scene group to a new final index in the group collection. */
+export class ReorderGroupCommand implements EditorCommand {
+  readonly label = 'Reorder scene group';
+  readonly estimatedBytes = 64;
+
+  constructor(
+    private readonly document: SceneDocument,
+    readonly group: SceneGroup,
+    private readonly from: number,
+    private readonly to: number
+  ) {}
+
+  execute(): void {
+    this.document.moveGroupToIndex(this.group.id, this.to);
+  }
+
+  undo(): void {
+    this.document.moveGroupToIndex(this.group.id, this.from);
+  }
+
+  journalPatch(direction: 'forward' | 'backward'): JournalPatch {
+    return {
+      type: 'reorder-group',
+      groupId: this.group.id,
+      index: direction === 'forward' ? this.to : this.from
+    };
+  }
+}
+
 /** Toggle mesh-node visibility. */
 export class SetNodeVisibilityCommand implements EditorCommand {
   readonly label: string;

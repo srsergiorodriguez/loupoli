@@ -37,9 +37,11 @@ import {
   UpdateLightCommand
 } from './LightCommands';
 import {
+  ReorderGroupCommand,
   ReorderNodeCommand,
   SetNodeVisibilityCommand
 } from './SceneOrderCommands';
+import { SceneGroup } from '../../scene/SceneGroup';
 import {
   CreateGroupCommand,
   TransformGroupCommand,
@@ -93,6 +95,47 @@ describe('scene commands and journal', () => {
     expect(cube.visible).toBe(false);
     history.undo();
     expect(cube.visible).toBe(true);
+  });
+
+  it('reorders scene groups with undo and localized journal updates', () => {
+    const document = SceneDocument.createDefault();
+    const history = new History();
+    const first = document.createGroup();
+    document.insertGroup(first);
+    const second = document.createGroup();
+    document.insertGroup(second);
+    const reorder = new ReorderGroupCommand(document, first, 0, 1);
+
+    history.execute(reorder);
+    expect(document.groups.map((group) => group.name)).toEqual([
+      'Group 2',
+      'Group 1'
+    ]);
+    expect(reorder.journalPatch('forward')).toEqual({
+      type: 'reorder-group',
+      groupId: first.id,
+      index: 1
+    });
+
+    history.undo();
+    expect(document.groups.map((group) => group.name)).toEqual([
+      'Group 1',
+      'Group 2'
+    ]);
+    history.redo();
+    expect(document.groups.map((group) => group.name)).toEqual([
+      'Group 2',
+      'Group 1'
+    ]);
+
+    const replay = SceneDocument.createDefault();
+    replay.insertGroup(new SceneGroup('Group 1', first.id));
+    replay.insertGroup(new SceneGroup('Group 2', second.id));
+    applyJournalPatch(replay, reorder.journalPatch('forward'));
+    expect(replay.groups.map((group) => group.name)).toEqual([
+      'Group 2',
+      'Group 1'
+    ]);
   });
 
   it('undoes and redoes localized primitive creation and deletion', () => {

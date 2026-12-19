@@ -61,7 +61,7 @@ Undo and redo append the inverse/forward transitions, so replay reconstructs the
 
 `NodeSnapshot` copies typed arrays before they can mutate; IndexedDB's structured clone stores the arrays directly. No base64 is used.
 
-Texture edits and paint/bake strokes are not represented as autosave pixel deltas; they mark the autosave dirty and force a fresh v14 checkpoint with PNG/audio chunks on the next flush. Paint history stores only the localized before/after dirty rectangle. Non-destructive texture effect layers persist only their bounded parameters in the layer manifest; their effect is recomputed by the composite. Topology, material, and light commands use localized journal patches.
+Texture edits and paint/bake strokes are not represented as autosave pixel deltas; they mark the autosave dirty and force a fresh v14 checkpoint with PNG/audio chunks on the next flush. Paint history stores only the localized before/after dirty rectangle. Topology, material, and light commands use localized journal patches.
 
 ### 2.2 Schedule
 
@@ -317,6 +317,8 @@ Every array starts on a 4-byte boundary. `heFace = -1` marks a boundary half-edg
 ### 3.4 v14 binary asset chunks
 
 After all mesh columns, v14 writes each texture asset layer's binary PNG in manifest order, then each project audio asset's compressed source bytes in manifest order. Raster layers are authoritative; fill layers retain their deterministic color/pattern metadata. Each chunk is 4-byte aligned; `pngLength` comes from the manifest and is bounded before allocation. The container CRC covers the manifest, PNG chunks, audio chunks, and rig chunks. Audio chunks carry `bytesLength` in the manifest and are bounded before allocation. Rig chunks then store each imported GLB source exactly once in manifest order; node manifests reference those assets and store per-project-clip bindings plus the material policy. Rig chunks are bounded individually and in total before allocation.
+
+Texture effect layers (Tone, Posterize, Dither) are no longer part of the texture stack. Project files containing a layer with `kind: "effect"` are rejected on decode rather than silently converted or dropped.
 
 Each audio manifest record stores `id`, `name`, `mime`, `duration`, `bytesLength`, and 512 normalized waveform peaks. Each clip in the animation manifest may carry one `audio` placement (`assetId`, `startFrame`, `trimStart`, `trimEnd`, `gain`, `muted`); referenced assets must exist. The engine decodes only the active playback asset into an AudioBuffer; compressed source bytes remain authoritative.
 

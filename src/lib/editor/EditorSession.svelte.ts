@@ -1135,19 +1135,6 @@ export class EditorSession {
     this.runtime?.addTextureLayer(pattern);
   }
 
-  addTextureEffect(
-    type: 'tone' | 'posterize' | 'dither'
-  ): void {
-    this.runtime?.addTextureEffect(type);
-  }
-
-  setTextureEffect(
-    id: string,
-    effect: import('../texture/effects').TextureEffect
-  ): void {
-    this.runtime?.setTextureEffect(id, effect);
-  }
-
   setTextureLayerPattern(
     id: string,
     pattern: 'solid' | 'checker' | 'transparent'
@@ -1892,6 +1879,10 @@ export class EditorSession {
 
   reorderNode(nodeId: string, targetId: string, placeAfter: boolean): void {
     this.runtime?.reorderNode(nodeId, targetId, placeAfter);
+  }
+
+  reorderGroup(groupId: string, targetId: string, placeAfter: boolean): void {
+    this.runtime?.reorderGroup(groupId, targetId, placeAfter);
   }
 
   setAdditiveNodeSelection(enabled: boolean): void {

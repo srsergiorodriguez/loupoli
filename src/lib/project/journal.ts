@@ -100,6 +100,11 @@ export type JournalPatch =
       readonly index: number;
     }
   | {
+      readonly type: 'reorder-group';
+      readonly groupId: string;
+      readonly index: number;
+    }
+  | {
       readonly type: 'set-node-visible';
       readonly nodeId: string;
       readonly visible: boolean;
@@ -372,6 +377,12 @@ export function applyJournalPatch(
       }
       return;
     }
+    case 'reorder-group': {
+      if (!document.moveGroupToIndex(patch.groupId, patch.index)) {
+        throw new Error(`Autosave cannot reorder group ${patch.groupId}.`);
+      }
+      return;
+    }
     case 'set-node-visible': {
       const node = document.getNode(patch.nodeId);
       if (!node) {
@@ -566,6 +577,9 @@ export function journalPatchBytes(patch: JournalPatch): number {
   }
   if (patch.type === 'reorder-node') {
     return patch.nodeId.length * 2 + 32;
+  }
+  if (patch.type === 'reorder-group') {
+    return patch.groupId.length * 2 + 32;
   }
   if (patch.type === 'set-node-visible') {
     return patch.nodeId.length * 2 + 24;

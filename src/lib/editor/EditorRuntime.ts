@@ -285,6 +285,7 @@ import {
 } from './commands/CameraCommands';
 import { DeleteMeshNodeCommand } from './commands/DeleteMeshNodeCommand';
 import {
+  ReorderGroupCommand,
   ReorderNodeCommand,
   SetNodeDoubleSidedCommand,
   SetGroupVisibilityCommand,
@@ -301,10 +302,6 @@ import {
   hasUvOverlap,
   uvCoverage
 } from '../lighting/bake';
-import type {
-  TextureEffect,
-  TextureEffectType
-} from '../texture/effects';
 import {
   CreateTextureAssetCommand,
   DeleteTextureAssetCommand,
@@ -2423,20 +2420,6 @@ export class EditorRuntime {
     });
   }
 
-  /** Add a non-destructive post-processing layer at the top. */
-  addTextureEffect(type: TextureEffectType): void {
-    this.commitTextureMutation('Add texture effect', () => {
-      this.textureStack.addEffectLayer(type);
-    });
-  }
-
-  /** Update one effect layer's bounded parameters. */
-  setTextureEffect(id: string, effect: TextureEffect): void {
-    this.commitTextureMutation('Change texture effect', () => {
-      this.textureStack.setEffect(id, effect);
-    });
-  }
-
   setTextureLayerPattern(id: string, pattern: TextureLayerPattern): void {
     this.commitTextureMutation('Change layer type', () => {
       this.textureStack.setPattern(id, pattern);
@@ -4532,7 +4515,7 @@ export class EditorRuntime {
     const node = this.getActiveNode();
     const layerId = asset.activeLayerId;
     const layer = asset.summaries().find((item) => item.id === layerId);
-    if (!node || !layerId || !layer || layer.kind === 'effect') {
+    if (!node || !layerId || !layer) {
       return false;
     }
     this.paintCloneSource = {
@@ -13879,6 +13862,31 @@ export class EditorRuntime {
     );
   }
 
+  /** Move a group before/after another group in the scene group list. */
+  reorderGroup(groupId: string, targetId: string, placeAfter: boolean): void {
+    if (groupId === targetId) {
+      return;
+    }
+    const source = this.document.getGroup(groupId);
+    const target = this.document.getGroup(targetId);
+    if (!source || !target) {
+      return;
+    }
+    const from = this.document.groups.indexOf(source);
+    const targetIndex = this.document.groups.indexOf(target);
+    let to = targetIndex + (placeAfter ? 1 : 0);
+    if (from < to) {
+      to -= 1;
+    }
+    to = Math.max(0, Math.min(to, this.document.groups.length - 1));
+    if (to === from) {
+      return;
+    }
+    this.history.execute(
+      new ReorderGroupCommand(this.document, source, from, to)
+    );
+  }
+
   setAdditiveNodeSelection(enabled: boolean): void {
     if (this.additiveNodeSelection === enabled) {
       return;
@@ -14203,7 +14211,6 @@ export class EditorRuntime {
           blendMode: layer.blendMode,
           kind: layer.kind,
           role: layer.role,
-          effect: layer.effect ?? null,
           png: base64ToBytes(layer.png)
         }))
       }));

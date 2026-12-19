@@ -14,6 +14,7 @@
   import DangerAction from '../Primitives/DangerAction.svelte';
   import IconButton from '../Primitives/IconButton.svelte';
   import NumberField from '../Primitives/NumberField.svelte';
+  import Switch from '../Primitives/Switch.svelte';
 
   /** Editable project-level material/post effect stack for render output. */
   interface Props {
@@ -23,7 +24,7 @@
   interface EffectField {
     readonly key: keyof RenderEffect;
     readonly label: string;
-    readonly type: 'number' | 'select';
+    readonly type: 'number' | 'select' | 'boolean';
     readonly min?: number;
     readonly max?: number;
     readonly step?: number;
@@ -37,8 +38,13 @@
     { value: '1bit', label: '1-bit · black / white' }
   ];
   const PATTERN_OPTIONS = [
+    { value: 'bayer2', label: 'Bayer 2×2' },
     { value: 'bayer4', label: 'Bayer 4×4' },
     { value: 'bayer8', label: 'Bayer 8×8' }
+  ];
+  const DITHER_MODE_OPTIONS = [
+    { value: 'ordered', label: 'Ordered' },
+    { value: 'diffusion', label: 'Error diffusion' }
   ];
   const GRADE_OPTIONS = [
     { value: 'normal', label: 'Normal' },
@@ -95,8 +101,10 @@
             type: 'select',
             options: GRADE_OPTIONS
           },
-          numberField('saturation', 'Saturation', 0, 2, 0.01, 2),
-          numberField('contrast', 'Contrast', 0, 2, 0.01, 2)
+          numberField('exposure', 'Exposure', -2, 2, 0.05, 2),
+          numberField('contrast', 'Contrast', 0, 2, 0.01, 2),
+          numberField('gamma', 'Gamma', 0.2, 3, 0.05, 2),
+          numberField('saturation', 'Saturation', 0, 2, 0.01, 2)
         ];
       case 'posterize':
         return [numberField('levels', 'Levels', 2, 64, 1, 0)];
@@ -187,12 +195,30 @@
         ];
       case 'color-depth':
         return [{ key: 'depth', label: 'Depth', type: 'select', options: DEPTH_OPTIONS }];
-      case 'dither':
-        return [
+      case 'dither': {
+        const fields: EffectField[] = [
           { key: 'depth', label: 'Depth', type: 'select', options: DEPTH_OPTIONS },
-          { key: 'pattern', label: 'Pattern', type: 'select', options: PATTERN_OPTIONS },
-          numberField('strength', 'Strength', 0, 1, 0.01, 2)
+          {
+            key: 'mode',
+            label: 'Method',
+            type: 'select',
+            options: DITHER_MODE_OPTIONS
+          }
         ];
+        if ((effect.mode ?? 'ordered') !== 'diffusion') {
+          fields.push({
+            key: 'pattern',
+            label: 'Pattern',
+            type: 'select',
+            options: PATTERN_OPTIONS
+          });
+        }
+        fields.push(
+          numberField('strength', 'Strength', 0, 1, 0.01, 2),
+          { key: 'monochrome', label: 'Monochrome', type: 'boolean' }
+        );
+        return fields;
+      }
       default:
         return [];
     }
@@ -211,7 +237,7 @@
   function updateField(
     effect: RenderEffect,
     field: EffectField,
-    value: string | number
+    value: string | number | boolean
   ): void {
     session.updateRenderEffect(effect.id, {
       [field.key]: value
@@ -334,32 +360,42 @@
                 </p>
               {:else}
                 {#each fieldsFor(effect) as field (field.key)}
-                  <label class="effect-field">
-                    <span>{field.label}</span>
-                    {#if field.type === 'select'}
-                      <select
-                        value={fieldValue(effect, field)}
-                        aria-label={`${label(effect)} ${field.label}`}
-                        onchange={(event) =>
-                          updateField(effect, field, event.currentTarget.value)}
-                      >
-                        {#each field.options ?? [] as option (option.value)}
-                          <option value={option.value}>{option.label}</option>
-                        {/each}
-                      </select>
-                    {:else}
-                      <NumberField
-                        label={`${label(effect)} ${field.label}`}
-                        value={Number(fieldValue(effect, field))}
-                        step={field.step ?? 1}
-                        precision={field.precision ?? 0}
-                        min={field.min}
-                        max={field.max}
-                        framed
-                        onCommit={(value) => updateField(effect, field, value)}
+                  {#if field.type === 'boolean'}
+                    <div class="effect-toggle">
+                      <Switch
+                        label={field.label}
+                        checked={effect[field.key] === true}
+                        onChange={(value) => updateField(effect, field, value)}
                       />
-                    {/if}
-                  </label>
+                    </div>
+                  {:else}
+                    <label class="effect-field">
+                      <span>{field.label}</span>
+                      {#if field.type === 'select'}
+                        <select
+                          value={fieldValue(effect, field)}
+                          aria-label={`${label(effect)} ${field.label}`}
+                          onchange={(event) =>
+                            updateField(effect, field, event.currentTarget.value)}
+                        >
+                          {#each field.options ?? [] as option (option.value)}
+                            <option value={option.value}>{option.label}</option>
+                          {/each}
+                        </select>
+                      {:else}
+                        <NumberField
+                          label={`${label(effect)} ${field.label}`}
+                          value={Number(fieldValue(effect, field))}
+                          step={field.step ?? 1}
+                          precision={field.precision ?? 0}
+                          min={field.min}
+                          max={field.max}
+                          framed
+                          onCommit={(value) => updateField(effect, field, value)}
+                        />
+                      {/if}
+                    </label>
+                  {/if}
                 {/each}
               {/if}
             </div>
@@ -498,6 +534,10 @@
     gap: var(--field-label-gap);
     color: var(--text-tertiary);
     font-size: var(--text-2xs);
+  }
+
+  .effect-toggle {
+    grid-column: 1 / -1;
   }
 
   .effect-field select {

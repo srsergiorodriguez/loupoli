@@ -552,7 +552,7 @@ Materials are shared per mode where possible. Object-specific material propertie
 - **Shadows.** The renderer owns `shadowMap.autoUpdate = false` and rebuilds shadow maps only for scene, geometry, material-map, light, directional-fit, mode, and context-restore changes. Camera orbit, selection, and UI-only changes reuse the maps.
 - **Texture restore.** Project texture assets decode PNG layers with at most four in-flight assets; order and atomic replacement of the library are preserved.
 - **Selection.** Object and group selection plus selection-mode changes update node-view interactions, the selection-gizmo frame, and the active batch override without re-running scene reconciliation. Modifiers, rigs, references, animation playback, active previews, active-light changes, and pointer gestures fall back to full scene sync.
-- **Scene outliner.** The Scene list mounts only rows intersecting the Inspector scroll viewport plus a small overscan window while reserving the full list height. Group and node rows are flattened for the window; selection, visibility, and reorder handlers remain on the mounted rows.
+- **Scene outliner.** The Scene list mounts only rows intersecting the Inspector scroll viewport plus a small overscan window while reserving the full list height. Group and node rows are flattened for the window; selection, visibility, and reorder handlers remain on the mounted rows. Groups and nodes share drag reordering. Collapsible groups filter their child rows out of the window and store collapse state as a local view preference.
 
 ### Color management
 

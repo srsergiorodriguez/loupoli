@@ -135,7 +135,7 @@ Additional rules:
 - Every icon-only control has an accessible label and a tooltip via `TooltipLayer`.
 
 
-Texture asset actions use visible commands: New and Duplicate sit together; Delete texture is a separate end-aligned danger action, disabled while assigned or last. Layer-local actions (including Import image and effect creation) live under Add layer. Do not use a three-dot asset menu for these actions.
+Texture asset actions use visible commands: New and Duplicate sit together; Delete texture is a separate end-aligned danger action, disabled while assigned or last. Layer-local actions (including Import image) live under Add layer. Do not use a three-dot asset menu for these actions.
 
 Snapping is global session state. Its compact status-bar control opens a single popover for world, UV, rotation, and scale-factor steps; the Transform section must not duplicate those controls. Pointer-driven object, group, element, camera, light, UV, image-placement, and Action Dock transforms all resolve through the same session snap policy. Typed numeric values remain exact. PS1 look is a preset inside the Render effects section under Render, not a standalone Inspector section.
 
@@ -157,6 +157,7 @@ These are mandatory reuse rules. A new surface that duplicates one of these patt
 - Never add a separate selected-dot marker. Selection state is the row treatment, not an extra glyph.
 - Hidden rows dim; dragging/drop-target rows use the shared transient states.
 - A non-draggable row renders the same drag spacer as a draggable row so names align.
+- Group rows use the same leading drag handle as object rows. Collapsible groups add a disclosure button immediately before visibility, matching the drag handle's 28 px desktop / 44 px touch width. Disclosure buttons expose `aria-expanded`, leave group selection untouched, and collapse only their child rows. Collapse state is a local view preference, not document, history, or autosave state.
 
 ### Naming
 
