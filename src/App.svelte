@@ -838,8 +838,9 @@
   }
 
   .view-actions {
-    display: flex;
-    flex-direction: column;
+    /* Pair the view actions so the gizmo, not this column, sets HUD height. */
+    display: grid;
+    grid-template-columns: repeat(2, auto);
     gap: 2px;
     pointer-events: auto;
   }
@@ -925,15 +926,6 @@
     .selection-mode-wrap {
       top: calc(var(--safe-top) + var(--topbar-h) + var(--space-3) * 2 + 25px);
       left: var(--app-inset-left);
-    }
-  }
-
-  /* On compact landscape widths the docked inspector and side-mounted HUD
-     leave less vertical breathing room for a taller gizmo/shading stack. Lay
-     them side-by-side so they sit above the framed object rather than on it. */
-  @media (min-width: 1000px) and (max-width: 1199px) {
-    .viewport-hud {
-      align-items: flex-start;
     }
   }
 

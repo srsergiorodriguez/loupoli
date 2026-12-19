@@ -39,7 +39,7 @@ This is the authoritative map of the application shell. New controls must be ass
 - **Seam overlay** — 3D seams appear only in the UV workspace; the UV canvas always shows seams.
 - **PaneHeader** — one 44 px title row with active dot, detail, meta, optional pane actions, and shared hide/maximize controls.
 - **PaneToolbar** — optional second row for pane-specific commands, such as UV operations.
-- **View Actions** — Frame, Home, whole-cube orthographic / camera-perspective toggle, and Annotate in a vertical cluster left of the View Gizmo.
+- **View Actions** — Frame, Home, whole-cube orthographic / camera-perspective toggle, and Annotate in a 2×2 grid left of the View Gizmo.
 - **Snap Popover** — status-bar anchored dialog with master Snapping, Geometry, target kind (Auto/Vertex/Edge/Midpoint/Face center), world grid step, UV, rotation, and scale steps.
 - **Snap Marker** — transient lime point at the active geometry target during object, element, and vertex moves; hidden in clean renders.
 - **View Gizmo** — signed axis endpoints and center frame.
