@@ -5,6 +5,7 @@ import {
   cloneModifiers,
   evaluateModifiersWithProvenance,
   hasEnabledModifier,
+  MODIFIER_DEFINITIONS,
   type Modifier,
   type ModifierProvenance
 } from '../geometry/modifiers';
@@ -107,6 +108,10 @@ export class MeshNode {
   private deformRevision = 0;
   private evaluationDeformRevision = -1;
   private evaluation: EvaluatedMesh | null = null;
+  private cageEvaluation: EvaluatedMesh | null = null;
+  private cageEvaluationBase: HalfEdgeMesh | null = null;
+  private cageEvaluationBaseRevision = -1;
+  private cageEvaluationModifierRevision = -1;
   transform: NodeTransform = {
     position: [0, 0, 0],
     rotation: [0, 0, 0],
@@ -649,6 +654,73 @@ export class MeshNode {
     this.evaluationDeformRevision = this.deformRevision;
     this.evaluation = evaluated;
     return evaluated;
+  }
+
+  /**
+   * Evaluate the modifier stack up to the first enabled Subdivision.
+   *
+   * While Model edits the subdivision cage (Show shaded result off), this is
+   * the visible editable cage: geometry modifiers above Subdivision, such as
+   * Mirror and arrays, remain visible with their generated copies. The raw
+   * base DCEL is still the editable source, and this stage's provenance maps
+   * cage elements back to base elements. Shape keys, Mesh Motion, and the
+   * animation deform remain final-result stages.
+   */
+  getSubdivisionCageMesh(): EvaluatedMesh | null {
+    if (this.renderSource !== null) {
+      return this.renderSource.getSubdivisionCageMesh();
+    }
+    const subdivisionIndex = this.modifiers.findIndex(
+      (modifier) => modifier.enabled && modifier.type === 'subdivision'
+    );
+    if (subdivisionIndex < 0) {
+      return null;
+    }
+    if (
+      this.cageEvaluation !== null &&
+      this.cageEvaluationBase === this.mesh &&
+      this.cageEvaluationBaseRevision === this.mesh.meshRevision &&
+      this.cageEvaluationModifierRevision === this.modifierRevision
+    ) {
+      return this.cageEvaluation;
+    }
+    const prefix = this.modifiers.slice(0, subdivisionIndex);
+    const prefixActive = prefix.some(
+      (modifier) =>
+        modifier.enabled &&
+        MODIFIER_DEFINITIONS[modifier.type].category === 'geometry'
+    );
+    let cage: EvaluatedMesh;
+    if (!prefixActive) {
+      cage = {
+        mesh: this.mesh,
+        provenance: null,
+        error: null,
+        modifiersActive: false
+      };
+    } else {
+      try {
+        const result = evaluateModifiersWithProvenance(this.mesh, prefix);
+        cage = {
+          mesh: result.mesh,
+          provenance: result.provenance,
+          error: null,
+          modifiersActive: true
+        };
+      } catch (error) {
+        cage = {
+          mesh: this.mesh,
+          provenance: null,
+          error: error instanceof Error ? error.message : String(error),
+          modifiersActive: false
+        };
+      }
+    }
+    this.cageEvaluationBase = this.mesh;
+    this.cageEvaluationBaseRevision = this.mesh.meshRevision;
+    this.cageEvaluationModifierRevision = this.modifierRevision;
+    this.cageEvaluation = cage;
+    return cage;
   }
 
   /** Whether the name is still an untouched primitive label. */

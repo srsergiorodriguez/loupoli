@@ -429,13 +429,16 @@ n-gon with n quads. Open boundary vertices stay fixed and boundary edge points
 stay at their endpoint midpoint. UVs are subdivided linearly per face, so
 per-corner seams remain split; materials inherit from the source face.
 
-The base cage remains authoritative. In Model, the viewport renders the base
-mesh and a separate non-pickable ghost pass containing an x-ray wireframe plus a
-camera-dependent silhouette of the evaluated result. Picking, transformed
-vertices, and topology commands continue to operate on base indices; generated
-subdivision vertices are not editable. **Show shaded result** temporarily swaps
-the primary view to the evaluated mesh. Ghost geometry is editor-only and is
-excluded from renders and interchange.
+The editable base DCEL remains authoritative. In Model, the visible cage is the
+geometry-modifier stack evaluated up to the first enabled Subdivision, so Mirror
+and Array copies preceding Subdivision stay visible and selectable. A separate
+non-pickable ghost pass contains an x-ray wireframe plus a camera-dependent
+silhouette of the final evaluated result. Picking and mapped transform drags use
+the cage stage's provenance to operate on base elements, so generated copies
+update their source geometry; generated subdivision vertices are never
+editable. Topology commands also operate on base indices. **Show shaded result**
+temporarily swaps the primary view to the final evaluated mesh. Ghost geometry
+is editor-only and is excluded from renders and interchange.
 
 ### Element transforms on modifier stacks
 

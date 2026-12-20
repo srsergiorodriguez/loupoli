@@ -724,7 +724,10 @@ export class ViewportRenderer {
       let view = this.nodeViews.get(node.id);
       const evaluated = node.getEvaluatedMesh();
       const cageEditing = node.id === subdivisionCageNodeId;
-      const displayMesh = cageEditing ? node.mesh : evaluated.mesh;
+      const cage = cageEditing ? node.getSubdivisionCageMesh() : null;
+      const displayMesh = cageEditing
+        ? (cage?.mesh ?? node.mesh)
+        : evaluated.mesh;
       if (view && view.boundMesh !== displayMesh) {
         view.dispose();
         this.nodeViews.delete(node.id);
@@ -790,7 +793,8 @@ export class ViewportRenderer {
           (modifier): modifier is OutlineModifier =>
             modifier.type === 'outline' && modifier.enabled
         );
-        // A base-cage outline would trace the unmirrored/unsubdivided half.
+        // The outline belongs to the final result; a cage view would trace the
+        // pre-subdivision stack instead.
         view.setOutline(cageEditing ? null : (outline ?? null));
       }
       if (
@@ -1140,7 +1144,7 @@ export class ViewportRenderer {
     this.markCameraChanged();
   }
 
-  /** Union of the displayed base cage and the evaluated modifier result. */
+  /** Union of the displayed cage and the evaluated modifier result. */
   private viewWorldBounds(view: MeshNodeView): Box3 {
     const bounds = view.getWorldBounds();
     const evaluated = view.node.getEvaluatedMesh();

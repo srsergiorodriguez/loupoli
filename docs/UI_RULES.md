@@ -70,7 +70,7 @@ Paint selection is a session-only texture-space mask built inside the active obj
 
 ## 3a. Editing domain
 
-A Subdivision modifier has two domains: the editable base cage and the evaluated result. When the active object has one, the viewport context must show a domain badge: **Cage** or **Result** in Model, **Cage UVs** in UV, **Result paint** in Paint, **Cage anim** in Animate, and **Result** in Light/Render. The badge is informational, not a toggle; switching edit domain would require applying topology and must not be implied by a dead control. Paint paints the evaluated surface but still uses cage UVs and cage-face selection masks; animation and shape keys target the cage. The badge title must state that relationship in one sentence.
+A Subdivision modifier has two domains: the editable cage and the evaluated result. In Model the cage is the geometry-modifier stack evaluated up to the first enabled Subdivision, so Mirror/Array copies preceding Subdivision remain part of the selectable cage and generated copies map back to their source base elements; the final subdivided result stays non-pickable. When the active object has one, the viewport context must show a domain badge: **Cage** or **Result** in Model, **Cage UVs** in UV, **Result paint** in Paint, **Cage anim** in Animate, and **Result** in Light/Render. The badge is informational, not a toggle; switching edit domain would require applying topology and must not be implied by a dead control. Paint paints the evaluated surface but still uses cage UVs and cage-face selection masks; animation and shape keys target the base cage. The badge title must state that relationship in one sentence.
 
 ## 3b. Inspector copy
 

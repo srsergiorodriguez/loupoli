@@ -449,8 +449,8 @@
     const workspace = session.snapshot.workspace;
     if (workspace === 'model') {
       return session.snapshot.subdivisionResultView
-        ? `Showing the level ${level} shaded result; the base cage remains the source.`
-        : `Editing the base cage; the level ${level} result is a non-pickable ghost.`;
+        ? `Showing the level ${level} shaded result; the pre-subdivision cage remains the source.`
+        : `Editing the pre-subdivision cage; the level ${level} result is a non-pickable ghost.`;
     }
     if (workspace === 'uv') {
       return `Editing base-cage UVs and seams; the level ${level} result follows.`;
@@ -4217,7 +4217,7 @@
                       </label>
                       <Switch
                         label="Show shaded result"
-                        description="Off edits the base cage with a ghost preview."
+                        description="Off edits the pre-subdivision cage with a ghost preview."
                         checked={session.snapshot.subdivisionResultView}
                         onChange={(value) =>
                           session.setSubdivisionResultView(value)}

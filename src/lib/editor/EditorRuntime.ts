@@ -71,7 +71,12 @@ import {
   type GizmoHandle
 } from '../render/gizmoMath';
 import { MeshNode } from '../scene/MeshNode';
-import type { NodeTransform, SelectionMode, ShapeKey } from '../scene/MeshNode';
+import type {
+  EvaluatedMesh,
+  NodeTransform,
+  SelectionMode,
+  ShapeKey
+} from '../scene/MeshNode';
 import type { SceneGroup } from '../scene/SceneGroup';
 import { SceneDocument } from '../scene/SceneDocument';
 import { createNodeId } from '../scene/MeshNode';
@@ -3099,10 +3104,10 @@ export class EditorRuntime {
     selected: readonly number[]
   ): readonly number[] {
     const node = this.getActiveNode();
-    if (!node || this.isSubdivisionCageNode(node)) {
+    if (!node) {
       return selected;
     }
-    const evaluated = node.getEvaluatedMesh();
+    const evaluated = this.displayEvaluation(node);
     const provenance = evaluated.provenance;
     if (!evaluated.modifiersActive || !provenance) {
       return selected;
@@ -7661,7 +7666,7 @@ export class EditorRuntime {
     );
   }
 
-  /** Whether the active node is being edited through its base cage. */
+  /** Whether the active node is being edited through its pre-subdivision cage. */
   private isSubdivisionCageNode(node: MeshNode | null): boolean {
     return (
       this.workspace === 'model' &&
@@ -7671,6 +7676,17 @@ export class EditorRuntime {
       node.id === this.activeNodeId &&
       this.hasEnabledSubdivision(node)
     );
+  }
+
+  /** Evaluation currently shown for selection and edit mapping. */
+  private displayEvaluation(node: MeshNode): EvaluatedMesh {
+    if (this.isSubdivisionCageNode(node)) {
+      const cage = node.getSubdivisionCageMesh();
+      if (cage) {
+        return cage;
+      }
+    }
+    return node.getEvaluatedMesh();
   }
 
   /** Switch the active subdivision object between cage editing and shaded result. */
@@ -16755,8 +16771,7 @@ export class EditorRuntime {
     sample: PointerSample,
     node: MeshNode
   ): number | null {
-    const evaluated = node.getEvaluatedMesh();
-    const cage = this.isSubdivisionCageNode(node);
+    const evaluated = this.displayEvaluation(node);
     if (this.selection.mode === 'edge') {
       const evaluatedIndex = this.renderer.pickEdge(
         sample.clientX,
@@ -16764,9 +16779,7 @@ export class EditorRuntime {
       );
       return evaluatedIndex === null
         ? null
-        : cage
-          ? evaluatedIndex
-          : (evaluated.provenance?.edgeBase[evaluatedIndex] ?? evaluatedIndex);
+        : (evaluated.provenance?.edgeBase[evaluatedIndex] ?? evaluatedIndex);
     }
     if (this.selection.mode === 'face') {
       const evaluatedIndex = this.renderer.pickFace(
@@ -16775,9 +16788,7 @@ export class EditorRuntime {
       );
       return evaluatedIndex === null
         ? null
-        : cage
-          ? evaluatedIndex
-          : (evaluated.provenance?.faceBase[evaluatedIndex] ?? evaluatedIndex);
+        : (evaluated.provenance?.faceBase[evaluatedIndex] ?? evaluatedIndex);
     }
     const evaluatedIndex = this.renderer.pickVertex(
       sample.clientX,
@@ -16785,9 +16796,7 @@ export class EditorRuntime {
     );
     return evaluatedIndex === null
       ? null
-      : cage
-        ? evaluatedIndex
-        : (evaluated.provenance?.vertexBase[evaluatedIndex] ?? evaluatedIndex);
+      : (evaluated.provenance?.vertexBase[evaluatedIndex] ?? evaluatedIndex);
   }
 
   /** Resolve a deferred selected-element click after a no-move release. */
@@ -16813,8 +16822,7 @@ export class EditorRuntime {
     node: MeshNode,
     clearOnMiss = true
   ): void {
-    const evaluated = node.getEvaluatedMesh();
-    const cage = this.isSubdivisionCageNode(node);
+    const evaluated = this.displayEvaluation(node);
     let evaluatedIndex: number | null;
     let baseIndex: number;
 
@@ -16823,26 +16831,20 @@ export class EditorRuntime {
       baseIndex =
         evaluatedIndex === null
           ? -1
-          : cage
-            ? evaluatedIndex
-            : (evaluated.provenance?.edgeBase[evaluatedIndex] ?? evaluatedIndex);
+          : (evaluated.provenance?.edgeBase[evaluatedIndex] ?? evaluatedIndex);
     } else if (this.selection.mode === 'face') {
       evaluatedIndex = this.renderer.pickFace(clientX, clientY);
       baseIndex =
         evaluatedIndex === null
           ? -1
-          : cage
-            ? evaluatedIndex
-            : (evaluated.provenance?.faceBase[evaluatedIndex] ?? evaluatedIndex);
+          : (evaluated.provenance?.faceBase[evaluatedIndex] ?? evaluatedIndex);
     } else {
       evaluatedIndex = this.renderer.pickVertex(clientX, clientY);
       baseIndex =
         evaluatedIndex === null
           ? -1
-          : cage
-            ? evaluatedIndex
-            : (evaluated.provenance?.vertexBase[evaluatedIndex] ??
-              evaluatedIndex);
+          : (evaluated.provenance?.vertexBase[evaluatedIndex] ??
+            evaluatedIndex);
     }
 
     if (evaluatedIndex === null) {
@@ -16882,14 +16884,16 @@ export class EditorRuntime {
     this.publish();
   }
 
-  private evaluatedSelectionValues(): readonly number[] {
+  /** Map base selection indices to the currently displayed geometry stage. */
+  private displaySelectionValues(): readonly number[] {
     const node = this.getActiveNode();
     const values = this.selection.values();
-    if (!node || this.isSubdivisionCageNode(node)) {
+    if (!node) {
       return values;
     }
-    const provenance = node.getEvaluatedMesh().provenance;
-    if (!provenance) {
+    const evaluated = this.displayEvaluation(node);
+    const provenance = evaluated.provenance;
+    if (!evaluated.modifiersActive || !provenance) {
       return values;
     }
     const source =
@@ -17424,9 +17428,7 @@ export class EditorRuntime {
       : this.selectionCombineMode;
     const additive = combine === 'add';
     const subtract = combine === 'subtract';
-    const modifiersActive =
-      node.getEvaluatedMesh().modifiersActive &&
-      !this.isSubdivisionCageNode(node);
+    const modifiersActive = this.displayEvaluation(node).modifiersActive;
 
     // Defer a Multi/Subtract click on an already selected element until
     // release. This lets the same gesture become a camera orbit or a drag
@@ -17453,7 +17455,7 @@ export class EditorRuntime {
           sample.clientX,
           sample.clientY
         );
-        const evaluated = node.getEvaluatedMesh();
+        const evaluated = this.displayEvaluation(node);
         if (
           evaluatedVertex !== null &&
           evaluated.provenance !== null
@@ -17985,7 +17987,7 @@ export class EditorRuntime {
     evaluatedVertex: number,
     sample: PointerSample
   ): boolean {
-    const evaluated = node.getEvaluatedMesh();
+    const evaluated = this.displayEvaluation(node);
     if (!evaluated.provenance) {
       return false;
     }
@@ -20353,7 +20355,7 @@ export class EditorRuntime {
       this.activeNodeId,
       this.activeGroupId,
       this.selection.mode,
-      overlayVisible ? this.evaluatedSelectionValues() : [],
+      overlayVisible ? this.displaySelectionValues() : [],
       workspaceCan(this.workspace, 'edit3d') ? this.transformMode : 'select',
       this.transformOrientation,
       overlayVisible
@@ -20402,7 +20404,7 @@ export class EditorRuntime {
       this.activeGroupId,
       this.selection.mode,
       this.selectionOverlayVisible()
-        ? this.evaluatedSelectionValues()
+        ? this.displaySelectionValues()
         : [],
       workspaceCan(this.workspace, 'edit3d') ? this.transformMode : 'select',
       this.transformOrientation,
