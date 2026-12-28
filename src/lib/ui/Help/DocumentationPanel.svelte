@@ -103,31 +103,24 @@
           <p class="summary">{active.summary}</p>
         </header>
 
-        <div class="page-grid">
-          <figure>
-            <img src={active.image} alt={active.alt} />
-            <figcaption>{active.label} workspace.</figcaption>
-          </figure>
-
-          <article class="guide">
-            {#each active.sections as section (section.heading)}
-              <section class="doc-section">
-                <h4>{section.heading}</h4>
-                {#each section.paragraphs as paragraph (paragraph)}
-                  <p>{paragraph}</p>
-                {/each}
-                {#if section.controls}
-                  <h5>Controls</h5>
-                  <ul>
-                    {#each section.controls as control (control)}
-                      <li>{control}</li>
-                    {/each}
-                  </ul>
-                {/if}
-              </section>
-            {/each}
-          </article>
-        </div>
+        <article class="guide">
+          {#each active.sections as section (section.heading)}
+            <section class="doc-section">
+              <h4>{section.heading}</h4>
+              {#each section.paragraphs as paragraph (paragraph)}
+                <p>{paragraph}</p>
+              {/each}
+              {#if section.controls}
+                <h5>Controls</h5>
+                <ul>
+                  {#each section.controls as control (control)}
+                    <li>{control}</li>
+                  {/each}
+                </ul>
+              {/if}
+            </section>
+          {/each}
+        </article>
       </div>
     {/if}
   </div>
@@ -187,40 +180,6 @@
     color: var(--text-secondary);
     font-size: var(--text-lg);
     line-height: var(--leading-body);
-  }
-
-  .page-grid {
-    display: grid;
-    grid-template-columns: minmax(0, 1.1fr) minmax(320px, 0.9fr);
-    gap: var(--space-5);
-    min-height: 0;
-  }
-
-  figure {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-    margin: 0;
-    overflow: hidden;
-    border: var(--hairline) solid var(--border-subtle);
-    border-radius: var(--radius-md);
-    background: var(--bg-input);
-  }
-
-  img {
-    display: block;
-    width: 100%;
-    max-height: min(56vh, 540px);
-    object-fit: contain;
-    background: var(--bg-canvas);
-  }
-
-  figcaption {
-    padding: var(--space-2) var(--space-3);
-    border-top: var(--hairline) solid var(--border-subtle);
-    color: var(--text-tertiary);
-    font-size: var(--text-md);
-    line-height: var(--leading-ui);
   }
 
   .shortcuts-page {
@@ -305,6 +264,7 @@
 
   .guide {
     min-width: 0;
+    max-width: 100ch;
     overflow: auto;
   }
 
@@ -369,12 +329,5 @@
       gap: var(--space-2);
     }
 
-    .page-grid {
-      grid-template-columns: 1fr;
-    }
-
-    img {
-      max-height: 40vh;
-    }
   }
 </style>

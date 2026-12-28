@@ -40,10 +40,6 @@ interface CameraSnapshot {
 
 `Render` is a dedicated workspace after Light. It removes modeling chrome, keeping the grid only as a navigation aid in free camera editing; captures remain clean.
 
-![Camera editing in the Render workspace](media/render-workspace.png)
-
-![Live render preview in its docked pane](media/render-preview.png)
-
 Inspector sections:
 
 - **Scene**

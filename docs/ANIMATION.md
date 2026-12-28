@@ -34,8 +34,6 @@ interface AnimationTrack {
 
 The `Animate` workspace is a 3D workspace with a bottom timeline.
 
-![Animation workspace](media/animation-workspace.png)
-
 - Scene outliner remains available for target selection.
 - Inspector sections are ordered **Scene**, **Object**, **Clip**, **Playback**, **Keying**, **Transform**, **Shape keys**, **Mesh motion**, **Deformation**, **Texture animation**, **Modulators**, and **Selection**. Animate does not expose Mesh, Modifiers, or PS1 look, and it does not show the ActionDock. Channel sections are collapsed by default so the keying surface stays near the top of the Inspector.
 - **Clip** owns the active clip name, actions, start/end frame, and audio. Project timing is not clip data: **Playback** owns project FPS, the interpolation used for new keys, loop playback, and playback preferences.

@@ -61,11 +61,7 @@ Light creation, deletion, editing, and ambient changes are undoable commands wit
 
 ## 3. Light workspace
 
-![Light workspace](media/light-mode.png)
-
 Light markers show each light’s editor position in the viewport. Directional lights also show a cone-tipped direction arrow; their position is a marker anchor, while only their direction affects lighting. Point-light position affects lighting directly. Drag the marker to move a light, or drag the arrow tip to re-aim a directional light. Both edits commit as one undoable command. Markers are billboard sprites: click one to select it, drag it to move the light position, and press Escape while dragging to cancel. The Light workspace frames the active object together with every visible marker.
-
-![Light markers and drag](media/light-markers.png)
 
 `Light` is a first-class workspace tab after `Paint`.
 
@@ -83,14 +79,6 @@ Light markers show each light’s editor position in the viewport. Directional l
 - Actions use shared `ActionButton`/`ActionMenu` primitives
 
 ## 4. Bake
-
-![Prepare bake atlas confirmation](media/bake-atlas-dialog.png)
-
-![Baked lighting preview](media/light-baked.png)
-
-![Hard/soft shadows in Lit](media/light-shadows.png)
-
-![Soft shadow preview](media/soft-shadows.png)
 
 The bake writes **direct light** into a dedicated lighting layer:
 
@@ -120,10 +108,6 @@ Safety rules:
 - Baking marks the texture dirty and forces a v14 checkpoint with PNG chunks.
 
 Shadows are visibility tests against all visible scene meshes, including the active mesh. Bake surface and occluders use each node's evaluated modifier result, so an unapplied Subdivision contributes its smooth high-resolution surface and self-shadowing while the low-poly cage remains the editable source. Softness is controlled by the light; AO is evaluated only when enabled and multiplies the baked lighting result. Lit mode reuses document lights and disposes shadow maps when lights are removed. Baked lighting undo stores a compact monochrome/RGB snapshot, with RGBA retained when alpha is meaningful. The Lit preview evaluates AO per source face corner from the same scene occluders; the bake evaluates it per texel. Bake scratch buffers are streamed between phases to reduce peak memory at 4096²; coverage comes from the raster loop rather than an OffscreenCanvas. Lit directional shadow cameras fit the visible scene bounds and snap their target to shadow texels so translated scenes keep covered shadows. The BVH is parity-tested against the linear ray path, and bake-atlas islands follow continuous corner UVs so marking a seam without changing UVs does not break painted continuity.
-
-![Baked shadows](media/light-baked-shadow.png)
-
-![Baked lighting layer](media/light-baked-layer.png)
 
 ## 5. Persistence
 

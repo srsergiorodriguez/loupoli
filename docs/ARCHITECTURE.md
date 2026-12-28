@@ -315,7 +315,7 @@ These are checked in development builds and in tests after every structural oper
 | Grid Fill | Detect a deterministic four-corner boundary with equal opposite edge counts and build a quad grid with Coons-patch interior positions. | Corner detection, unequal side counts, non-planar rims, winding, material/UV propagation. Irregular loops use n-gon Fill. |
 | Tri Fill | Ear-clip each simple boundary loop into triangles using existing rim vertices, preserving material, seams, and planar UVs. | Concave/self-intersecting loops, non-planar projection, and nested-hole rings (not yet supported). |
 | Dissolve | Merge connected face regions across selected interior edges, vertex fans, or selected faces into n-gons; preserve boundary UVs and surviving seams. | Boundary selections, mixed materials, and regions with holes are rejected. |
-| Bevel | One-segment chamfer for any number of interior manifold edges with arbitrary vertex valence; edge chamfers plus vertex-cap polygons. Surviving seams follow shortened edges, and a beveled seam propagates to both long chamfer boundaries. | Amount limits, connected/shared endpoints, open boundaries, and cap winding. Segments/Profile/clamping are not implemented. |
+| Bevel | Chamfer for any number of interior manifold edges with arbitrary vertex valence; edge chamfers plus vertex-cap polygons. A single selected edge supports 1–16 Segments and a 0–1 Profile; other selections remain one segment. Surviving seams follow shortened edges, and a beveled seam propagates to both long chamfer boundaries. | Amount limits, connected/shared endpoints, open boundaries, and cap winding. Clamp Overlap and Loop Slide options are not implemented. |
 | Seam toggle | Flip an edge flag only. | No topology effect; still a command for undo and persistence. |
 
 **Seam-retention invariant:** a topology operation must carry an existing seam to its coherent surviving or successor edge. Shortened edges keep their seam; split edges propagate it to descendants; removed edges propagate to all unambiguous successor boundaries (for example both long chamfer boundaries of a bevel). A rebuild must not silently clear seams globally. If no defensible successor exists, the operation must state that specific loss.
@@ -685,7 +685,7 @@ Implementation details:
 - Two-finger tap and three-finger tap are recognized on pointer-up, once, with a small guard interval to prevent duplicate browser click events.
 - Ignore synthesized mouse events after touch/pen input.
 - Palm rejection: while an active pen pointer exists and for a short cooldown afterward (initial value 300 ms), ignore touch-driven camera gestures. Pen remains fully responsive. This rule lives in the router, not in UI components.
-- One-finger touch taps can select the current topology element; a drag that starts on a handle/gizmo edits it, while a drag past the camera-start threshold on empty space switches to orbit. The sticky Add mode provides touch additive selection. Two-finger taps stay reserved for undo and three-finger taps for redo.
+- One-finger touch taps can select the current topology element; a drag that starts on a handle/gizmo edits it, while a drag past the camera-start threshold on empty space switches to orbit. The sticky Multi mode provides touch additive selection. Two-finger taps stay reserved for undo and three-finger taps for redo.
 - Use `event.getCoalescedEvents()` for pen/mouse moves where supported; coalesce to one tool update per display frame at most and one document commit at gesture end.
 - Cancel gestures on `pointercancel`, window blur, or context loss; restore preview state.
 - Disable default browser panning/zooming via `touch-action: none` on the canvas and `overscroll-behavior: none` on the shell, not via global event hacks.
@@ -746,7 +746,7 @@ type ElementRef =
 
 - Product name and window title: `loupoli`.
 - Identifier: `com.loupoli.studio` (does not end in `.app`, avoiding a macOS bundle-extension conflict).
-- Minimum window on desktop: sufficiently large for the two-panel editor (planned 1024 × 700).
+- Minimum window on desktop: 1024 × 700, large enough for the two-panel editor.
 - Background color: `#121214` so launch does not flash white.
 - Fixed Vite dev port with strict port enforcement for Tauri.
 - CSP: self-only scripts; no external network resources. Inline styles are limited to what Svelte/Tauri require.

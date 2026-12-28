@@ -39,7 +39,7 @@
     <article class="license-card">
       <h4>Sample assets</h4>
       <p class="license-name">{APP_ABOUT.sampleLicenseName}</p>
-      <p>The sample model and texture used in the documentation screenshots are by {APP_ABOUT.author}. Credit the author when reusing them.</p>
+      <p>The sample model and texture included with the project are by {APP_ABOUT.author}. Credit the author when reusing them.</p>
       <p class="license-links">
         <button type="button" class="license-link" onclick={() => (licenseView = 'sample')}>Creative Commons license</button>
       </p>

@@ -33,8 +33,8 @@ https://<user>.github.io/<repo>/app/   dist/ (the PWA)
 
 Enable **Settings → Pages → Build and deployment → GitHub Actions**, then push
 to `main`. The workflow passes the repository base path to Vite, so hashed
-assets, the manifest, documentation images, the service worker, and its scope
-all stay under `/app/`.
+assets, the manifest, icons, the service worker, and its scope all stay under
+`/app/`.
 
 For a custom domain at the root, create a repository variable
 `PWA_BASE_PATH=/app/`; the landing page already links to `app/`.

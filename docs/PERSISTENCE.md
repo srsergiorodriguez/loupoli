@@ -1,6 +1,6 @@
 # loupoli — Persistence and iOS Memory Safety
 
-**Status:** Current persistence format (`.lpoli` v14), including linked object copies, source-linked group instances, texture, lighting, animation, audio, shape-key, reference, and annotation data. New projects use the `.lpoli` extension; existing `.lpoly` files remain readable and migrate to `.lpoli` on the next save. The binary magic and internal format identifier remain `lpoly` for compatibility. Autosave, `.lpoli` v14, browser fallbacks, and Tauri byte I/O are implemented; groups, transforms, modifier stacks, seam flags, texture assets, node texture bindings, lights, ambient settings, and render cameras round-trip. The manifest may contain up to 32 cameras; older files without cameras receive a default camera. v14 stores linked-copy group ids, shared mesh references, group-instance source ids, the texture asset library, project audio assets and clip audio placements, lighting metadata, the optional metric display unit, named animation clips, Mesh Motion pose tracks, keyed deformation tracks, texture-swap tracks, camera/light tracks, reference planes, annotations, and AO settings. Reference images use a dedicated reference texture role and stay out of model-texture pickers and exports. v14 also stores imported render-only rigged GLB sources once per asset, with per-node project-clip bindings, material policy, and bounds; source bytes are bounded by per-asset and total limits. v13, v12, v11, v10, v7, v6, v5, and v4 files remain readable; legacy v1/v2 compatibility is deferred. Minimal shape keys, visibility/order metadata, and shape-weight animation tracks round-trip as binary payload. See [Lighting and bake](./LIGHTING.md).
+**Status:** Current persistence format (`.lpoli` v14), including linked object copies, source-linked group instances, texture, lighting, animation, audio, shape-key, reference, and annotation data. New projects use the `.lpoli` extension; existing `.lpoly` files remain readable and migrate to `.lpoli` on the next save. The binary magic and internal format identifier remain `lpoly` for compatibility. Autosave, `.lpoli` v14, browser fallbacks, and Tauri byte I/O are implemented; groups, transforms, modifier stacks, seam flags, texture assets, node texture bindings, lights, ambient settings, and render cameras round-trip. The manifest may contain up to 32 cameras; older files without cameras receive a default camera. v14 stores linked-copy group ids, shared mesh references, group-instance source ids, the texture asset library, project audio assets and clip audio placements, lighting metadata, the optional metric display unit, named animation clips, Mesh Motion pose tracks, keyed deformation tracks, texture-swap tracks, camera/light tracks, reference planes, annotations, and AO settings. Reference images use a dedicated reference texture role and stay out of model-texture pickers and exports. v14 also stores imported render-only rigged GLB sources once per asset, with per-node project-clip bindings, material policy, and bounds; source bytes are bounded by per-asset and total limits. v3–v14 files remain readable; legacy v1/v2 compatibility is deferred. Minimal shape keys, visibility/order metadata, and shape-weight animation tracks round-trip as binary payload. See [Lighting and bake](./LIGHTING.md).
 **Related:** [Docs index](./README.md) · [Roadmap](./ROADMAP.md) · [Architecture](./ARCHITECTURE.md) · [Design System](./DESIGN_SYSTEM.md) · [README](../README.md)
 
 ## Extension compatibility
@@ -16,9 +16,10 @@ Autosave is never presented as a manual save, and a manual save is never implied
 
 ## Contents
 
+- [Extension compatibility](#extension-compatibility)
 1. [Durability model](#1-durability-model)
 2. [Autosave engine](#2-autosave-engine)
-3. [`.lpoli` project format v14](#3-lpoly-project-format-v14)
+3. [`.lpoli` project format v14](#3-lpoli-project-format-v14)
 4. [Tauri / Rust filesystem boundary](#4-tauri-rust-filesystem-boundary)
 5. [iOS lifecycle and memory](#5-ios-lifecycle-and-memory)
 6. [Testing](#6-testing)
@@ -146,7 +147,7 @@ The header is **28 bytes**:
 | Offset | Size | Type | Field |
 |---:|---:|---|---|
 | 0 | 8 | bytes | Magic `4C 50 4F 4C 59 00 00 00` (`LPOLY\0\0\0`) |
-| 8 | 2 | u16 | Container version (`3`–`13`) |
+| 8 | 2 | u16 | Container version (`3`–`14`) |
 | 10 | 2 | u16 | Flags (reserved, `0`) |
 | 12 | 4 | u32 | Manifest JSON byte length |
 | 16 | 4 | u32 | Payload byte length |
@@ -175,7 +176,7 @@ Rust also validates magic, version, header lengths, file length, and CRC before 
 ```json
 {
   "format": "lpoly",
-  "version": 13,
+  "version": 14,
   "settings": {
     "shading": "unlit",
     "ps1Snap": false,
@@ -327,12 +328,11 @@ Each audio manifest record stores `id`, `name`, `mime`, `duration`, `bytesLength
 - Texture/bake/audio edits mark autosave dirty and force a fresh v14 checkpoint; recovery restores texture PNGs and audio source bytes.
 - Layer PNGs are never base64 or JSON strings.
 
-### 3.5 Not yet serialized
+### 3.5 Session-only state
 
-- Nested object groups and group reparenting beyond the current one-level groups
-- Shape keys, lights, material definitions
-- Camera position/target, projection (perspective/orthographic), and orthographic view height
-- Active object and selection
+The project file does not store the active object, element or UV selection, selection mode, active workspace/editor, undo history, navigation camera, render output settings, camera-view mode, paint selection, clone source, unwrap pins, snap state, or pane/timeline UI state. These are session state and reset on reload.
+
+Nested object groups and group reparenting beyond the current one-level groups remain unsupported.
 
 v3–v14 are accepted during development; v14 adds project-level render-only rig assets. Unknown/newer container versions are rejected with a clear message. Texture and lighting fields are validated before allocation.
 

@@ -11,7 +11,18 @@ for both using and building the app. Deep implementation notes live in
 [Landing page](https://srsergiorodriguez.github.io/loupoli/) ·
 [Documentation](docs/README.md) · [License](LICENSE)
 
-![loupoli desktop viewport](docs/media/desktop-overview.png)
+## Contents
+
+- [Status](#status)
+- [Use loupoli](#use-loupoli)
+- [Develop loupoli](#develop-loupoli)
+- [Implemented](#implemented)
+- [Architecture](#architecture)
+- [Verification](#verification)
+- [Limitations](#limitations)
+- [Contributions](#contributions)
+- [License](#license)
+- [Documentation](#documentation)
 
 ## Status
 
@@ -71,7 +82,7 @@ from Xcode with a development certificate.
 | Two fingers | Pan and pinch zoom. |
 | Two-finger tap / three-finger tap | Undo / redo. |
 | Mouse | LMB edits handles; LMB on empty space orbits; RMB pans; wheel zooms. |
-| Shift / Cmd / Ctrl | Adds to or removes from a selection; the sticky **Add** control does the same for touch and pen. |
+| Shift / Cmd / Ctrl | Adds to or removes from a selection; the sticky **Multi** control does the same for touch and pen. |
 
 The complete controls table, save behavior, and platform notes are in
 [docs/USAGE.md](docs/USAGE.md).
@@ -162,7 +173,7 @@ src/
     scene/           Scene nodes, groups, lights, cameras, animation
     ui/              Chrome, panels, primitives, Inspector and workspace UI
 src-tauri/           Tauri v2 shell, native dialogs, Rust file I/O, MP4 writer
-docs/                Plans, architecture, persistence, UI rules, guides, media
+docs/                Plans, architecture, persistence, UI rules, and guides
 site/                Public landing page deployed at the Pages root
 ```
 
@@ -180,7 +191,7 @@ Current checks:
 - `npm run check`: 0 errors, 0 warnings.
 - `npm test`: **596 tests across 111 files**.
 - `npm run build`: passes.
-- `cargo test` in `src-tauri`: **7 passing tests**.
+- `cargo test` in `src-tauri`: **9 passing tests**.
 - Signed iPad release installed and launched on an iPad Air with iPadOS 26.6.1.
 - GitHub Actions builds and deploys the landing page and PWA successfully.
 
@@ -197,8 +208,8 @@ Still unverified:
   guarantee browser storage. Export important work.
 - Native installers are not published yet.
 - The iPad build is a development install, not an App Store release.
-- GLTF texture import, skinning, and external OBJ texture maps are still future
-  work.
+- GLTF texture-library import and external OBJ texture maps are still future
+  work; skinned GLB assets are render-only and have no rig editing.
 - Physical iPad performance, palm rejection at the edges, and App Store
   distribution need hardware packaging validation.
 
@@ -217,9 +228,9 @@ Personal, educational, research, and other noncommercial use is permitted.
 Commercial use and commercial derivatives require a separate written license;
 see [COMMERCIAL.md](COMMERCIAL.md).
 
-The sample gorilla model and texture used for documentation screenshots are
-licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), not
-under PolyForm. See [ASSETS.md](ASSETS.md) for attribution.
+The sample gorilla model and texture included with the project are licensed
+under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), not under
+PolyForm. See [ASSETS.md](ASSETS.md) for attribution.
 
 ## Documentation
 

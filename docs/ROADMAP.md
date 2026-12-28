@@ -27,8 +27,8 @@ The non-negotiable engine, persistence, precision, modifier, PS1, UI, and qualit
 3. **Interchange depth.** glTF texture-library import, rigged-asset replacement fixtures, external OBJ texture maps, and additional importer validation fixtures.
 4. **Autosave efficiency.** Add bounded texture-pixel deltas so texture-heavy edits do not require a full checkpoint.
 5. **Paint verification.** Add a repeatable multi-angle projected-paint tolerance test and representative texture-atlas fixtures.
-6. **Topology follow-ups.** Span/Offset Grid Fill for ambiguous single loops, nested-hole Tri Fill, bevel segments/profile/clamp controls, and increasingly general seam propagation.
-7. **Instance performance.** Add GPU-instanced rendering for large scatter counts, group/collection prototypes, per-instance color/material variation, and a larger scatter budget after profiling on iPad.
+6. **Topology follow-ups.** Span/Offset Grid Fill for ambiguous single loops, nested-hole Tri Fill, bevel Clamp Overlap and Loop Slide options, and increasingly general seam propagation.
+7. **Instance expansion.** Add group/collection prototypes, explicit per-instance material overrides, and a larger scatter budget after profiling on iPad.
 
 ## Explicitly deferred
 

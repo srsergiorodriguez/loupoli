@@ -1,6 +1,6 @@
 # Sample gorilla
 
-This model and texture are used for documentation and illustration.
+This model and texture are used by the project test suite.
 
 Copyright 2026 Sergio Rodríguez Gómez.
 

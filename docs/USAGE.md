@@ -1,5 +1,14 @@
 # Using loupoli
 
+## Contents
+
+- [Web app](#web-app)
+- [Native app](#native-app)
+- [Rigged assets](#rigged-assets)
+- [First steps](#first-steps)
+- [Input model](#input-model)
+- [Controls](#controls)
+
 ## Web app
 
 Open the deployed app at:
@@ -8,7 +17,7 @@ https://srsergiorodriguez.github.io/loupoli/app/
 
 On iPad, open the same URL in Safari and choose **Share → Add to Home Screen** to install the PWA. The web app is fully functional for modeling, UVs, painting, lighting, animation, and rendering. It saves projects as downloaded `.lpoli` copies rather than writing in place; after the system share/save screen, a completed write reports success independently of background autosave.
 
-The PWA can run offline after the first load; the cached shell includes the logo, icons, manifest, and documentation images. Browser storage can be evicted, so export important work.
+The PWA can run offline after the first load; the cached shell includes the logo, icons, manifest, and app bundle. Browser storage can be evicted, so export important work.
 
 ## Native app
 
@@ -54,7 +63,7 @@ The footer **Pencil** toggle selects the input policy:
 
 The Pencil toggle sits before Snap in the status bar and is stored in `localStorage`.
 - **Mouse** uses the DCC mappings below. LMB on a topology handle edits; LMB on empty space or a face away from a handle orbits.
-- Shift/Cmd/Ctrl adds to a selection. The sticky **Add** control provides additive selection for touch and pen.
+- Shift/Cmd/Ctrl adds to a selection. The sticky **Multi** control provides additive selection for touch and pen.
 - A plain tap on empty viewport space clears the selection.
 
 ## Controls
@@ -63,12 +72,12 @@ The Pencil toggle sits before Snap in the status bar and is stored in `localStor
 |---|---|
 | Pen | Select a vertex, edge, or face in the current mode. In vertex mode, drag the selected vertex. Pen never moves the camera. |
 | Mouse LMB on a topology element | Select it, or drag it in vertex mode. |
-| Object row click | Make that object active. Shift/Cmd/Ctrl-click toggles multi-selection; the sticky **Multi-select objects** toggle does the same for pen/touch. |
+| Object row click | Make that object active. Shift/Cmd/Ctrl-click toggles multi-selection; the sticky **Multi-object** toggle does the same for pen/touch. |
 | Group row click | Select the group for numeric or gizmo transforms. Group children stay editable from the indented outliner rows. Use the chevron before the visibility eye to collapse or expand its children. |
 | Group drag handle | Drag a group above or below another group. The reorder is undoable and persists in the project. |
 | X/Y/Z while a vertex is selected | Toggle a world-axis lock for the next vertex drag. 44 px X/Y/Z chips provide the same control for pen/touch. |
 | Grid snap toggle/step | Snap object/vertex movement, gizmo rotation, and action amounts from the status-bar control; Shift+Tab toggles snapping, world steps 0.01–1.0 m shown in the selected unit, with independent UV and rotation steps. Extrude and Bevel snap to the world step; Inset, Loop Cut, and Loop Slide snap in 5% increments. |
-| Settings & information | Open the sliders button in the Application Bar. Tabs provide **General** project/application settings, the illustrated **Guide** and shortcuts, **Licenses**, and **About**. General includes display units, the background-autosave switch, and the paint edge-bleed setting. |
+| Settings & information | Open the sliders button in the Application Bar. Tabs provide **General** project/application settings, the workspace **Guide** and shortcuts, **Licenses**, and **About**. General includes display units, the background-autosave switch, and the paint edge-bleed setting. |
 | Display units | Open **Settings & information → General** and choose `m`, `cm`, or `mm`. One scene unit is one meter internally; the setting changes length fields, Dimensions, snap labels, and action readouts without changing geometry. A 10 cm object is 0.1 scene units. |
 | Dimensions | Open Transform to see the active object's local XYZ dimensions in the selected unit. Dimensions include the object's scale and evaluated modifiers and are read-only. The 1 m grid and Dimensions are the size reference; there is no ruler/measure tool yet. |
 | Move/Rotate/Scale handle | With an element selection, the gizmo sits at the selection median and drags the selected elements; otherwise it transforms the active object/group on that axis. Pen, mouse, and touch are supported. |
@@ -93,7 +102,7 @@ The Pencil toggle sits before Snap in the status bar and is stored in `localStor
 | Clone source | The clone source is on the active raster layer and the texture offset stays fixed for the stroke. Destination pixels are clipped by the active paint selection. |
 | Hide a pane | Use the eye-off control in a UV, Paint, Render preview, or Inspector header. The 3D stage expands into the freed space; restore the pane from the **Panes** menu in the Application Bar. |
 | Animation duration | The timeline readout shows the current and total clip time in seconds, alongside the frame and FPS. The Clip Inspector repeats the total duration. |
-| Deformation | In Object animation, set Axis, Twist, Stretch, Bend, and Taper, then choose **Key deformation**. Values preview on the mesh; a key stores all four values at the playhead, and the Deformation lane interpolates them. |
+| Deformation | In the Deformation section, set Axis, Twist, Stretch, Bend, and Taper, then choose **Key deformation**. Values preview on the mesh; a key stores all four values at the playhead, and the Deformation lane interpolates them. |
 | Animation lanes | In Animate, click a group header to fold a lane category. Use **Keyed lanes / All lanes** to hide or show empty tracks; drag the top handle to resize the timeline. On iPad, the Inspector stacks above the timeline rather than covering it. |
 | Track / key | Select a lane in the timeline, then use **Track / key** in the Inspector for Key at playhead, selected-key interpolation, or Delete track. It is available in Animate, Render, and Light; in Render/Light show the timeline, select the pending camera or light lane, then key it. |
 | Camera projection | In Render → Camera, choose Perspective or Orthographic. Orthographic cameras use a vertical **View height** in scene units; perspective cameras use Field of view. The saved camera drives the live preview, stills, frame sequences, and video. **Render view** (or **Render view frames** for a sequence) renders the current viewport framing and projection without changing the saved camera. |

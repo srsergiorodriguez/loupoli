@@ -2,6 +2,14 @@
 
 **Status:** OBJ and GLB import/export are implemented with simple per-face material colors. Both imports are one undoable scene transaction. OBJ preserves quads/n-gons and UVs; GLB is triangulated by definition. A shared **Export model** dialog exports the active object, selected objects, or the whole scene, with optional texture inclusion, export-time atlas unification, and format-specific options. Both OBJ and GLB export the evaluated modifier result; GLB embeds textures and is validated in Blender with indexed primitives and node TRS transforms.
 
+## Contents
+
+- [Coordinate boundary](#coordinate-boundary)
+- [OBJ](#obj)
+- [GLB](#glb)
+- [Materials](#materials)
+- [Import safety](#import-safety)
+
 ## Coordinate boundary
 
 - File formats use Y-up.
@@ -38,8 +46,6 @@ Limitations:
 - External texture maps are not read on import; OBJ export writes the assigned composite texture only.
 - Normal maps are not exported.
 - Shape weights are baked when they are active in the evaluated result; OBJ does not retain morph targets.
-
-![Export options](media/scene-interchange.png)
 
 ## GLB
 

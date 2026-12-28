@@ -40,7 +40,7 @@ What that means in practice:
 ## 2. Brand
 
 - **Name:** always `loupoli`, lowercase. Never “Loupoli” in UI, title bars, dialog copy, or about screens.
-- **Wordmark:** lowercase, tight tracking, semibold, with a small faceted mark. The mark is a low-poly folded “l” or faceted diamond; final vector asset comes with app icons.
+- **Wordmark:** lowercase, tight tracking, semibold, with a small faceted mark. The mark is a low-poly folded “l” or faceted diamond; its vector asset and app icons are included.
 - **App icon direction:** a single folded lime facet on near-black, no text at small sizes. Verify against the graphite UI and in monochrome contexts.
 - **Voice:** direct, calm, specific. “Autosaved 12:42” / “Save a copy” / “This loop has a non-quad blocker.” No exclamation marks, no playful failure messages, no “Oops.”
 - **Extension:** `.lpoli` in lowercase.
@@ -260,7 +260,7 @@ The 16 CSS px picking radius is a behavioral constant, not a visual token. It li
 | Role | Token | Size / weight | Usage |
 |---|---|---|---|
 | Wordmark | display | 15px / 600 | Lowercase `loupoli`; tracking `-0.015em` |
-| Project title | UI | 13px / 500 | Center topbar, truncates gracefully |
+| Project title | UI | 13px / 500 | Application Bar project identity; truncates gracefully |
 | Body / controls | UI | 12–13px / 400–500 | Most labels and controls |
 | Section label | UI | 11px / 600, tracking `.08em` | Uppercase group labels; high contrast secondary |
 | Numeric | mono | 11–12px / 400 | Vector fields, stats, time, autosave |
@@ -345,50 +345,15 @@ Behavioral rules live in one place: [UI rules §9 — Shared UI contracts](./UI_
 
 ### 5.1 Wide desktop / iPad landscape (≥ 900px wide)
 
-```text
-┌──────────────────────────────────────────────────────────────────────────┐
-│  loupoli   Untitled · edited      File  Edit  View      ↶  ↷    Save     │  48
-│                                                                          │
-│  ┌────┐  ┌────────────────────────────────────────────┐  ┌────────────┐  │
-│  │    │  │                                            │  │ Scene      │  │
-│  │ T  │  │                                            │  │────────────│  │
-│  │ o  │  │              VIEWPORT                      │  │ Properties │  │
-│  │ o  │  │                                                │ Transform  │  │
-│  │ l  │  │                                    SHADING  │  │            │  │
-│  │ s  │  │                                      GIZMO  │  │ Modifiers  │  │
-│  │    │  │                                            │  │            │  │
-│  └────┘  └────────────────────────────────────────────┘  └────────────┘  │
-│                                                                          │
-│  Snap 0.25   ·   Vertices 128 / Edges 256 / Faces 128      Autosaved 12:42 │ 28
-└──────────────────────────────────────────────────────────────────────────┘
-```
-
 - Canvas is absolutely positioned and fills the entire shell, including behind floating chrome.
 - Topbar, tool rail, and inspector are floating translucent panels; the status strip sits along the bottom edge with a top hairline.
-- Topbar: brand at left, project title next to it, menus centered/left, edit actions and save at right. Menus collapse to an overflow on narrow widths.
+- Topbar: brand and project identity at left, workspace tabs in the center, file/history/settings actions and the Panes menu at right. File and workspace controls collapse or use overflow at narrow widths.
 - Tool rail: 52px wide; tools appear only when implemented. Vertical groups separated by a hairline.
 - Inspector: 304px wide, scrolls internally. Sections have sticky group headers where useful.
-- Viewport HUD: orientation gizmo at top-right inside the canvas, shading selector directly below it, small selection stats at bottom-left. At compact landscape widths the gizmo/shading cluster reflows into a horizontal row above the model so controls do not sit on the object.
+- Viewport HUD: the selection-mode and shading bars sit at the top-left of the viewport; the orientation gizmo sits at the bottom-right with the 2×2 View Actions grid immediately to its left. Selection stats live in the status bar, and the HUD stays within the visible 3D rectangle at compact widths.
 - Do not let floating panels overlap each other. At constrained widths, the inspector collapses first, then the tool rail becomes a bottom dock.
 
 ### 5.2 Narrow / portrait iPad (< 900px)
-
-```text
-┌──────────────────────────────────────┐
-│ loupoli   Untitled       ⋯      Save │  56 + safe-top
-│                                      │
-│                                      │
-│              VIEWPORT                │
-│                                      │
-│                          [gizmo]     │
-│                                      │
-│   ┌──────── floating tool dock ───┐  │
-│   │  Select  Move  Rotate  Scale  │  │  56
-│   └───────────────────────────────┘  │
-│  Snap 0.25 · 12:42       Inspector ↑ │  32 + safe-bottom
-└──────────────────────────────────────┘
-           ↑ bottom inspector sheet when opened
-```
 
 - Tool rail becomes a centered bottom dock with 44px+ buttons and short labels or tooltips.
 - Inspector becomes a non-modal bottom sheet: hidden by default, opened from the topbar, max height `55dvh`, internal scroll, explicit close control with at least a 44px hit area. The viewport above the sheet remains interactive; no blocking scrim is used.
@@ -452,20 +417,20 @@ Implemented component files and local patterns:
 | Component / pattern | Phase | Purpose | Notes |
 |---|---:|---|---|
 | App shell layout | 1 | Canvas + chrome layout, safe areas, density | `App.svelte` owns layout only, no editor state |
-| `TopBar` | 1–2 | Brand, project title, open/save, autosave state, history actions, Settings & information | File actions collapse on narrow widths; autosave status is read-only there |
+| `TopBar` | 1–2 | Brand, project title, workspace tabs, file/history actions, Settings & information, Panes | Actions collapse or use overflow on narrow widths; autosave status is read-only |
 | `ToolRail` | 1–3 | Desktop left rail; bottom-docked touch toolrail | Select, Move, Rotate, Scale, Frame; active state is not color-only |
 | `StatusBar` | 1 | Context hints, topology counts, snap state | Hints are context-sensitive; autosave lives in the top bar; renderer internals are not exposed |
 | `OrientationGizmo` | 1–3 | Interactive camera orientation | Drag-to-orbit; tap axis to snap, center to frame |
-| `ShadingControl` | 1 | Five viewport modes | Labels on wide desktop, 44px icon-only buttons on touch |
+| `ShadingControl` | 1 | Five viewport modes | Icon-only controls with tooltips at every density; 44px touch targets |
 | `SelectionModeControl` | 2 | Vertex/Edge/Face mode switch | 44px targets, active state not color-only |
 | `ActionDock` | 3 | Four primary one-shot mesh actions | Bottom-left 2×2 grid, 64×44 minimum targets, one shared runtime availability map, no hint block |
 | `ActionHud` | 2 | Action readout | Bottom-center raised pill; drag/exact/release hints |
 | `SliderField`, `SelectField`, `ColorField`, `ActionButton` | 2 | Shared inspector controls | Range with visible value, labeled select, color field, shared control-height action (44px touch) |
 | `Vector3Field` / field rhythm | 2 | Shared field rows | One vector group per row, 4 px label gap, 6 px row/section rhythm, 12 px section padding, 96 px inline-label column, 3-decimal spatial values |
-| `ThreeDotMenu` / `ActionMenu` / `ActionMenuPanel` | 1 | Shared overflow menus | Standard icon-only overflow wrapper; body-mounted fixed menu so inspector overflow cannot clip it |
+| `ActionMenu` / `ActionMenuPanel` | 1 | Shared overflow menus | Standard icon-only overflow wrapper; body-mounted fixed menu so inspector overflow cannot clip it |
 | `ModalDialog` | 5 | Shared native dialog shell | Top-layer `<dialog>`, shared header/close/body/footer, backdrop and Escape handling; `size="full"` fills the app for reference content |
 | `FloatingPanel` | 5 | Shared non-modal tool panel | Body-mounted fixed panel with draggable header, close/body/footer, viewport clamping, no scrim; viewport stays interactive |
-| `InfoModal` | 5 | Application bar Settings & information | Full-space tabbed content: General settings, illustrated Guide/shortcuts, Licenses/dependencies, and About |
+| `InfoModal` | 5 | Application bar Settings & information | Full-space tabbed content: General settings, Guide/shortcuts, Licenses/dependencies, and About |
 | `PaintColorSwatch` / `PaintColorPicker` | 5 | Paint color selection | Checkerboard swatch triggers a body-mounted HSV picker with hue, alpha, hex, and numeric alpha display |
 | `ToastStack` | 5 | Transient notifications | Bottom-center above the status bar, max 4, auto-dismiss, success/warning/error kinds, accessible close; persistent project errors remain in `ProjectBanner` |
 | `TooltipLayer` | 1 | Application-wide tooltips | Body-mounted fixed tooltip above panels and popovers; no pseudo-element tooltips |
@@ -473,10 +438,10 @@ Implemented component files and local patterns:
 | `InlineNameField` | 4 | Scene, texture asset, and layer names | Shared borderless rename field with Enter/Escape handling |
 | `RenameNodeCommand` / `RenameGroupCommand` | 4 | Scene object and group rename | Undoable and journaled through `set-node-name` / `set-group-name` |
 | `BrushPreview` | 1 | Paint toolbar | Brush-character canvas using the paint stamp renderer |
-| `Shape keys` block | 5 | Animate → Object animation | Selected-key list/context controls, visibility, rename, drag reorder, live Edit/Finish/Cancel, Key weight, capture, timeline weight tracks, persistence, topology guard |
+| `Shape keys` block | 5 | Animate → Shape keys | Selected-key list/context controls, visibility, rename, drag reorder, live Edit/Finish/Cancel, Key weight, capture, timeline weight tracks, persistence, topology guard |
 | `Interchange` module | 5 | Scene Inspector | OBJ/GLB import and export with evaluated geometry, active/selected/scene scope, optional PNG texture bundle or export-time atlas, embedded GLB textures, animation/camera/light options, simple material colors, Y-up conversion |
 | `Animation` module | 5 | Dedicated Animate workspace | Clip settings, object animation (Mesh motion, Texture, Shape keys), Modulators, timeline, and playback |
-| `Camera and Render` module | 6 | Dedicated Render workspace | Scene-camera Inspector, free camera-editing view, camera list/name/FOV, camera frustum/arrow and drag handles, View through toggle, sRGB clean output, camera-driven live preview pane using the shared PaneHost/PaneFrame and animation play/pause |
+| `Camera and Render` module | 6 | Dedicated Render workspace | Scene-camera Inspector, free camera-editing view, camera list/name/FOV, camera frustum/arrow and drag handles, Through/Exit toggle, sRGB clean output, camera-driven live preview pane using the shared PaneHost/PaneFrame and animation play/pause |
 | `Lighting` module | 5 | Dedicated Light workspace | Ambient + directional/point lights, viewport position/direction markers with arrow-tip aiming, shared outliner/naming/actions, hard/soft shadows in Lit and bake, and per-corner AO preview plus AO baking |
 | `Texture` module | 4 | Project-level texture asset library | Asset selector/create/duplicate/assign/delete, arbitrary sizes up to 4096 px plus 64–4096 presets, nearest/linear filter, 8-layer cap, shared control-height actions (44px touch), one composite texture per asset, `.lpoli` v14 PNG/audio chunks |
 | `UvPanel` | 4 | Resizable UV editing split | Bottom pane, 44px mode/lock/action targets, 16 px corner pick, seam overlay, two-way linked selection, exact numeric fields, Unwrap/Pin actions, pin markers, Paint toggle, brush color/size/opacity controls, and failure banner |
@@ -490,18 +455,18 @@ Implemented component files and local patterns:
 | `ProjectBanner` / save state | 2 | Recovery, save/open errors, autosave status | Explicit Recover/Discard; errors persist until dismissed |
 | `.loupoli-panel` surface | 1 | Floating glass surface | Flat nested sections; no nested blur |
 | `.section` / `.section-head` | 1–3 | Inspector section layout | Shared local pattern; non-collapsible sections use `.section-head` |
-| Disclosure sections | 2 | Every Inspector section | One `InspectorSection` native `<details>/<summary>`; Scene open, others closed; persisted state |
+| Disclosure sections | 2 | Every Inspector section | One `InspectorSection` native `<details>/<summary>`; initial state from the section registry; persisted state |
 | Selection actions | 3–4 | Topology: fill, bridge, loop slide, subdivide, merge, dissolve | Compact chips in Inspector → Topology; destructive action separated; Action Dock owns the four primary actions in Model and the Seam toggle action in UV |
 | `Object multi-select` | 3 | Shift/Cmd-click and sticky toggle; join | Compact action beside Group/Delete; 44px rows/actions |
 | Selection history | 2 | 3D and UV element sets | Lightweight undo command; never serialized or journaled |
-| Inspector sections | 2 | One `InspectorSection`; Scene open, others closed | Native details; no sidebar X |
+| Inspector sections | 2 | One shared `InspectorSection`; initial state from the section registry | Native details; no sidebar X |
 | Command registry | 1 | All UI commands | Stable id, scope, label, key binding, shortcut, presentation |
 | Segmented control | 2 | Workspace Tabs and shared grouped choices | One `SegmentedControl` primitive with variants |
 | TabBar | 2 | Settings & information and nested documentation topics | One accessible tab bar with roving focus, arrow/Home/End navigation, underlined active state |
 | Active editor | 2 | Last clicked pane | Title dot and accent; shared commands route to it |
 | UV keyboard transform | 2 | G/R/S, U/V, typed number, Enter/Esc | Footer shows current mode/value and commit hint |
 | Viewport Stage | 1 | 3D canvas and all HUD/lasso overlays | Anchored to available 3D rect |
-| PaneHost | 2 | UV and Paint panes | 44px edge divider; resizable; future bottom mode |
+| PaneHost | 2 | UV, Paint, and Render preview panes | 44px edge divider; resizable; side or bottom orientation |
 | PaneFrame | 1 | Shared pane interior | PaneHeader + optional PaneToolbar + flex body + footer |
 | Paint Editor | 2 | Dedicated texture paint pane | Texture canvas + brush footer; no UV chrome |
 | Scene outliner rows | 2 | Drag handle, object select, visibility eye | Pointer/touch reorder; control-height eye (44px touch); hidden rows dimmed |
@@ -676,9 +641,9 @@ Feature-local composites still own their internal markup where reuse is not yet 
 - Density is driven by input capability, not just screen width: `data-density="touch"` on coarse-pointer devices. A large iPad with a trackpad still deserves 44px targets.
 - Use width media queries for layout structure; use density attribute for target sizes and panel padding.
 - Breakpoints are implementation guidance, not brand constants:
-  - `≥ 1280px`: full inspector 304px, full topbar.
-  - `900–1279px`: inspector 280px, compressed topbar menus.
-  - `< 900px` or portrait viewport: inspector bottom sheet, horizontal tool dock, compact topbar.
+  - `≥ 900px`: the desktop sidebar Inspector uses 304px (288px in touch density), with the Tool Rail at left.
+  - `< 900px`: the Inspector becomes a non-modal bottom sheet and the Tool Rail becomes a centered bottom dock.
+  - The Application Bar tightens progressively: the wordmark hides at ≤720px, the save-state label at ≤620px, and the project name plus non-action dividers at ≤520px.
 - Never scale text with viewport units. Avoid `vw` font sizes.
 - On narrow screens, hide nonessential status center content before hiding autosave state.
 - The orientation gizmo can shrink visually but never below a whole-gizmo touch target of 88px.

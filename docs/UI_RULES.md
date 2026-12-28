@@ -10,6 +10,8 @@ These are implementation constraints, not style suggestions. A change that viola
 2. [Context is explicit](#2-context-is-explicit)
 2a. [Render-only rigged assets](#2a-render-only-rigged-assets)
 3. [Selection combination is one model](#3-selection-combination-is-one-model)
+3a. [Editing domain](#3a-editing-domain)
+3b. [Inspector copy](#3b-inspector-copy)
 4. [One disclosure](#4-one-disclosure)
 5. [One numeric control](#5-one-numeric-control)
 6. [One tooltip and shortcut source](#6-one-tooltip-and-shortcut-source)
@@ -78,7 +80,7 @@ Section titles, control labels, and action labels state **what** a control does;
 
 ## 4. One disclosure
 
-Every Inspector Section uses `InspectorSection` (`<details>/<summary>`). No custom collapsible headers. First-run defaults: Scene, Object, and Selection open; workspace panels such as Brush and Texture open where applicable; Topology starts closed. Persist one section-state object.
+Every Inspector Section uses `InspectorSection` (`<details>/<summary>`). No custom collapsible headers. First-run defaults come from the section registry: Scene, Object, Transform, Selection, Clip, Playback, Keying, Lighting, Camera, Camera animation, Render effects, Render, Brush, Pixel art, and Texture open; Environment, Topology, Mesh, Modifiers, and channel sections start closed. Persist one section-state object.
 
 ## 5. One numeric control
 
@@ -96,8 +98,6 @@ Inspector field rows share one compact rhythm:
 - Nested outliner/track lists keep their own 2 px row gap. Grouped cards may keep internal gaps but must not add outer margins.
 - Actions stay in compact `ActionRow` clusters with a 4 px gap. Do not add a new subtitle or card header for every button group; use the section body and existing group labels. Primary actions sit first; destructive actions sit last, end-aligned, and use `variant="danger"`.
 - `ActionButton` handles icon+text actions and `IconButton` handles icon-only actions. Do not create per-section button styles; `variant="danger"` is neutral at rest and red on hover/focus.
-
-![Inspector field rhythm](media/inspector-spacing.png)
 
 ## 6. One tooltip and shortcut source
 
@@ -141,7 +141,7 @@ Snapping is global session state. Its compact status-bar control opens a single 
 
 Project **Display units** live once in **Settings & information → General** (`m`, `cm`, `mm`). Internal geometry is always meters; all user-facing length fields, dimensions, snap labels, and action amounts convert at the presentation boundary. Import/export units are explicit and default to meters. Transform shows **Dimensions** as a read-only row; do not fake an editable size control. There is no unit toggle in the status bar, the Scene Inspector, or a pane. OBJ import asks for source units; GLB is always meters. Background autosave is also a General setting; its top-bar label remains status-only.
 
-The Action Dock owns the four primary topology commands only: **Extrude**, **Inset**, **Bevel**, and **Loop Cut**. The Selection Inspector's **Topology** section owns the secondary commands: **Fill**, **Grid Fill**, **Tri Fill**, **Bridge**, **Loop Slide**, **Subdivide**, and **Dissolve** in Edge mode; **Merge**, **Subdivide**, and **Dissolve** in Vertex mode; **Subdivide** and **Dissolve** in Face mode. Bevel Segments/Profile are parameters under Topology, not a second Bevel command. Subdivide opens its focused cuts/smoothness dialog from Topology. Seam marking belongs to the Topology section's **Marks** group for 3D edge selections in Model. Do not add these actions to the Paint toolbar, UV pane, or viewport HUD; Shift+F is the keyboard path for n-gon Fill.
+The Action Dock owns the four primary topology commands only: **Extrude**, **Inset**, **Bevel**, and **Loop Cut**. The Selection Inspector's **Topology** section owns the secondary commands: **Fill**, **Grid Fill**, **Tri Fill**, **Bridge**, **Loop Slide**, **Subdivide**, and **Dissolve** in Edge mode; **Merge**, **Subdivide**, and **Dissolve** in Vertex mode; **Subdivide** and **Dissolve** in Face mode. Bevel Segments/Profile are parameters under Topology, not a second Bevel command. Subdivide opens its focused cuts/smoothness dialog from Topology. Seam marking belongs to the UV viewport Action Dock for selected 3D or UV edges, not to Topology or the UV pane. Do not duplicate these commands in the Paint toolbar; Shift+F is the keyboard path for n-gon Fill.
 
 ## 9. Shared UI contracts
 
@@ -188,12 +188,11 @@ These are mandatory reuse rules. A new surface that duplicates one of these patt
 - Notifications sit bottom-center above the status bar and never block the inspector or viewport.
 - Do not use toasts for field validation or destructive confirmation; those belong inline or in `ModalDialog`.
 
-![Toast notification](media/toasts.png)
 - Project save/open/recovery and import/export/render operations report completion or failure through the same toast path.
 
 ### Actions
 
-- Use `ActionButton` for icon+text actions, `IconButton` for icon-only actions, and `ThreeDotMenu`/`ActionMenu` for overflow.
+- Use `ActionButton` for icon+text actions, `IconButton` for icon-only actions, and `ActionMenu` for overflow.
 - Use `DangerAction` for every destructive action. It requires a visible label and renders last/end-aligned; do not hand-build destructive rows.
 - Use `CreateRow` for selector + Add creation rows, with an optional trailing action snippet.
 - Primitive creation uses `CreateRow` for the kind selector and opens a `FloatingPanel` from the Add action. Initialization fields and limits come from the primitive catalog; the panel updates a transient viewport preview from the same builder and temporary field values, with depth-tested shading, a faint x-ray tint, and accent edges that show through existing geometry. Do not add per-kind inline parameter rows or duplicate defaults in the panel.
@@ -228,7 +227,7 @@ These are mandatory reuse rules. A new surface that duplicates one of these patt
 - Timeline lanes own time and keys; the contextual Keying Inspector owns Key at playhead, key interpolation, channel coverage, and Delete track. Timeline lanes are full-row selectors and do not repeat compact action buttons in every lane. Diamonds can be dragged between integer frames; copy/paste/delete live in the timeline’s key-action menu or keyboard.
 - Track selection is a real button in the track label. Never put `role="button"` on a row that contains buttons or other interactive controls.
 - Shape-key weight keys are selected and dragged in the timeline; Keying owns interpolation and lane deletion. The Shape keys section also exposes **Key weight** to write the current weight at the playhead. Shape-key rows use the same outliner grouping, visibility, and drag-reorder behavior as scene objects and texture layers.
-- A more-actions (`ThreeDotMenu`) or overflow menu is always the last control in its action row.
+- A more-actions (`ActionMenu`) or overflow menu is always the last control in its action row.
 - Camera and Render use `ActionRow` rather than per-section button wrappers; primary/destructive actions sit last and right. The render preview is an always-open PaneHost pane beside the camera view, built from the same PaneFrame as UV and Paint, with live output and a play/pause control.
 - Timeline zoom uses minus/Fit/plus in the timeline header. Ruler ticks adapt to the visible range; Ctrl/Cmd+wheel zooms, wheel over the lane list scrolls grouped tracks, and wheel over the header pans the time axis.
 - Labels name the noun: `Delete object`, `Delete layer`, `Delete texture`, `Delete shape key`, `Delete key`, `Delete elements`.
@@ -287,7 +286,7 @@ Before adding a control, answer all of these:
 8. Does it work with mouse, pen, and touch?
 9. Is its target at least 44 px on touch?
 10. Does its tooltip come from command metadata and render through `TooltipLayer`?
-11. Does it reuse `OutlinerRow`, `InlineNameField`, `ActionButton`, `IconButton`, or `ThreeDotMenu` where applicable?
+11. Does it reuse `OutlinerRow`, `InlineNameField`, `ActionButton`, `IconButton`, or `ActionMenu` where applicable?
 12. Does it follow create-above / context-below / destructive-last placement?
 13. Does destructive styling use `--accent-danger` rather than `--accent-warning`?
 

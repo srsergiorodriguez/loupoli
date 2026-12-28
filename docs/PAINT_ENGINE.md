@@ -4,6 +4,13 @@
 
 The paint engine converts pointer input into one consistent raster stroke whether the user paints in the **Paint pane** or directly on the 3D model. Pane and projection painting must not have separate brush rules.
 
+## Contents
+
+- [Purpose](#purpose)
+- [Pipeline](#pipeline)
+- [Invariants](#invariants)
+- [Tests](#tests)
+
 ## Pipeline
 
 ```text
@@ -92,7 +99,7 @@ Both masks are presented only in their dirty rectangles. The preview layer is re
 
 ### Layer compositing
 
-`TextureAsset.refreshPreviewRegion()` rebuilds only the dirty rectangle for normal raster stacks. Effect and lighting layers that depend on the full accumulated image fall back to a full composite.
+`TextureAsset.refreshPreviewRegion()` rebuilds only the dirty rectangle for normal raster stacks. Lighting layers that depend on the full accumulated image fall back to a full composite.
 
 ### Pencil interaction
 

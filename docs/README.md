@@ -65,7 +65,7 @@ This directory is the documentation set for `loupoli`. It is intentionally organ
 - **TOC for long documents.** Every document longer than ~100 lines has a top-level Contents block. Update it when adding or renaming a top-level section.
 - **No append-only sections.** Insert content into the correct section. If a section grows into a distinct topic, promote it to a top-level section with a heading, not a numbered fragment like `8.1`.
 - **Cross-reference, don’t duplicate.** Prefer `[UI rules §9](./UI_RULES.md#9-shared-ui-contracts)` over a second prose copy.
-- **Changing behavior changes docs.** A UI-visible change updates the owning contract and its screenshots if visuals changed.
+- **Changing behavior changes docs.** A UI-visible change updates the owning contract and any related guide text.
 - **Keep indexes current.** Add new docs to this index and to the README documentation table.
 - **No phase archive.** Completed phase plans and audits are deleted once any still-current facts are moved into the owning document. Keep current guides and a short roadmap, not delivery history.
 - **Documentation is acceptance work.** A feature with stale or contradictory docs is not complete.

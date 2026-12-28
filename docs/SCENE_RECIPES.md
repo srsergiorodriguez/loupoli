@@ -14,7 +14,7 @@ open scene; version 1 import remains supported.
 ## Contents
 
 - [Model](#model)
-- [Recipe schema](#recipe-schema)
+- [Version 1 schema](#version-1-schema)
 - [Primitive catalog](#primitive-catalog)
 - [Modifiers and materials](#modifiers-and-materials)
 - [Version 2 full-scene recipes](#version-2-full-scene-recipes)

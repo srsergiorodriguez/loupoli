@@ -2,11 +2,10 @@
 
 ## Sample gorilla
 
-The sample gorilla model and texture accompany the documentation and screenshots.
+The sample gorilla model and texture are included for the project test suite.
 
 - `gorillaModel/gorilla.obj`
 - `gorillaModel/gorilla.png` (recolored from the supplied texture)
-- `public/documentation/*.png` (screenshots showing the sample scene)
 
 Copyright 2026 Sergio Rodríguez Gómez.
 

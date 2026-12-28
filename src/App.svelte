@@ -331,7 +331,7 @@
     <section class="viewport-stage" aria-label="3D viewport stage">
     <p id="viewport-help" class="visually-hidden">
       Z-up 3D viewport. Choose vertex, edge, or face selection. With a pen or the
-      primary mouse button, select elements; use Add mode or Shift/Cmd-click to
+      primary mouse button, select elements; use Multi mode or Shift/Cmd-click to
       select multiple; right-drag pans. With elements selected, Move, Rotate, and Scale place a
       gizmo at their median; drag its axes with the Pencil, mouse, or touch. In Model the
       ActionDock exposes Extrude, Inset, Bevel, and Loop Cut. In UV it becomes a

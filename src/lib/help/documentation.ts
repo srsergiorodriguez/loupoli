@@ -4,16 +4,12 @@ export interface DocumentationPage {
   readonly label: string;
   readonly title: string;
   readonly summary: string;
-  readonly image: string;
-  readonly alt: string;
   readonly sections: readonly {
     readonly heading: string;
     readonly paragraphs: readonly string[];
     readonly controls?: readonly string[];
   }[];
 }
-
-const APP_BASE = import.meta.env.BASE_URL;
 
 /** Workspace documentation used by the application-bar reference dialog. */
 export const DOCUMENTATION: readonly DocumentationPage[] = [
@@ -23,8 +19,6 @@ export const DOCUMENTATION: readonly DocumentationPage[] = [
     title: 'Modeling',
     summary:
       'Model is the direct-edit workspace. Selection, transforms, one-shot topology tools, modifiers, and shape keys all act on the active editable mesh.',
-    image: `${APP_BASE}documentation/model.png`,
-    alt: 'Model workspace with a textured sample model, grid ground, Scene outliner, and vertex selection handles.',
     sections: [
       {
         heading: 'Selection',
@@ -46,9 +40,9 @@ export const DOCUMENTATION: readonly DocumentationPage[] = [
         heading: 'Transforms and topology',
         paragraphs: [
           'The Move, Rotate, and Scale tools use the object transform when the element set is empty. With elements selected, the gizmo sits at the selection median and moves only those vertices. In the Scale tool, the screen-facing double circle at the gizmo center scales all three axes uniformly for either an object/group or an element selection; drag outward to grow and inward to shrink. The translation center handle remains available only for element selections. Shift+Tab enables snapping for translation, rotation, and pointer-driven scale factors; typed values in Transform stay exact. Enter confirms and Escape cancels a modal transform. Transform includes Apply transforms, which bakes the object position, rotation, and scale into rest geometry and shape keys while preserving group transforms.',
-          'The view-actions rail beside the orientation gizmo includes a perspective/orthographic toggle, also bound to O. Orthographic mode uses a true parallel projection for front, side, top, and free views, with frame, pan, and zoom keeping their physical scale. Transform → Set origin moves the local origin to the evaluated bounds bottom, evaluated bounds center, or the selected elements without moving the visible geometry. Linked copies share the new origin and adjust their transforms so every copy stays fixed.',
+          'The 2×2 view-actions cluster beside the orientation gizmo includes a perspective/orthographic toggle, also bound to O. Orthographic mode uses a true parallel projection for front, side, top, and free views, with frame, pan, and zoom keeping their physical scale. Transform → Set origin moves the local origin to the evaluated bounds bottom, evaluated bounds center, or the selected elements without moving the visible geometry. Linked copies share the new origin and adjust their transforms so every copy stays fixed.',
           'Snapping is controlled from the status-bar Snap popover and Shift+Tab. Enable Snapping and Geometry to target a visible vertex, edge, midpoint, or face center within 16 CSS px; Auto prefers vertices, then midpoints, edges, and face centers. Geometry targets take priority over grid rounding and show a lime marker. Object, group, element, camera, light, and direct vertex moves participate, as do Action Dock drags. UV position uses the UV step, rotation uses the rotation step, and UV scale uses the scale step. Image placement snaps to whole texels with rotation and scale steps. Typed numeric values stay exact. The object being transformed is excluded so it cannot snap to itself.',
-          'Extrude treats multiple selected faces as one region: interior selected edges stay unwalled and only the region boundary gets side walls, matching Blender\'s Extrude Region. The new cap stays selected after commit so it can be unwrapped or moved in the UV pane immediately. Type a negative amount, or drag down/left, to extrude inward. Edge extrusion is available for boundary edges; interior edges are rejected because they would become non-manifold. Inset is a face operation available from the ActionDock. Bevel works on any number of selected interior manifold edges, or on selected faces. Face mode treats every unique edge included in the selected faces as selected, matching Blender\'s face-mode bevel behavior. Drag or type its world-space width. The generalized one-segment chamfer handles connected edges, loops, and arbitrary vertex valence, adding edge chamfers and vertex-cap polygons. Bevel preserves seams on surviving shortened edges and propagates a seam on the beveled edge to both long chamfer boundaries, following Blender\'s Mark Seams behavior; it does not yet expose Segments, Profile, Clamp Overlap, or Loop Slide parameters. Loop Cut uses the first selected edge (or a selected edge loop) and splits the surrounding quad ring. Loop Slide moves the selected edge loop. Subdivide opens a cuts/smoothness dialog. Face mode splits every edge of the selected faces, Edge mode splits the selected edges, Vertex mode splits edges incident to selected vertices, and no selection splits every edge. Selected quads receive a full grid; triangles and n-gons use quad-based radial rings. A face with only some selected boundary edges inserts the new cut points into its boundary and remains one n-gon, avoiding triangle fans and T-junctions. Per-face UVs, materials, and seams are preserved, and the child faces of a face selection stay selected. The Subdivide dialog sets Number of Cuts from 1 to 10 and Smoothness from 0 to 100%; smoothness bends new points outward along local curvature while original corners remain fixed. Quads receive full grids; triangles and n-gons use quad-based rings; partially affected neighbors remain n-gons. Original corners stay fixed, open boundaries stay straight, and generated faces are capped at 100,000. These operations commit one validated mesh replacement and remain editable through undo.',
+          'Extrude treats multiple selected faces as one region: interior selected edges stay unwalled and only the region boundary gets side walls, matching Blender\'s Extrude Region. The new cap stays selected after commit so it can be unwrapped or moved in the UV pane immediately. Type a negative amount, or drag down/left, to extrude inward. Edge extrusion is available for boundary edges; interior edges are rejected because they would become non-manifold. Inset is a face operation available from the ActionDock. Bevel works on any number of selected interior manifold edges, or on selected faces. Face mode treats every unique edge included in the selected faces as selected, matching Blender\'s face-mode bevel behavior. Drag or type its world-space width. The generalized one-segment chamfer handles connected edges, loops, and arbitrary vertex valence, adding edge chamfers and vertex-cap polygons. Bevel preserves seams on surviving shortened edges and propagates a seam on the beveled edge to both long chamfer boundaries, following Blender\'s Mark Seams behavior; a single selected edge supports Segments and Profile in Inspector → Topology; Clamp Overlap and Loop Slide options are not implemented. Loop Cut uses the first selected edge (or a selected edge loop) and splits the surrounding quad ring. Loop Slide moves the selected edge loop. Subdivide opens a cuts/smoothness dialog. Face mode splits every edge of the selected faces, Edge mode splits the selected edges, Vertex mode splits edges incident to selected vertices, and no selection splits every edge. Selected quads receive a full grid; triangles and n-gons use quad-based radial rings. A face with only some selected boundary edges inserts the new cut points into its boundary and remains one n-gon, avoiding triangle fans and T-junctions. Per-face UVs, materials, and seams are preserved, and the child faces of a face selection stay selected. The Subdivide dialog sets Number of Cuts from 1 to 10 and Smoothness from 0 to 100%; smoothness bends new points outward along local curvature while original corners remain fixed. Quads receive full grids; triangles and n-gons use quad-based rings; partially affected neighbors remain n-gons. Original corners stay fixed, open boundaries stay straight, and generated faces are capped at 100,000. These operations commit one validated mesh replacement and remain editable through undo.',
           'With modifiers active, direct vertex edits and topology operations target the base mesh. The stack re-evaluates after each commit, so the displayed surface and the editable base can differ. Each geometry modifier card has Apply modifier, which bakes that modifier into the base mesh. If enabled geometry modifiers sit above it, Apply through also bakes those so the remaining stack evaluates identically. Apply all bakes the whole enabled geometry stack. Render effects such as Outline stay live and are never baked. Shape keys and Mesh Motion block Apply because their indices depend on the current vertex count.',
           'Subdivision is a simplified Catmull-Clark surface with Levels 1–2. While it is active in Model, the editable cage is the geometry-modifier stack up to the first enabled Subdivision: Mirror and Array copies preceding Subdivision stay visible and selectable, and picking or dragging a generated copy edits its source base elements through provenance, so mirrored copies move together. A non-pickable x-ray wireframe with a subtle camera-facing silhouette previews the final smooth result; subdivided vertices are not editable. Show shaded result swaps the viewport to the final evaluated surface. A viewport badge names the active domain: Cage or Result in Model, Cage UVs in UV, Result paint in Paint, Cage anim in Animate, and Result in Light/Render. Painting uses evaluated-surface UVs while paint-selection faces and animation keys target the base cage. Open boundaries stay fixed, UVs subdivide linearly per face, materials inherit from the source face, and authored seams remain split. Applying the modifier bakes the result into the editable mesh. The object’s Flat/Smooth shading setting still controls result shading.',
           'Fill closes open boundary loops. Select any edge on a hole rim in Edge mode, then use Selection → Edges → Fill or Shift+F. The whole touched loop is filled with one n-gon, matching the standard Fill/Fill Hole behavior in Blender and Maya; selecting several loops fills each hole. The cap uses the adjacent face material and receives planar per-corner UVs, then becomes the face selection. Grid Fill uses the same rim selection on a four-sided boundary with equal edge counts on opposite sides; it builds a Coons-patch quad grid with new interior vertices and selects the resulting faces. This is intended for planar or gently curved rectangular rims. Tri Fill ear-clips a simple boundary into triangles using the existing rim vertices; it handles concave shallow loops but does not yet support nested hole rings. Bridge is the separate two-loop operation for building a quad strip between rims. Fill follows Blender’s single-polygon Fill, Maya’s Fill Hole, Houdini’s PolyFill, and 3ds Max’s Cap Holes; Grid Fill follows the deterministic four-sided case of Blender’s Grid Fill rather than guessing an ambiguous Span/Offset layout.',
@@ -164,12 +158,6 @@ export const DOCUMENTATION: readonly DocumentationPage[] = [
           'Import / Export → Export scene recipe…: write the complete supported scene as v2 JSON',
           'Scene recipe rotation values are XYZ degrees; lengths are metres'
         ]
-      },
-      {
-        heading: 'Screenshot notes',
-        paragraphs: [
-          'The screenshot shows the sample character on a separate grid plane. Vertex mode is active, and the white handles mark selectable vertices across the mesh. The Scene outliner lists the ground and the character as separate objects. The Model Action Dock is visible with its four primary actions, with no operation armed.'
-        ]
       }
     ]
   },
@@ -179,8 +167,6 @@ export const DOCUMENTATION: readonly DocumentationPage[] = [
     title: 'UV editing',
     summary:
       'UV holds per-corner texture coordinates. The UV pane edits the same object selection shown in the 3D viewport, so chart work stays linked to the mesh.',
-    image: `${APP_BASE}documentation/uv.png`,
-    alt: 'UV workspace with a sample texture atlas, UV charts, and the 3D viewport.',
     sections: [
       {
         heading: 'Seams and charts',
@@ -216,12 +202,6 @@ export const DOCUMENTATION: readonly DocumentationPage[] = [
           'Fit: frame the UV layout',
           'Maximize pane: hide the 3D viewport and Inspector for more UV space; Escape or the Inspector button restores the split'
         ]
-      },
-      {
-        heading: 'Screenshot notes',
-        paragraphs: [
-          'The screenshot shows the UV pane filled with separate charts for the head, limbs, and torso. The 3D viewport and the UV pane share the same selection state. The footer reports the selected-corner count and the current U and V delta.'
-        ]
       }
     ]
   },
@@ -231,8 +211,6 @@ export const DOCUMENTATION: readonly DocumentationPage[] = [
     title: 'Texture painting',
     summary:
       'Paint edits the active texture layer. The texture pane shows the atlas, while the 3D viewport can project brush strokes onto the selected surface.',
-    image: `${APP_BASE}documentation/paint.png`,
-    alt: 'Paint workspace showing a sample atlas, Paint toolbar, and Brush inspector.',
     sections: [
       {
         heading: 'Assets and layers',
@@ -269,12 +247,6 @@ export const DOCUMENTATION: readonly DocumentationPage[] = [
           'Maximize pane: hide the 3D viewport and Inspector; Escape or the Inspector button restores the split',
           'Pen pressure and tilt: brush radius, opacity, and stamp shape'
         ]
-      },
-      {
-        heading: 'Screenshot notes',
-        paragraphs: [
-          'The screenshot shows the texture atlas in the Paint pane with Brush selected. The Brush inspector exposes size, opacity, hardness, smoothing, and noise, while the top toolbar holds the tool picker and quick controls. The 3D viewport remains visible beside the texture.'
-        ]
       }
     ]
   },
@@ -284,8 +256,6 @@ export const DOCUMENTATION: readonly DocumentationPage[] = [
     title: 'Lighting',
     summary:
       'Light owns the document light rig. Directional and point lights drive the Lit viewport and the direct-light texture bake.',
-    image: `${APP_BASE}documentation/light.png`,
-    alt: 'Light workspace with sun and fill markers, a ground shadow, and the Lighting inspector.',
     sections: [
       {
         heading: 'Lights and markers',
@@ -330,12 +300,6 @@ export const DOCUMENTATION: readonly DocumentationPage[] = [
           'Intensity: light energy; higher values brighten the Lit surface',
           'Ambient: unshadowed fill for the document'
         ]
-      },
-      {
-        heading: 'Screenshot notes',
-        paragraphs: [
-          'The screenshot shows two directional lights, Sun and Fill, in the Lighting list. The ground receives the character shadow. The Lit viewport reflects the document light state, and the selected Sun exposes its color, intensity, position, and direction fields.'
-        ]
       }
     ]
   },
@@ -345,8 +309,6 @@ export const DOCUMENTATION: readonly DocumentationPage[] = [
     title: 'Animation',
     summary:
       'Animate adds transform tracks and shape-weight tracks to the document. A key stores a value at a whole frame; playback evaluates the tracks without changing the rest transforms.',
-    image: `${APP_BASE}documentation/animate.png`,
-    alt: 'Animate workspace with a sample model, transform keys, timeline, and keying inspector.',
     sections: [
       {
         heading: 'Tracks and keys',
@@ -382,12 +344,6 @@ export const DOCUMENTATION: readonly DocumentationPage[] = [
           'Capture current mesh: capture the current base mesh',
           'Key at playhead on a shape lane: also stores the weight at the frame'
         ]
-      },
-      {
-        heading: 'Screenshot notes',
-        paragraphs: [
-          'The screenshot shows the Playback and Keying sections, an Auto-key toggle, the Position/Rotation/Scale keying set, a selected transform key at frame 24, and transform, shape-weight, and deformation lanes in the timeline.'
-        ]
       }
     ]
   },
@@ -397,8 +353,6 @@ export const DOCUMENTATION: readonly DocumentationPage[] = [
     title: 'Rendering',
     summary:
       'Render composes a clean image through a saved scene camera. The viewport is a free camera-editing view; the camera, output settings, and project render-effect stack define the capture.',
-    image: `${APP_BASE}documentation/render.png`,
-    alt: 'Render workspace with a sample model framed by the camera and Camera and Render inspector sections.',
     sections: [
       {
         heading: 'Cameras and view',
@@ -449,22 +403,17 @@ export const DOCUMENTATION: readonly DocumentationPage[] = [
         heading: 'Render effects',
         paragraphs: [
           'The Render effects section is an optional, project-wide stack. Material effects feed the PS1 shader: Vertex snap quantizes projected vertices and Affine texture changes UV interpolation. Post effects run after the scene is rendered at virtual resolution and before upscale, so dither cells stay aligned to virtual pixels. Post effects update the live preview, stills, frame sequences, and video but do not alter the interactive viewport.', 'Post effects include color grade, posterize, pixelate, scanlines, vignette, grain, chroma bleed, chromatic aberration, VHS tracking, CRT curvature, bloom, aperture grille, interlace, dropout bands, ghost trails, motion blur, compression, film damage, head switching, rain, snow, color depth, and dither. Rain and Snow are deterministic 2D weather overlays; their Drops/Flakes, speed, wind, length/size, and opacity controls can be combined with fog and the rest of the stack. Temporal effects are deterministic by animation frame; ghost trails blend the previous rendered frame and export sequences reset their history at the first frame.',
-          'Clean clears the stack. PS1 enables vertex snap, affine texture, and RGB555 Bayer dithering. Dither creates just an ordered-dither effect. VHS combines tracking, chromatic aberration, chroma bleed, color grade, scanlines, grain, and vignette. CRT combines scanlines, aperture grille, bloom, and vignette. Film combines color grade, grain, film damage, and vignette. Editing any preset makes the stack Custom. Effects can be enabled, disabled, reordered, removed, and edited. The stack is saved with the project and autosave and participates in undo.',
-          'Color depth and dither are separate: Color depth quantizes the image without a pattern, while Dither adds an ordered threshold and quantizes to its own selected depth. Dither supports Bayer 4x4 or 8x8 at RGB555, RGB332, or 1-bit color. Material effects require Texture shading and switch the viewport and final render to Texture when enabled.'
+          'Clean clears the stack. PS1 enables vertex snap, affine texture, and RGB555 Bayer dithering. Dither adds just the dither effect. VHS combines tracking, chromatic aberration, chroma bleed, color grade, scanlines, grain, and vignette. CRT combines scanlines, aperture grille, bloom, and vignette. Film combines color grade, grain, film damage, and vignette. Editing any preset makes the stack Custom. Effects can be enabled, disabled, reordered, removed, and edited. The stack is saved with the project and autosave and participates in undo.',
+          'Color depth and dither are separate: Color depth quantizes the image without a pattern, while Dither adds a selectable threshold or error-diffusion pass and quantizes to its own selected depth. Dither supports ordered Bayer 2×2, 4×4, or 8×8, or serpentine Floyd–Steinberg error diffusion, at RGB555, RGB332, or 1-bit; Strength scales the threshold or error spread, and Monochrome converts to luminance first. Color grade exposes mode, exposure, contrast, gamma, and saturation. Material effects require Texture shading and switch the viewport and final render to Texture when enabled.'
         ],
         controls: [
           'Clean / PS1 / Dither: replace the stack with a preset',
           'Add effect: append a material or post effect',
           'Rain / Snow: deterministic 2D weather with density, speed, wind, size, and opacity',
           'Vertex snap width/height: virtual snapping grid in pixels',
+          'Color grade: mode, exposure, contrast, gamma, and saturation',
           'Color depth: RGB555, RGB332, or 1-bit quantization',
-          'Dither depth/pattern/strength: quantization target, ordered matrix, and blend amount'
-        ]
-      },
-      {
-        heading: 'Screenshot notes',
-        paragraphs: [
-          'The screenshot shows the active camera around the sample character and its ground. The camera frustum and target handles are visible in free editing, the docked preview pane holds the live render, and the Camera and Render sections hold the composition and output controls.'
+          'Dither method/depth/pattern/strength/monochrome: Ordered or Error diffusion, quantization target, Bayer matrix, blend amount, and luminance-only output'
         ]
       }
     ]

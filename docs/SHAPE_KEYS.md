@@ -20,7 +20,7 @@ interface ShapeKey {
 
 ## UI
 
-Animate Inspector → **Object animation** → **Shape keys**:
+Animate Inspector → **Shape keys**:
 
 - Add shape key above the list.
 - Selectable shape-key rows with name, current weight, visibility eye, and drag handle.
@@ -30,8 +30,6 @@ Animate Inspector → **Object animation** → **Shape keys**:
 - **Capture current mesh**: stores the current edited base mesh as the key target, restores the source base, and leaves weight at 0.
 - **Delete shape key**: last, right-aligned, danger.
 - **Key weight** writes the current weight at the playhead from this section. The timeline still owns key selection, deletion, dragging, and interpolation. Reordering changes list/persistence order; hidden keys keep their weights and tracks but do not contribute to the evaluated mesh.
-
-![Shape keys](media/shape-keys.png)
 
 ## Undo and persistence
 
@@ -54,9 +52,9 @@ GLB import maps `morphAttributes.position` and morph influence weights into shap
 
 ## Animation
 
-Shape weights use the same linear/step interpolation as transform keys. Press **Key** on a shape key to create its weight track. The track appears in the timeline with diamonds and can be scrubbed. Changing the weight slider while a weight track exists updates the key at the current frame. **Unkey** removes the current weight key.
+Shape weights use the same linear/step interpolation as transform keys. Press **Key weight** on a shape key to create its weight track. The track appears in the timeline with diamonds and can be scrubbed. Changing the weight slider while a weight track exists updates the key at the current frame. **Delete key** in Keying removes the selected weight key.
 
 ## Remaining
 
-- - Sculpt/edit-shape mode
+- Sculpt/edit-shape mode
 - Shape-key-aware topology editing or conversion
