@@ -1,7 +1,8 @@
 <script lang="ts">
   import Icon from '../Icons/Icon.svelte';
+  import SeamAnglePopover from './SeamAnglePopover.svelte';
   import type { EditorSession } from '../../editor/EditorSession.svelte';
-  import type { MeshActionKind } from '../../editor/types';
+  import type { MeshActionKind, SeamAngleScope } from '../../editor/types';
   import {
     command as commandDefinition,
     commandTooltipFor,
@@ -34,6 +35,11 @@
   });
 
   const workspace = $derived(session.snapshot.workspace);
+  const activeNode = $derived(
+    session.snapshot.nodes.find(
+      (node) => node.id === session.snapshot.activeNodeId
+    ) ?? null
+  );
   const activeKind = $derived(session.snapshot.actionState?.kind ?? null);
   const busy = $derived(
     session.snapshot.actionState !== null &&
@@ -51,13 +57,62 @@
       (session.snapshot.uvSelectionMode === 'edge' &&
         session.snapshot.uvSelectedCorners.length > 0)
   );
+  const hasSeamFaceSelection = $derived(
+    (session.snapshot.uvSelectionMode === 'face' ||
+      session.snapshot.uvSelectionMode === 'island') &&
+      session.snapshot.uvSelectedCorners.length > 0
+  );
   const showSeamDock = $derived(
     workspace === 'uv' &&
       session.can('seamAuthoring') &&
-      hasSeamSelection &&
-      session.snapshot.activeNodeId !== null &&
+      activeNode !== null &&
+      activeNode.reference === null &&
       session.snapshot.activeGroupId === null
   );
+  const seamCount = $derived(session.snapshot.seamCount);
+
+  let seamAngleOpen = $state(false);
+  let seamAngle = $state(60);
+  let seamScope = $state<SeamAngleScope>('all');
+  let seamAngleButton: HTMLButtonElement | undefined = $state();
+
+  const seamAnglePreviewCount = $derived.by(() => {
+    if (!seamAngleOpen || !showSeamDock) {
+      return 0;
+    }
+    // Reading the snapshot makes the preview follow selection and undo changes.
+    const snapshot = session.snapshot;
+    void snapshot.activeNodeId;
+    void snapshot.seamCount;
+    void snapshot.uvSelectionMode;
+    void snapshot.uvSelectedCorners.length;
+    return session.seamAnglePreview(seamAngle, seamScope);
+  });
+
+  $effect(() => {
+    if (!showSeamDock) {
+      seamAngleOpen = false;
+    }
+  });
+
+  $effect(() => {
+    if (!hasSeamFaceSelection && seamScope === 'selected-faces') {
+      seamScope = 'all';
+    }
+  });
+
+  function openSeamAngleOptions(): void {
+    seamScope = hasSeamFaceSelection ? 'selected-faces' : 'all';
+    seamAngleOpen = true;
+  }
+
+  function toggleSeamAngleOptions(): void {
+    if (seamAngleOpen) {
+      seamAngleOpen = false;
+      return;
+    }
+    openSeamAngleOptions();
+  }
 
   function tooltip(action: (typeof actions)[number]): string {
     const state = session.snapshot.meshActions[action.kind];
@@ -74,17 +129,69 @@
 
 {#if showSeamDock}
   <aside class="action-dock loupoli-panel" aria-label="UV seam actions">
-    <div class="action-grid seam-grid">
+    <div class="action-grid">
       <button
         type="button"
+        disabled={!hasSeamSelection}
         aria-label="Toggle seams on the selected edges"
-        title="Toggle seams on the selected edges"
+        title={hasSeamSelection
+          ? 'Toggle seams on the selected edges'
+          : 'Select edges to toggle seams'}
         onclick={() => session.toggleSelectedSeams()}
       >
         <Icon name="seam" size={20} />
         <span>Seam</span>
       </button>
+      <button
+        type="button"
+        disabled={!hasSeamFaceSelection}
+        aria-label="Mark selected face boundary as seams"
+        title={hasSeamFaceSelection
+          ? 'Mark the boundary of the selected faces as seams'
+          : 'Select faces to mark their boundary'}
+        onclick={() => session.markFaceBoundarySeams()}
+      >
+        <Icon name="seam-boundary" size={20} />
+        <span>Boundary</span>
+      </button>
+      <button
+        type="button"
+        bind:this={seamAngleButton}
+        aria-haspopup="dialog"
+        aria-expanded={seamAngleOpen}
+        aria-label="Mark seams by face angle"
+        title="Mark seams by face angle"
+        onclick={toggleSeamAngleOptions}
+      >
+        <Icon name="seam-angle" size={20} />
+        <span>By angle…</span>
+      </button>
+      <button
+        type="button"
+        disabled={seamCount === 0}
+        aria-label="Clear all seams"
+        title={seamCount === 0
+          ? 'No seams to clear'
+          : `Clear all ${seamCount} seam${seamCount === 1 ? '' : 's'}`}
+        onclick={() => session.clearAllSeams()}
+      >
+        <Icon name="seam-clear" size={20} />
+        <span>Unseam all</span>
+      </button>
     </div>
+    {#if seamAngleOpen}
+      <SeamAnglePopover
+        {session}
+        anchor={seamAngleButton}
+        angle={seamAngle}
+        scope={seamScope}
+        hasFaceSelection={hasSeamFaceSelection}
+        previewCount={seamAnglePreviewCount}
+        onAngleChange={(value) => (seamAngle = value)}
+        onScopeChange={(value) => (seamScope = value)}
+        onClose={() => (seamAngleOpen = false)}
+      />
+    {/if}
   </aside>
 {:else if showModelDock && session.snapshot.activeNodeId !== null && session.snapshot.activeGroupId === null}
   <aside class="action-dock loupoli-panel" aria-label="Primary topology actions">
@@ -124,10 +231,6 @@
     display: grid;
     grid-template-columns: repeat(2, minmax(64px, 1fr));
     gap: 4px;
-  }
-
-  .seam-grid {
-    grid-template-columns: 64px;
   }
 
   button {

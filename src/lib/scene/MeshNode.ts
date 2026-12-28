@@ -6,6 +6,7 @@ import {
   evaluateModifiersWithProvenance,
   hasEnabledModifier,
   MODIFIER_DEFINITIONS,
+  validateModifier,
   type Modifier,
   type ModifierProvenance
 } from '../geometry/modifiers';
@@ -95,6 +96,12 @@ export class MeshNode {
   private renderSource: MeshNode | null = null;
   private linkedPeers = new Set<MeshNode>();
   private shapeWeightOverrides: ReadonlyMap<string, number> | null = null;
+  private modifierParameterOverrides: ReadonlyMap<
+    string,
+    Readonly<Record<string, number>>
+  > | null = null;
+  private modifierParameterSignature = '';
+  private modifierEvaluationSeconds = 0;
   private modifierRevision = 0;
   private shapeKeyRevision = 0;
   private evaluationBase: HalfEdgeMesh | null = null;
@@ -375,6 +382,65 @@ export class MeshNode {
     this.evaluation = null;
   }
 
+  /**
+   * Install ephemeral per-frame modifier parameter values without editing the
+   * document's modifier objects.
+   */
+  setModifierParameterOverrides(
+    overrides: ReadonlyMap<
+      string,
+      Readonly<Record<string, number>>
+    > | null
+  ): boolean {
+    const normalized = overrides && overrides.size > 0 ? overrides : null;
+    const signature = normalized
+      ? JSON.stringify(
+          [...normalized.entries()]
+            .sort(([left], [right]) => left.localeCompare(right))
+            .map(([id, fields]) => [
+              id,
+              Object.entries(fields).sort(([left], [right]) =>
+                left.localeCompare(right)
+              )
+            ])
+        )
+      : '';
+    if (signature === this.modifierParameterSignature) {
+      return false;
+    }
+    this.modifierParameterSignature = signature;
+    this.modifierParameterOverrides = normalized;
+    this.modifierRevision += 1;
+    this.evaluation = null;
+    this.cageEvaluation = null;
+    return true;
+  }
+
+  /** Set the animation time used by time-based geometry modifiers. */
+  setModifierEvaluationSeconds(seconds: number): boolean {
+    const next = Number.isFinite(seconds) ? Math.max(0, seconds) : 0;
+    if (Math.abs(next - this.modifierEvaluationSeconds) < 1e-9) {
+      return false;
+    }
+    this.modifierEvaluationSeconds = next;
+    this.modifierRevision += 1;
+    this.evaluation = null;
+    this.cageEvaluation = null;
+    return true;
+  }
+
+  /** Base modifiers with current ephemeral modulator values applied. */
+  private effectiveModifiers(): readonly Modifier[] {
+    const overrides = this.modifierParameterOverrides;
+    if (!overrides || overrides.size === 0) {
+      return this.modifiers;
+    }
+    return this.modifiers.map((modifier) => {
+      const values = overrides.get(modifier.id);
+      return values ? validateModifier({ ...modifier, ...values }) : modifier;
+    });
+  }
+
   /** Add an identity shape key captured from the current base mesh. */
   addShapeKey(name = `Shape ${this.shapeKeys.length + 1}`): ShapeKey {
     if (this.shapeKeys.length >= 16) {
@@ -565,7 +631,9 @@ export class MeshNode {
     if (this.renderSource !== null) {
       return this.renderSource.getEvaluatedMesh();
     }
-    const modifiersActive = hasEnabledModifier(this.modifiers);
+    const modifiers = this.effectiveModifiers();
+    const modifierContext = { seconds: this.modifierEvaluationSeconds };
+    const modifiersActive = hasEnabledModifier(modifiers);
     const shapeActive = this.shapeKeysActive;
     let shapeMesh = shapeActive ? this.shapeKeyMesh() : this.mesh;
     if (this.motionDeltas !== null) {
@@ -630,7 +698,8 @@ export class MeshNode {
     try {
       const result = evaluateModifiersWithProvenance(
         shapeMesh,
-        this.modifiers
+        modifiers,
+        modifierContext
       );
       evaluated = {
         mesh: this.applyAnimationDeform(result.mesh),
@@ -670,7 +739,9 @@ export class MeshNode {
     if (this.renderSource !== null) {
       return this.renderSource.getSubdivisionCageMesh();
     }
-    const subdivisionIndex = this.modifiers.findIndex(
+    const modifiers = this.effectiveModifiers();
+    const modifierContext = { seconds: this.modifierEvaluationSeconds };
+    const subdivisionIndex = modifiers.findIndex(
       (modifier) => modifier.enabled && modifier.type === 'subdivision'
     );
     if (subdivisionIndex < 0) {
@@ -684,7 +755,7 @@ export class MeshNode {
     ) {
       return this.cageEvaluation;
     }
-    const prefix = this.modifiers.slice(0, subdivisionIndex);
+    const prefix = modifiers.slice(0, subdivisionIndex);
     const prefixActive = prefix.some(
       (modifier) =>
         modifier.enabled &&
@@ -700,7 +771,11 @@ export class MeshNode {
       };
     } else {
       try {
-        const result = evaluateModifiersWithProvenance(this.mesh, prefix);
+        const result = evaluateModifiersWithProvenance(
+          this.mesh,
+          prefix,
+          modifierContext
+        );
         cage = {
           mesh: result.mesh,
           provenance: result.provenance,

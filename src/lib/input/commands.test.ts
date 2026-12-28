@@ -103,6 +103,26 @@ describe('command registry', () => {
     ).toBe('paint.hardnessUp');
   });
 
+  it('lets the preferred workspace disambiguate shared size keys', () => {
+    const bracket = (value: string): KeyboardEvent =>
+      ({
+        key: value,
+        code: value === '[' ? 'BracketLeft' : 'BracketRight',
+        metaKey: false,
+        ctrlKey: false,
+        shiftKey: false,
+        altKey: false
+      }) as KeyboardEvent;
+    expect(commandForKeyboardEvent(bracket('['), '3d')).toBe(
+      'transform.proportionalRadiusDown'
+    );
+    expect(commandForKeyboardEvent(bracket(']'), '3d')).toBe(
+      'transform.proportionalRadiusUp'
+    );
+    expect(commandForKeyboardEvent(bracket('['))).toBe('paint.sizeDown');
+    expect(commandForKeyboardEvent(bracket(']'))).toBe('paint.sizeUp');
+  });
+
   it('registers the Paint clone stamp tool and shortcut', () => {
     expect(command('paint.clone')).toMatchObject({
       label: 'Clone stamp',
@@ -154,7 +174,6 @@ describe('command registry', () => {
       'selection.toggle',
       'tool.select',
       'tool.lasso',
-      'tool.cut',
       'tool.move',
       'tool.rotate',
       'tool.scale',
@@ -178,7 +197,9 @@ describe('command registry', () => {
       'paint.sizeDown',
       'paint.sizeUp',
       'paint.hardnessDown',
-      'paint.hardnessUp'
+      'paint.hardnessUp',
+      'transform.proportionalRadiusDown',
+      'transform.proportionalRadiusUp'
     ];
     for (const id of ids) {
       expect(command(id).id).toBe(id);

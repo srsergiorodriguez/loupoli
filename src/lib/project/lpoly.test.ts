@@ -447,11 +447,16 @@ describe('.lpoli', () => {
         radius: 6,
         height: 1.5,
         angularRate: 0.2
+      }),
+      createModulator('noise', 'modifier', node.id, {
+        targetItemId: 'modifier-1',
+        property: 'evolution',
+        frequency: 0.25
       })
     );
     const decoded = decodeLpoly(encodeLpoly(document, SETTINGS)).document.animation;
     const modulators = decoded.activeClip.modulators;
-    expect(modulators).toHaveLength(2);
+    expect(modulators).toHaveLength(3);
     expect(modulators[0]).toMatchObject({
       kind: 'lfo',
       targetKind: 'node',
@@ -468,6 +473,14 @@ describe('.lpoli', () => {
       pivot: [1, 2, 0],
       radius: 6,
       height: 1.5
+    });
+    expect(modulators[2]).toMatchObject({
+      kind: 'noise',
+      targetKind: 'modifier',
+      targetId: node.id,
+      targetItemId: 'modifier-1',
+      property: 'evolution',
+      frequency: 0.25
     });
   });
 
@@ -736,6 +749,7 @@ describe('.lpoli', () => {
         enabled: true,
         strength: 0.2,
         frequency: 3,
+        evolution: 0,
         seed: 7
       },
       {

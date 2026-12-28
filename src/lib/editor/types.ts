@@ -45,6 +45,9 @@ export const TRANSFORM_ORIENTATIONS = ['local', 'global'] as const;
 export type TransformOrientation =
   (typeof TRANSFORM_ORIENTATIONS)[number];
 
+/** Distance falloff used by proportional element transforms. */
+export type ProportionalFalloff = 'smooth' | 'linear' | 'sharp';
+
 /** The transient modal operation started by desktop G, R, or S. */
 export type ModalTransformKind = 'translate' | 'rotate' | 'scale';
 
@@ -125,6 +128,9 @@ export type UvTransformMode = 'move' | 'rotate' | 'scale';
 /** UV entity selection granularity. */
 export type UvSelectionMode = 'vertex' | 'edge' | 'face' | 'island';
 
+/** Which faces an angle-based seam action considers. */
+export type SeamAngleScope = 'all' | 'selected-faces';
+
 /** The UV pane arrangement relative to the 3D viewport. */
 export type UvLayout = 'bottom' | 'side';
 
@@ -201,7 +207,14 @@ export interface ModifierPatch {
   readonly amount?: number;
   readonly strength?: number;
   readonly frequency?: number;
+  readonly evolution?: number;
   readonly seed?: number;
+  readonly direction?: ModifierAxis;
+  readonly amplitude?: number;
+  readonly wavelength?: number;
+  readonly speed?: number;
+  readonly phase?: number;
+  readonly falloff?: number;
   readonly threshold?: number;
   readonly flip?: boolean;
   readonly clip?: boolean;
@@ -339,8 +352,6 @@ export interface EditorSnapshot {
   readonly lassoMode: boolean;
   readonly lassoPath: readonly (readonly [number, number])[];
   readonly paintScreenSelectionPath: readonly (readonly [number, number])[];
-  readonly cutMode: boolean;
-  readonly cutLine: readonly (readonly [number, number])[] | null;
   readonly snapEnabled: boolean;
   readonly geometrySnapEnabled: boolean;
   readonly geometrySnapTarget: GeometrySnapTarget;
@@ -444,6 +455,11 @@ export interface EditorSnapshot {
   readonly transformOrientation: TransformOrientation;
   readonly transformValueSpace: TransformOrientation;
   readonly transformPivotMode: TransformPivotMode;
+  readonly customTransformPivot: readonly [number, number, number] | null;
+  readonly proportionalEditing: boolean;
+  readonly proportionalRadius: number;
+  readonly proportionalFalloff: ProportionalFalloff;
+  readonly proportionalConnectedOnly: boolean;
   readonly modalTransform: ModalTransformSnapshot | null;
   readonly actionState: MeshActionSnapshot | null;
   readonly loopSlideAvailable: boolean;
@@ -522,6 +538,7 @@ export interface EditorSnapshot {
   readonly hasAnimationContent: boolean;
   readonly animationTracks: readonly AnimationTrackSummary[];
   readonly animationModulators: readonly import('../scene/AnimationModulators').AnimationModulatorSnapshot[];
+  readonly modulatorTargets: readonly import('../scene/modulationTargets').ModulatorTargetSummary[];
   readonly animationDeform: {
     readonly axis: DeformAxis;
     readonly values: DeformValues;

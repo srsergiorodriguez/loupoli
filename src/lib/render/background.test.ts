@@ -6,8 +6,10 @@ import {
   normalizeSceneBackground,
   sampleGradientScreen,
   sampleSkyboxImage,
+  SKYBOX_PRESETS,
   SKYBOX_TEXTURE_HEIGHT,
-  SKYBOX_TEXTURE_WIDTH
+  SKYBOX_TEXTURE_WIDTH,
+  skyboxPresetFor
 } from './background';
 
 describe('document environment background', () => {
@@ -51,7 +53,7 @@ describe('document environment background', () => {
     ).toBe('#abcdef');
   });
 
-  it('generates a deterministic low-resolution sky image', () => {
+  it('generates a deterministic full-colour sky image', () => {
     const background = normalizeSceneBackground({
       mode: 'skybox',
       cloudCoverage: 0.4
@@ -62,12 +64,44 @@ describe('document environment background', () => {
     expect(first.height).toBe(SKYBOX_TEXTURE_HEIGHT);
     expect(first.data).toEqual(second.data);
     expect(sampleSkyboxImage(first, 0, 1, 0)[0]).toBe(
-      Math.round(Math.round(parseInt(background.skyTop.slice(1, 3), 16) / 255 * 31) / 31 * 255)
+      parseInt(background.skyTop.slice(1, 3), 16)
     );
     expect(sampleSkyboxImage(first, 0, -1, 0)[0]).toBe(
-      Math.round(Math.round(parseInt(background.skyGround.slice(1, 3), 16) / 255 * 31) / 31 * 255)
+      parseInt(background.skyGround.slice(1, 3), 16)
     );
     const clear = buildSkyboxImage({ ...background, cloudCoverage: 0 });
     expect(clear.data).not.toEqual(first.data);
+  });
+
+  it('samples the sky with bilinear interpolation', () => {
+    const image = {
+      width: 2,
+      height: 2,
+      data: new Uint8ClampedArray([
+        255, 0, 0, 255,
+        255, 0, 0, 255,
+        0, 0, 255, 255,
+        0, 0, 255, 255
+      ])
+    };
+    expect(sampleSkyboxImage(image, 1, 0, 0)).toEqual([127.5, 0, 127.5]);
+  });
+
+  it('recognizes named sky styles and labels edited values as custom', () => {
+    for (const preset of SKYBOX_PRESETS) {
+      const background = normalizeSceneBackground({
+        ...DEFAULT_SCENE_BACKGROUND,
+        mode: 'skybox',
+        ...preset.values
+      });
+      expect(skyboxPresetFor(background)).toBe(preset.id);
+    }
+    expect(skyboxPresetFor(DEFAULT_SCENE_BACKGROUND)).toBe('clear-day');
+    const edited = normalizeSceneBackground({
+      ...DEFAULT_SCENE_BACKGROUND,
+      mode: 'skybox',
+      cloudCoverage: 0.36
+    });
+    expect(skyboxPresetFor(edited)).toBe('custom');
   });
 });

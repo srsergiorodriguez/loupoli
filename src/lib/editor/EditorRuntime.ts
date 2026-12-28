@@ -27,6 +27,10 @@ import {
   dissolveSelectedFaces,
   dissolveSelectedVertices
 } from '../geometry/dissolve';
+import {
+  angleSeamCandidates,
+  faceBoundarySeamCandidates
+} from '../geometry/seams';
 import { subdivideMeshDetailed } from '../geometry/subdivide';
 import {
   bridgeSelectedEdges,
@@ -43,7 +47,6 @@ import {
   edgeLoopSlidePlan,
   type EdgeLoopSlidePlan,
   insetSelectedFaces,
-  cutFacesByPlane,
   loopCutFromEdge,
   mergeSelectedVertices
 } from '../geometry/topology';
@@ -90,6 +93,10 @@ import {
   transformPivot,
   type TransformPivotMode
 } from './transformPivot';
+import {
+  proportionalInfluence,
+  type ProportionalInfluence
+} from './proportionalEditing';
 import { SnapPolicy } from './snapPolicy';
 import { screenScaleFactor } from './modalScale';
 import { exceedsVertexDragThreshold } from './dragThreshold';
@@ -387,13 +394,24 @@ import {
   applyCameraModulators,
   applyLightModulators,
   applyNodeModulators,
+  applyScalarModulators,
   createModulator,
   normalizeModulator,
   type AnimationModulatorKind,
   type AnimationModulatorSnapshot,
   type AudioEnvelopeData,
+  type ModulatorContext,
+  type ModulatorProperty,
   type ModulatorTargetKind
 } from '../scene/AnimationModulators';
+import {
+  CAMERA_MODULATOR_PROPERTIES,
+  LIGHT_MODULATOR_PROPERTIES,
+  modifierModulationFields,
+  OBJECT_MODULATOR_PROPERTIES,
+  SHAPE_KEY_MODULATOR_PROPERTIES,
+  type ModulatorTargetSummary
+} from '../scene/modulationTargets';
 import {
   fitRect,
   upscaleRenderImage,
@@ -470,6 +488,8 @@ import {
   type MeshActionSnapshot,
   type UvAxisLock,
   type UvTransformMode,
+  type SeamAngleScope,
+  type ProportionalFalloff,
   type AxisLock,
   type ModifierPatch,
   type ToastKind,
@@ -512,6 +532,7 @@ interface VertexDrag {
   readonly plane: Plane;
   readonly offset: Vector3;
   moved: boolean;
+  readonly proportional: ProportionalVertexPlan | null;
 }
 
 /** Active drag of a camera body in the Render workspace. */
@@ -598,6 +619,7 @@ interface SelectionGizmoDrag {
   readonly inverseWorldLinear: Matrix3;
   readonly selectionMode: SelectionMode;
   readonly selectionCount: number;
+  readonly weights: readonly number[];
   readonly origin: Vector3;
   readonly axisWorld: Vector3 | null;
   readonly size: number;
@@ -614,8 +636,10 @@ interface SelectionGizmoDrag {
 /** Selected mesh elements captured for a context-sensitive G/R/S transform. */
 interface ElementTransform {
   readonly node: MeshNode;
-  readonly vertices: readonly number[];
-  readonly before: readonly Vec3[];
+  vertices: readonly number[];
+  before: readonly Vec3[];
+  weights: readonly number[];
+  readonly selectedVertices: readonly number[];
   readonly pivot: Vec3;
   readonly worldMatrix: Matrix4;
   readonly inverseWorld: Matrix4;
@@ -623,6 +647,13 @@ interface ElementTransform {
   readonly selectionMode: SelectionMode;
   readonly selectionCount: number;
   readonly modifiersActive: boolean;
+}
+
+/** Weighted vertices captured at the start of a proportional gesture. */
+interface ProportionalVertexPlan {
+  readonly vertices: readonly number[];
+  readonly before: readonly Vec3[];
+  readonly weights: readonly number[];
 }
 
 /** Active keyboard-driven G/R/S modal transform. */
@@ -819,6 +850,11 @@ export class EditorRuntime {
   };
   private transformValueSpace: TransformOrientation = 'local';
   private transformPivotMode: TransformPivotMode = 'median';
+  private readonly customTransformPivots = new Map<string, Vec3>();
+  private proportionalEditing = false;
+  private proportionalRadius = 0.5;
+  private proportionalFalloff: ProportionalFalloff = 'smooth';
+  private proportionalConnectedOnly = false;
   private transformMode: TransformMode = 'select';
   private lassoMode = false;
   private lassoPath: [number, number][] = [];
@@ -830,8 +866,6 @@ export class EditorRuntime {
     additive: boolean;
     path: [number, number][];
   } | null = null;
-  private cutMode = false;
-  private cutLine: [[number, number], [number, number]] | null = null;
   private subdivisionResultView = false;
   private transformOrientation: TransformOrientation = 'global';
   private modalTransform: ModalTransform | null = null;
@@ -1204,6 +1238,9 @@ export class EditorRuntime {
       finishOrbitClick: (moved, additive, selectOnClick, clientX, clientY) =>
         this.finishOrbitClick(moved, additive, selectOnClick, clientX, clientY),
       setPointerReading: (sample) => this.setPointerReading(sample),
+      canAdjustProportionalRadius: () => this.canAdjustProportionalRadius(),
+      scaleProportionalRadius: (factor) =>
+        this.scaleProportionalRadius(factor),
       isModalTransformActive: () => this.modalTransform !== null,
       beginModalTransform: (kind, clientX, clientY) =>
         this.beginModalTransform(kind, clientX, clientY),
@@ -1215,7 +1252,7 @@ export class EditorRuntime {
       isActionAdjusting: () =>
         this.actionDrag !== null && this.actionDrag.pointerId === null,
       actionKey: (key) => this.handleActionKey(key),
-      isLassoMode: () => this.lassoMode || this.cutMode,
+      isLassoMode: () => this.lassoMode,
       resetView: () => this.resetView(),
       selectAll: () => this.selectAll(),
       selectNone: () => this.clearSelectionActive(),
@@ -1316,13 +1353,6 @@ export class EditorRuntime {
       paintScreenSelectionPath: (this.paintScreenSelection?.path ?? []).map(
         (point) => [point[0], point[1]] as const
       ),
-      cutMode: this.cutMode,
-      cutLine: this.cutLine
-        ? [
-            [this.cutLine[0][0], this.cutLine[0][1]] as const,
-            [this.cutLine[1][0], this.cutLine[1][1]] as const
-          ]
-        : null,
       snapEnabled: this.snapEnabled,
       geometrySnapEnabled: this.geometrySnapEnabled,
       geometrySnapTarget: this.geometrySnapTarget,
@@ -1431,6 +1461,11 @@ export class EditorRuntime {
       transformOrientation: this.transformOrientation,
       transformValueSpace: this.transformValueSpace,
       transformPivotMode: this.transformPivotMode,
+      customTransformPivot: this.activeCustomTransformPivot(),
+      proportionalEditing: this.proportionalEditing,
+      proportionalRadius: this.proportionalRadius,
+      proportionalFalloff: this.proportionalFalloff,
+      proportionalConnectedOnly: this.proportionalConnectedOnly,
       modalTransform: this.modalSnapshot(),
       actionState: this.actionSnapshot(),
       loopSlideAvailable: this.activeLoopSlidePlan() !== null,
@@ -1551,6 +1586,7 @@ export class EditorRuntime {
           pivot: [...modulator.pivot] as [number, number, number]
         })
       ),
+      modulatorTargets: this.modulatorTargetSummaries(),
       annotationMode: this.annotationMode,
       annotationCount: this.document.annotations.all.length,
       animationInterpolation: this.animationInterpolation,
@@ -2861,14 +2897,238 @@ export class EditorRuntime {
     this.publish();
   }
 
-  /** Choose the shared median or active-object origin for element transforms. */
+  /** Session custom pivot for the active mesh in its local coordinate space. */
+  private activeCustomTransformPivot(): Vec3 | null {
+    if (this.activeNodeId === null) {
+      return null;
+    }
+    const pivot = this.customTransformPivots.get(this.activeNodeId);
+    return pivot ? [pivot[0], pivot[1], pivot[2]] : null;
+  }
+
+  /** Capture the selected elements' vertex centre as the active node pivot. */
+  private captureCustomTransformPivot(): boolean {
+    const node = this.getActiveNode();
+    if (!node || node.reference) {
+      return false;
+    }
+    const selected = this.modalSelectedVertices(node);
+    if (!selected || selected.vertices.length === 0) {
+      return false;
+    }
+    const sum: Vec3 = [0, 0, 0];
+    for (const vertex of selected.vertices) {
+      const position = node.mesh.getVertexPosition(vertex);
+      sum[0] += position[0];
+      sum[1] += position[1];
+      sum[2] += position[2];
+    }
+    const count = selected.vertices.length;
+    this.customTransformPivots.set(node.id, [
+      sum[0] / count,
+      sum[1] / count,
+      sum[2] / count
+    ]);
+    return true;
+  }
+
+  /** Use the selected element vertices' centre as the session custom pivot. */
+  setCustomTransformPivotFromSelection(): void {
+    if (!this.captureCustomTransformPivot()) {
+      this.notify(
+        'warning',
+        'Pivot unchanged',
+        'Select at least one vertex, edge, or face first.'
+      );
+      return;
+    }
+    this.transformPivotMode = 'custom';
+    this.updateSelectionGizmoFrame();
+    this.publish();
+  }
+
+  /** Edit the node-local custom pivot for the active mesh. */
+  setCustomTransformPivot(pivot: Vec3): void {
+    const node = this.getActiveNode();
+    if (
+      !node ||
+      node.reference ||
+      !pivot.every((value) => Number.isFinite(value))
+    ) {
+      return;
+    }
+    this.customTransformPivots.set(node.id, [pivot[0], pivot[1], pivot[2]]);
+    this.transformPivotMode = 'custom';
+    this.updateSelectionGizmoFrame();
+    this.publish();
+  }
+
+  /** Choose the shared median, object origin, or a session custom pivot. */
   setTransformPivotMode(mode: TransformPivotMode): void {
+    let captured = false;
+    if (
+      mode === 'custom' &&
+      this.activeNodeId !== null &&
+      !this.customTransformPivots.has(this.activeNodeId)
+    ) {
+      captured = this.captureCustomTransformPivot();
+    }
     if (this.transformPivotMode === mode) {
+      if (captured) {
+        this.updateSelectionGizmoFrame();
+        this.publish();
+      }
       return;
     }
     this.transformPivotMode = mode;
     this.updateSelectionGizmoFrame();
     this.publish();
+  }
+
+  /** Resolve the element pivot, including a node-local custom point. */
+  private selectionTransformPivot(
+    node: MeshNode,
+    positions: readonly Vec3[]
+  ): Vec3 {
+    return transformPivot(
+      positions,
+      this.transformPivotMode,
+      this.transformPivotMode === 'custom'
+        ? this.customTransformPivots.get(node.id) ?? null
+        : null
+    );
+  }
+
+  /** Toggle proportional influence on mesh-element transforms. */
+  setProportionalEditing(enabled: boolean): void {
+    if (this.proportionalEditing === enabled) {
+      return;
+    }
+    this.proportionalEditing = enabled;
+    this.updateSelectionGizmoFrame();
+    this.publish();
+  }
+
+  /** Set the world-unit radius used by proportional element transforms. */
+  setProportionalRadius(radius: number): void {
+    if (!Number.isFinite(radius)) {
+      return;
+    }
+    const next = Math.min(1000, Math.max(0.001, radius));
+    if (Math.abs(next - this.proportionalRadius) < 1e-9) {
+      return;
+    }
+    this.proportionalRadius = next;
+    if (this.modalTransform?.element && this.proportionalEditing) {
+      this.reweightModalElement();
+      this.updateModalTransform();
+      return;
+    }
+    this.updateSelectionGizmoFrame();
+    this.publish();
+  }
+
+  /** Whether the active 3D element selection has a radius that can follow input. */
+  canAdjustProportionalRadius(): boolean {
+    return (
+      this.proportionalEditing &&
+      this.activeEditor === '3d' &&
+      workspaceCan(this.workspace, 'edit3d') &&
+      this.getActiveGroup() === null &&
+      this.selection.count > 0
+    );
+  }
+
+  /** Scale the proportional radius from a keyboard, wheel, or pinch nudge. */
+  scaleProportionalRadius(factor: number): void {
+    if (
+      !this.canAdjustProportionalRadius() ||
+      !Number.isFinite(factor) ||
+      factor <= 0
+    ) {
+      return;
+    }
+    this.setProportionalRadius(this.proportionalRadius * factor);
+  }
+
+  /**
+   * Recompute falloff for a modal element gesture while keeping its original
+   * base-space positions and its single undo transaction.
+   */
+  private reweightModalElement(): void {
+    const element = this.modalTransform?.element;
+    if (!element) {
+      return;
+    }
+    for (let index = 0; index < element.vertices.length; index += 1) {
+      element.node.mesh.setVertexPosition(
+        element.vertices[index],
+        element.before[index]
+      );
+    }
+    const proportional = this.proportionalVertexPlan(
+      element.node,
+      element.selectedVertices
+    );
+    if (!proportional) {
+      return;
+    }
+    element.vertices = proportional.vertices;
+    element.before = proportional.before;
+    element.weights = proportional.weights;
+  }
+
+  /** Choose the distance falloff used by proportional transforms. */
+  setProportionalFalloff(falloff: ProportionalFalloff): void {
+    if (this.proportionalFalloff === falloff) {
+      return;
+    }
+    this.proportionalFalloff = falloff;
+    this.publish();
+  }
+
+  /** Whether proportional distance follows mesh edges or straight-line space. */
+  setProportionalConnectedOnly(enabled: boolean): void {
+    if (this.proportionalConnectedOnly === enabled) {
+      return;
+    }
+    this.proportionalConnectedOnly = enabled;
+    this.publish();
+  }
+
+  private worldMatrixForNode(node: MeshNode): Matrix4 {
+    const parent =
+      node.parentId !== null ? this.document.getGroup(node.parentId) : null;
+    return parent
+      ? transformMatrix(parent.transform).multiply(
+          transformMatrix(node.transform)
+        )
+      : transformMatrix(node.transform);
+  }
+
+  /** Capture the selected and falloff-weighted vertices for one gesture. */
+  private proportionalVertexPlan(
+    node: MeshNode,
+    selectedVertices: readonly number[]
+  ): ProportionalVertexPlan | null {
+    if (!this.proportionalEditing || selectedVertices.length === 0) {
+      return null;
+    }
+    const influence: ProportionalInfluence = proportionalInfluence(
+      node.mesh,
+      selectedVertices,
+      this.proportionalRadius,
+      this.proportionalFalloff,
+      this.proportionalConnectedOnly,
+      this.worldMatrixForNode(node)
+    );
+    return {
+      vertices: influence.vertices,
+      before: influence.vertices.map((vertex) =>
+        node.mesh.getVertexPosition(vertex)
+      ),
+      weights: influence.weights
+    };
   }
 
   /** Switch the viewport camera projection without changing its framing. */
@@ -2967,85 +3227,7 @@ export class EditorRuntime {
     this.setAxisLock(this.axisLock === axis ? null : axis);
   }
 
-  /** Enable the explicit screen-space lasso selection tool. */
-  private applyCut(
-    start: readonly [number, number],
-    end: readonly [number, number]
-  ): void {
-    const node = this.getActiveNode();
-    if (!node || node.reference) {
-      return;
-    }
-    if (Math.hypot(end[0] - start[0], end[1] - start[1]) < 4) {
-      this.projectError = 'Cut line is too short.';
-      this.publish();
-      return;
-    }
-    if (node.shapeKeys.length > 0 || node.motionTracked) {
-      this.projectError = 'Cut cannot change topology while shape keys or Mesh Motion are present.';
-      this.publish();
-      return;
-    }
-    try {
-      const first = this.renderer.screenRay(start[0], start[1]);
-      const second = this.renderer.screenRay(end[0], end[1]);
-      const ax = first.origin.x + first.direction.x;
-      const ay = first.origin.y + first.direction.y;
-      const az = first.origin.z + first.direction.z;
-      const bx = second.origin.x + second.direction.x;
-      const by = second.origin.y + second.direction.y;
-      const bz = second.origin.z + second.direction.z;
-      const along: Vec3 = [bx - ax, by - ay, bz - az];
-      const toward: Vec3 = [
-        -first.direction.x,
-        -first.direction.y,
-        -first.direction.z
-      ];
-      const normal: Vec3 = [
-        along[1] * toward[2] - along[2] * toward[1],
-        along[2] * toward[0] - along[0] * toward[2],
-        along[0] * toward[1] - along[1] * toward[0]
-      ];
-      if (Math.hypot(normal[0], normal[1], normal[2]) <= 1e-9) {
-        throw new Error('Cut line is degenerate from this view.');
-      }
-      const after = cutFacesByPlane(
-        node.mesh,
-        [ax, ay, az],
-        normal
-      );
-      const command = new ReplaceMeshCommand(
-        node,
-        node.mesh,
-        after,
-        'Cut cut'
-      );
-      this.selection.clear();
-      this.history.execute(command);
-      this.projectError = null;
-    } catch (error) {
-      this.projectError = this.errorMessage(error);
-      this.publish();
-    }
-  }
-
-  /** Arm the two-point screen-space cut tool. */
-  setCutMode(enabled: boolean): void {
-    if (enabled) {
-      this.lassoMode = false;
-      this.lassoPath = [];
-      this.transformMode = 'select';
-    }
-    this.cutMode = enabled;
-    this.cutLine = null;
-    this.publish();
-  }
-
   setLassoMode(enabled: boolean): void {
-    if (enabled) {
-      this.cutMode = false;
-      this.cutLine = null;
-    }
     if (this.lassoMode === enabled) {
       return;
     }
@@ -3060,17 +3242,6 @@ export class EditorRuntime {
 
   private beginLasso(x: number, y: number): boolean {
     const node = this.getActiveNode();
-    if (this.cutMode) {
-      if (!node || node.reference) {
-        return false;
-      }
-      this.cutLine = [
-        [x, y],
-        [x, y]
-      ];
-      this.publish();
-      return true;
-    }
     if (!this.lassoMode || !node || node.reference) {
       return false;
     }
@@ -3081,14 +3252,6 @@ export class EditorRuntime {
   }
 
   private moveLasso(x: number, y: number): void {
-    if (this.cutMode) {
-      if (!this.cutLine) {
-        return;
-      }
-      this.cutLine = [this.cutLine[0], [x, y]];
-      this.publish();
-      return;
-    }
     if (this.lassoPath.length === 0 || this.lassoPath.length > 512) {
       return;
     }
@@ -3129,15 +3292,6 @@ export class EditorRuntime {
   }
 
   private endLasso(x: number, y: number): void {
-    if (this.cutMode) {
-      const line = this.cutLine;
-      this.cutLine = null;
-      if (!line) {
-        return;
-      }
-      this.applyCut(line[0], [x, y]);
-      return;
-    }
     if (this.lassoPath.length === 0) {
       return;
     }
@@ -3186,11 +3340,6 @@ export class EditorRuntime {
   }
 
   private cancelLasso(): void {
-    if (this.cutMode) {
-      this.cutLine = null;
-      this.publish();
-      return;
-    }
     if (this.lassoPath.length === 0) {
       return;
     }
@@ -3471,10 +3620,6 @@ export class EditorRuntime {
     if (workspace !== this.workspace) {
       this.workspacePaneHidden = false;
     }
-    if (workspace !== 'model') {
-      this.cutMode = false;
-      this.cutLine = null;
-    }
     const currentPane = this.uvOpen
       ? 'editor'
       : this.workspace === 'render'
@@ -3653,6 +3798,7 @@ export class EditorRuntime {
     this.uvBaseNodeId = null;
     this.uvError = null;
     this.uvSelection.clear();
+    this.uvSelectionMode = this.selection.mode;
     this.uvPins.clear();
     this.uvActiveChart = null;
     this.lastUvSourceSignature = '';
@@ -3884,6 +4030,9 @@ export class EditorRuntime {
       beforeTransform,
       node.shapeKeys
     );
+    for (const peer of [node, ...node.linkedNodes]) {
+      this.customTransformPivots.delete(peer.id);
+    }
     this.history.execute(
       new ApplyNodeTransformsCommand(
         node,
@@ -7840,6 +7989,17 @@ export class EditorRuntime {
     if (this.meshPoseEdit) {
       return 'Finish the Mesh Motion pose before applying modifiers.';
     }
+    if (
+      this.document.animation.activeClip.modulators.some(
+        (modulator) =>
+          modulator.enabled &&
+          (modulator.targetKind === 'modifier' ||
+            modulator.targetKind === 'shape-key') &&
+          modulator.targetId === node.id
+      )
+    ) {
+      return 'Disable geometry modulators before applying modifiers.';
+    }
     if (this.drag || this.gizmoDrag || this.modalTransform || this.actionDrag) {
       return 'Finish the current edit before applying modifiers.';
     }
@@ -8974,6 +9134,67 @@ export class EditorRuntime {
     ];
   }
 
+  /** Complete, current list of modulatable object, camera, light, modifier, and shape targets. */
+  private modulatorTargetSummaries(): ModulatorTargetSummary[] {
+    const targets: ModulatorTargetSummary[] = [];
+    for (const node of this.document.nodes) {
+      targets.push({
+        kind: 'node',
+        targetId: node.id,
+        targetItemId: '',
+        label: `Object · ${node.name}`,
+        properties: OBJECT_MODULATOR_PROPERTIES
+      });
+    }
+    for (const camera of this.document.cameras) {
+      targets.push({
+        kind: 'camera',
+        targetId: camera.id,
+        targetItemId: '',
+        label: `Camera · ${camera.name}`,
+        properties: CAMERA_MODULATOR_PROPERTIES
+      });
+    }
+    for (const light of this.document.lights) {
+      targets.push({
+        kind: 'light',
+        targetId: light.id,
+        targetItemId: '',
+        label: `Light · ${light.name}`,
+        properties: LIGHT_MODULATOR_PROPERTIES
+      });
+    }
+    for (const node of this.document.nodes) {
+      node.modifiers.forEach((modifier, index) => {
+        const properties = modifierModulationFields(modifier);
+        if (properties.length === 0) {
+          return;
+        }
+        targets.push({
+          kind: 'modifier',
+          targetId: node.id,
+          targetItemId: modifier.id,
+          label: `Modifier · ${node.name} · ${modifierLabel(modifier)} ${index + 1}${
+            modifier.enabled ? '' : ' (off)'
+          }`,
+          properties
+        });
+      });
+      for (const key of node.shapeKeys) {
+        targets.push({
+          kind: 'shape-key',
+          targetId: node.id,
+          targetItemId: key.id,
+          label: `Shape key · ${node.name} · ${key.name}${
+            key.visible ? '' : ' (hidden)'
+          }`,
+          properties: SHAPE_KEY_MODULATOR_PROPERTIES
+        });
+      }
+    }
+    return targets;
+  }
+
   /** Return the animation track for the active node/group, if any. */
   getActiveAnimationTrack(): AnimationTrack | null {
     const target = this.getActiveGroup() ?? this.getActiveNode();
@@ -9049,6 +9270,17 @@ export class EditorRuntime {
     if (this.meshPoseEdit) {
       return;
     }
+    const animationSeconds =
+      this.animationFrame / Math.max(1, this.document.animation.fps);
+    for (const node of this.document.nodes) {
+      if (
+        node.modifiers.some(
+          (modifier) => modifier.enabled && modifier.type === 'wave'
+        )
+      ) {
+        node.setModifierEvaluationSeconds(animationSeconds);
+      }
+    }
     const pose = new Map<string, NodeTransform>();
     for (const track of this.document.animation.tracks) {
       const target =
@@ -9093,6 +9325,7 @@ export class EditorRuntime {
     }
 
     const modulators = this.document.animation.activeClip.modulators;
+    let modulationContext: ModulatorContext | null = null;
     if (modulators.length > 0) {
       const audio = new Map<string, AudioEnvelopeData>();
       for (const asset of this.document.audioAssets) {
@@ -9106,6 +9339,7 @@ export class EditorRuntime {
         fps: this.document.animation.fps,
         audio
       };
+      modulationContext = context;
       for (const node of this.document.nodes) {
         if (
           modulators.some(
@@ -9204,7 +9438,77 @@ export class EditorRuntime {
       values.set(track.shapeKeyId, weight);
     }
     for (const node of this.document.nodes) {
-      node.setShapeWeightOverrides(weightOverrides.get(node.id) ?? null);
+      let weights = weightOverrides.get(node.id) ?? null;
+      if (
+        modulationContext &&
+        modulators.some(
+          (modulator) =>
+            modulator.enabled &&
+            modulator.targetKind === 'shape-key' &&
+            modulator.targetId === node.id
+        )
+      ) {
+        if (!weights) {
+          weights = new Map();
+        }
+        for (const key of node.shapeKeys) {
+          const base = weights.get(key.id) ?? key.weight;
+          weights.set(
+            key.id,
+            Math.min(
+              1,
+              Math.max(
+                0,
+                applyScalarModulators(
+                  base,
+                  modulators,
+                  'shape-key',
+                  node.id,
+                  key.id,
+                  'weight',
+                  modulationContext
+                )
+              )
+            )
+          );
+        }
+      }
+      node.setShapeWeightOverrides(weights);
+    }
+    for (const node of this.document.nodes) {
+      if (!modulationContext) {
+        node.setModifierParameterOverrides(null);
+        continue;
+      }
+      let overrides: Map<string, Record<string, number>> | null = null;
+      for (const modifier of node.modifiers) {
+        for (const field of modifierModulationFields(modifier)) {
+          const base = (
+            modifier as unknown as Record<string, unknown>
+          )[field.value];
+          if (typeof base !== 'number') {
+            continue;
+          }
+          const next = applyScalarModulators(
+            base,
+            modulators,
+            'modifier',
+            node.id,
+            modifier.id,
+            field.value,
+            modulationContext
+          );
+          if (Math.abs(next - base) > 1e-9) {
+            if (!overrides) {
+              overrides = new Map();
+            }
+            const values = overrides.get(modifier.id) ?? {};
+            values[field.value] = next;
+            overrides.set(modifier.id, values);
+          }
+        }
+      }
+      node.setModifierParameterOverrides(overrides);
     }
     for (const track of this.document.animation.deformTracks) {
       const node = this.document.getNode(track.targetId);
@@ -9503,10 +9807,17 @@ export class EditorRuntime {
   addAnimationModulator(
     kind: AnimationModulatorKind,
     targetKind?: ModulatorTargetKind,
-    targetId?: string
+    targetId?: string,
+    targetItemId = '',
+    property?: ModulatorProperty
   ): void {
     const animation = this.document.animation;
-    const target = this.resolveModulatorTarget(kind, targetKind, targetId);
+    const target = this.resolveModulatorTarget(
+      kind,
+      targetKind,
+      targetId,
+      targetItemId
+    );
     if (!target) {
       this.notify(
         'warning',
@@ -9522,13 +9833,20 @@ export class EditorRuntime {
       this.document.animation.activeClip.audio?.assetId ??
       this.document.audioAssets[0]?.id ??
       '';
+    const targetSummary = this.modulatorTargetSummaries().find(
+      (item) =>
+        item.kind === target.kind &&
+        item.targetId === target.id &&
+        item.targetItemId === target.itemId
+    );
+    const allowed = targetSummary?.properties ?? [];
+    const chosenProperty =
+      property && allowed.some((option) => option.value === property)
+        ? property
+        : (allowed[0]?.value ?? 'position');
     const modulator = createModulator(kind, target.kind, target.id, {
-      property:
-        target.kind === 'camera'
-          ? 'position'
-          : target.kind === 'light'
-            ? 'position'
-            : 'position',
+      targetItemId: target.itemId,
+      property: chosenProperty,
       axis: kind === 'orbit' ? 'y' : 'z',
       blend: kind === 'orbit' ? 'replace' : 'add',
       audioAssetId
@@ -9613,13 +9931,14 @@ export class EditorRuntime {
   private resolveModulatorTarget(
     kind: AnimationModulatorKind,
     targetKind?: ModulatorTargetKind,
-    targetId?: string
-  ): { kind: ModulatorTargetKind; id: string } | null {
+    targetId?: string,
+    targetItemId = ''
+  ): { kind: ModulatorTargetKind; id: string; itemId: string } | null {
     if (kind === 'orbit') {
       const camera =
         (targetKind === 'camera' ? this.document.getCamera(targetId ?? '') : null) ??
         this.getActiveCamera();
-      return camera ? { kind: 'camera', id: camera.id } : null;
+      return camera ? { kind: 'camera', id: camera.id, itemId: '' } : null;
     }
     if (targetKind && targetId) {
       if (
@@ -9627,19 +9946,34 @@ export class EditorRuntime {
         (targetKind === 'camera' && this.document.getCamera(targetId)) ||
         (targetKind === 'light' && this.document.getLight(targetId))
       ) {
-        return { kind: targetKind, id: targetId };
+        return { kind: targetKind, id: targetId, itemId: '' };
+      }
+      const owner = this.document.getNode(targetId);
+      if (
+        owner &&
+        targetKind === 'modifier' &&
+        owner.modifiers.some((modifier) => modifier.id === targetItemId)
+      ) {
+        return { kind: 'modifier', id: targetId, itemId: targetItemId };
+      }
+      if (
+        owner &&
+        targetKind === 'shape-key' &&
+        owner.shapeKeys.some((key) => key.id === targetItemId)
+      ) {
+        return { kind: 'shape-key', id: targetId, itemId: targetItemId };
       }
     }
     const node = this.getActiveNode();
     if (node) {
-      return { kind: 'node', id: node.id };
+      return { kind: 'node', id: node.id, itemId: '' };
     }
     const camera = this.getActiveCamera();
     if (camera) {
-      return { kind: 'camera', id: camera.id };
+      return { kind: 'camera', id: camera.id, itemId: '' };
     }
     const light = this.document.getLight(this.activeLightId ?? '');
-    return light ? { kind: 'light', id: light.id } : null;
+    return light ? { kind: 'light', id: light.id, itemId: '' } : null;
   }
 
   /** Move the playhead and evaluate the animation pose. */
@@ -11265,6 +11599,8 @@ export class EditorRuntime {
       node.setShapeWeightOverrides(null);
       node.setMotionDeltas(null);
       node.setAnimationDeform(null);
+      node.setModifierParameterOverrides(null);
+      node.setModifierEvaluationSeconds(0);
     }
     this.syncScene();
   }
@@ -12305,6 +12641,18 @@ export class EditorRuntime {
     if (this.document.animation.hasActiveContent()) {
       return true;
     }
+    if (
+      this.document.nodes.some((node) =>
+        node.modifiers.some(
+          (modifier) =>
+            modifier.enabled &&
+            modifier.type === 'wave' &&
+            Math.abs(modifier.speed) > 1e-9
+        )
+      )
+    ) {
+      return true;
+    }
     return this.document.nodes.some((node) => {
       if (!node.rig) {
         return false;
@@ -12360,7 +12708,12 @@ export class EditorRuntime {
           clip.meshTracks.length > 0 ||
           clip.cameraTracks.length > 0 ||
           clip.lightTracks.length > 0 ||
-          clip.modulators.length > 0
+          clip.modulators.some(
+            (modulator) =>
+              modulator.targetKind === 'node' ||
+              modulator.targetKind === 'camera' ||
+              modulator.targetKind === 'light'
+          )
       ).length;
       const selectedClip =
         options?.clipMode === 'active'
@@ -14540,6 +14893,9 @@ export class EditorRuntime {
         : anchor === 'bounds-bottom'
           ? 'Set origin to bounds bottom'
           : 'Set origin to bounds center';
+    for (const peer of [node, ...node.linkedNodes]) {
+      this.customTransformPivots.delete(peer.id);
+    }
     this.history.execute(new SetOriginCommand(node, pivot, label));
     this.publish();
   }
@@ -14877,6 +15233,107 @@ export class EditorRuntime {
     if (!command.noop) {
       this.history.execute(command);
     }
+  }
+
+  /** Faces named by a UV face or island selection for seam actions. */
+  private selectedSeamFaces(node: MeshNode): Set<number> {
+    const faces = new Set<number>();
+    if (
+      this.uvSelectionMode !== 'face' &&
+      this.uvSelectionMode !== 'island'
+    ) {
+      return faces;
+    }
+    for (const corner of this.uvSelection) {
+      if (corner < 0 || corner >= node.mesh.halfEdgeCount) {
+        continue;
+      }
+      const face = node.mesh.heFace[corner];
+      if (face >= 0) {
+        faces.add(face);
+      }
+    }
+    return faces;
+  }
+
+  /** Mark the boundary of the selected UV face region as seams. */
+  markFaceBoundarySeams(): void {
+    if (!workspaceCan(this.workspace, 'seamAuthoring')) {
+      return;
+    }
+    const node = this.getActiveNode();
+    if (!node || node.reference) {
+      return;
+    }
+    const faces = this.selectedSeamFaces(node);
+    if (faces.size === 0) {
+      this.notify(
+        'info',
+        'Select faces first',
+        'Face-boundary seams use the current UV face or island selection.'
+      );
+      return;
+    }
+    const candidates = faceBoundarySeamCandidates(node.mesh, faces);
+    if (candidates.length === 0) {
+      this.notify(
+        'info',
+        'No boundary seams to add',
+        'The selected face boundary is already seamed or has no unselected neighbor.'
+      );
+      return;
+    }
+    this.history.execute(
+      new SetEdgeSeamsCommand(node.mesh, node.id, candidates, true)
+    );
+  }
+
+  private angleSeamEdgesForScope(
+    node: MeshNode,
+    angleDegrees: number,
+    scope: SeamAngleScope
+  ): number[] {
+    if (scope === 'selected-faces') {
+      const faces = this.selectedSeamFaces(node);
+      if (faces.size === 0) {
+        return [];
+      }
+      return angleSeamCandidates(node.mesh, angleDegrees, faces);
+    }
+    return angleSeamCandidates(node.mesh, angleDegrees);
+  }
+
+  /** Count the new seams that the angle popover would add. */
+  seamAnglePreview(angleDegrees: number, scope: SeamAngleScope): number {
+    if (!workspaceCan(this.workspace, 'seamAuthoring')) {
+      return 0;
+    }
+    const node = this.getActiveNode();
+    if (!node || node.reference) {
+      return 0;
+    }
+    return this.angleSeamEdgesForScope(node, angleDegrees, scope).length;
+  }
+
+  /** Mark new seams on sharp edges selected by the angle scope. */
+  markSeamsByAngle(angleDegrees: number, scope: SeamAngleScope): void {
+    if (!workspaceCan(this.workspace, 'seamAuthoring')) {
+      return;
+    }
+    const node = this.getActiveNode();
+    if (!node || node.reference) {
+      return;
+    }
+    const edges = this.angleSeamEdgesForScope(node, angleDegrees, scope);
+    if (edges.length === 0) {
+      this.notify(
+        'info',
+        'No seams added',
+        'No unseamed edges meet this angle for the chosen scope.'
+      );
+      return;
+    }
+    this.history.execute(new SetEdgeSeamsCommand(node.mesh, node.id, edges, true));
   }
 
   /** Cut one quad edge loop through the single selected edge. */
@@ -17566,6 +18023,7 @@ export class EditorRuntime {
       plane
     );
     const offset = grabPoint ? world.clone().sub(grabPoint) : new Vector3();
+    const proportional = this.proportionalVertexPlan(node, [vertex]);
 
     this.syncScene();
     this.drag = {
@@ -17581,7 +18039,8 @@ export class EditorRuntime {
       startClientY: sample.clientY,
       plane,
       offset,
-      moved: false
+      moved: false,
+      proportional
     };
     this.publish();
     return true;
@@ -17715,7 +18174,7 @@ export class EditorRuntime {
       ) {
         return;
       }
-      this.drag.node.mesh.setVertexPosition(this.drag.vertex, next);
+      this.setDragVertexTarget(this.drag, next);
       this.syncScene();
       this.publish();
       return;
@@ -17794,13 +18253,40 @@ export class EditorRuntime {
       return;
     }
 
-    this.drag.node.mesh.setVertexPosition(this.drag.vertex, [
+    this.setDragVertexTarget(this.drag, [
       local.x,
       local.y,
       local.z
     ]);
     this.renderer.refreshNode(this.drag.node.id);
+    this.updateSelectionGizmoFrame();
     this.publish();
+  }
+
+  /** Apply the same base-space delta, weighted for proportional neighbors. */
+  private setDragVertexTarget(drag: VertexDrag, target: Vec3): void {
+    if (!drag.proportional) {
+      drag.node.mesh.setVertexPosition(drag.vertex, target);
+      return;
+    }
+    const delta = [
+      target[0] - drag.original[0],
+      target[1] - drag.original[1],
+      target[2] - drag.original[2]
+    ] as Vec3;
+    for (
+      let index = 0;
+      index < drag.proportional.vertices.length;
+      index += 1
+    ) {
+      const before = drag.proportional.before[index];
+      const weight = drag.proportional.weights[index] ?? 1;
+      drag.node.mesh.setVertexPosition(drag.proportional.vertices[index], [
+        before[0] + delta[0] * weight,
+        before[1] + delta[1] * weight,
+        before[2] + delta[2] * weight
+      ]);
+    }
   }
 
   private endToolPointer(sample: PointerSample): void {
@@ -17865,23 +18351,43 @@ export class EditorRuntime {
       this.publish();
       return;
     }
-    const after = drag.node.mesh.getVertexPosition(drag.vertex);
-    const changed =
-      Math.abs(after[0] - drag.original[0]) > 1e-7 ||
-      Math.abs(after[1] - drag.original[1]) > 1e-7 ||
-      Math.abs(after[2] - drag.original[2]) > 1e-7;
+    const vertices = drag.proportional?.vertices ?? [drag.vertex];
+    const before = drag.proportional?.before ?? [drag.original];
+    const after = vertices.map((vertex) =>
+      drag.node.mesh.getVertexPosition(vertex)
+    );
+    const changed = after.some((position, index) =>
+      position.some(
+        (value, component) =>
+          Math.abs(value - before[index][component]) > 1e-7
+      )
+    );
 
     if (changed) {
-      this.history.execute(
-        new MoveVertexCommand(
-          drag.node.mesh,
-          drag.vertex,
-          drag.original,
-          after,
-          drag.node.id,
-          drag.node
-        )
-      );
+      if (drag.proportional) {
+        this.history.execute(
+          new TransformVerticesCommand(
+            drag.node.mesh,
+            vertices,
+            before,
+            after,
+            drag.node.id,
+            `Proportional move ${vertices.length} vertices`,
+            drag.node
+          )
+        );
+      } else {
+        this.history.execute(
+          new MoveVertexCommand(
+            drag.node.mesh,
+            drag.vertex,
+            drag.original,
+            after[0],
+            drag.node.id,
+            drag.node
+          )
+        );
+      }
     } else {
       this.publish();
     }
@@ -17971,7 +18477,20 @@ export class EditorRuntime {
     const drag = this.drag;
     this.drag = null;
     this.clearSnapMarker();
-    drag.node.mesh.setVertexPosition(drag.vertex, drag.original);
+    if (drag.proportional) {
+      for (
+        let index = 0;
+        index < drag.proportional.vertices.length;
+        index += 1
+      ) {
+        drag.node.mesh.setVertexPosition(
+          drag.proportional.vertices[index],
+          drag.proportional.before[index]
+        );
+      }
+    } else {
+      drag.node.mesh.setVertexPosition(drag.vertex, drag.original);
+    }
     if (drag.inverseLinear) {
       this.syncScene();
     } else {
@@ -18012,6 +18531,7 @@ export class EditorRuntime {
       plane
     );
     const offset = grabPoint ? world.clone().sub(grabPoint) : new Vector3();
+    const proportional = this.proportionalVertexPlan(node, [baseVertex]);
     this.drag = {
       pointerId: sample.pointerId,
       node,
@@ -18025,7 +18545,8 @@ export class EditorRuntime {
       startClientY: sample.clientY,
       plane,
       offset,
-      moved: false
+      moved: false,
+      proportional
     };
     this.publish();
     return true;
@@ -18149,10 +18670,17 @@ export class EditorRuntime {
     let origin: Vector3;
     let targetLabel: string;
     if (useElements && node && selection) {
-      const before = selection.vertices.map((vertex) =>
+      const selectedBefore = selection.vertices.map((vertex) =>
         node.mesh.getVertexPosition(vertex)
       );
-      const pivot = transformPivot(before, this.transformPivotMode);
+      const pivot = this.selectionTransformPivot(node, selectedBefore);
+      const proportional = this.proportionalVertexPlan(
+        node,
+        selection.vertices
+      );
+      const before = proportional?.before ?? selectedBefore;
+      const weights =
+        proportional?.weights ?? new Array<number>(before.length).fill(1);
       const worldMatrix = parent
         ? transformMatrix(parent.transform).multiply(
             transformMatrix(node.transform)
@@ -18165,8 +18693,10 @@ export class EditorRuntime {
       );
       element = {
         node,
-        vertices: selection.vertices,
+        vertices: proportional?.vertices ?? selection.vertices,
         before,
+        weights,
+        selectedVertices: [...selection.vertices],
         pivot,
         worldMatrix,
         inverseWorld,
@@ -18563,6 +19093,7 @@ export class EditorRuntime {
         this.syncScene();
       } else {
         this.renderer.refreshNode(modal.element.node.id);
+        this.updateSelectionGizmoFrame();
       }
       this.publish();
       return;
@@ -18741,10 +19272,11 @@ export class EditorRuntime {
             ? axisVector.clone()
             : axisWorld.clone().applyMatrix3(element.inverseWorldLinear);
         for (let index = 0; index < positions.length; index += 1) {
+          const weight = element.weights[index] ?? 1;
           positions[index] = [
-            element.before[index][0] + localDirection.x * amount,
-            element.before[index][1] + localDirection.y * amount,
-            element.before[index][2] + localDirection.z * amount
+            element.before[index][0] + localDirection.x * amount * weight,
+            element.before[index][1] + localDirection.y * amount * weight,
+            element.before[index][2] + localDirection.z * amount * weight
           ];
         }
         value = amount;
@@ -18769,10 +19301,11 @@ export class EditorRuntime {
           );
         }
         for (let index = 0; index < positions.length; index += 1) {
+          const weight = element.weights[index] ?? 1;
           positions[index] = [
-            element.before[index][0] + localDelta.x,
-            element.before[index][1] + localDelta.y,
-            element.before[index][2] + localDelta.z
+            element.before[index][0] + localDelta.x * weight,
+            element.before[index][1] + localDelta.y * weight,
+            element.before[index][2] + localDelta.z * weight
           ];
         }
         value = localDelta.length();
@@ -18791,8 +19324,12 @@ export class EditorRuntime {
       }
       const radians = (angleDegrees * Math.PI) / 180;
       if (axisVector && modal.orientation === 'local') {
-        const rotation = new Quaternion().setFromAxisAngle(axisVector, radians);
         for (let index = 0; index < positions.length; index += 1) {
+          const weight = element.weights[index] ?? 1;
+          const rotation = new Quaternion().setFromAxisAngle(
+            axisVector,
+            radians * weight
+          );
           const offset = new Vector3(
             element.before[index][0] - element.pivot[0],
             element.before[index][1] - element.pivot[1],
@@ -18805,16 +19342,18 @@ export class EditorRuntime {
           ];
         }
       } else {
-        const rotation = new Quaternion().setFromAxisAngle(
-          axisWorld ?? modal.viewAxis,
-          radians
-        );
+        const rotationAxis = axisWorld ?? modal.viewAxis;
         const pivotWorld = new Vector3(
           element.pivot[0],
           element.pivot[1],
           element.pivot[2]
         ).applyMatrix4(element.worldMatrix);
         for (let index = 0; index < positions.length; index += 1) {
+          const weight = element.weights[index] ?? 1;
+          const rotation = new Quaternion().setFromAxisAngle(
+            rotationAxis,
+            radians * weight
+          );
           const world = new Vector3(
             element.before[index][0],
             element.before[index][1],
@@ -18839,6 +19378,8 @@ export class EditorRuntime {
         : null;
       if (modal.orientation === 'local') {
         for (let index = 0; index < positions.length; index += 1) {
+          const weight = element.weights[index] ?? 1;
+          const weightedFactor = 1 + (factor - 1) * weight;
           const offset = [
             element.before[index][0] - element.pivot[0],
             element.before[index][1] - element.pivot[1],
@@ -18846,7 +19387,7 @@ export class EditorRuntime {
           ];
           for (let component = 0; component < 3; component += 1) {
             if (axisIndex === null || axisIndex === component) {
-              offset[component] *= factor;
+              offset[component] *= weightedFactor;
             }
           }
           positions[index] = [
@@ -18862,6 +19403,8 @@ export class EditorRuntime {
           element.pivot[2]
         ).applyMatrix4(element.worldMatrix);
         for (let index = 0; index < positions.length; index += 1) {
+          const weight = element.weights[index] ?? 1;
+          const weightedFactor = 1 + (factor - 1) * weight;
           const world = new Vector3(
             element.before[index][0],
             element.before[index][1],
@@ -18869,11 +19412,11 @@ export class EditorRuntime {
           ).applyMatrix4(element.worldMatrix);
           const offset = world.sub(pivotWorld);
           if (axisIndex === null) {
-            offset.multiplyScalar(factor);
+            offset.multiplyScalar(weightedFactor);
           } else {
             offset.setComponent(
               axisIndex,
-              offset.getComponent(axisIndex) * factor
+              offset.getComponent(axisIndex) * weightedFactor
             );
           }
           const result = pivotWorld
@@ -18982,6 +19525,7 @@ export class EditorRuntime {
         this.syncScene();
       } else {
         this.renderer.refreshNode(modal.element.node.id);
+        this.updateSelectionGizmoFrame();
       }
       this.publish();
       return;
@@ -19033,10 +19577,17 @@ export class EditorRuntime {
       : transformMatrix(node.transform);
     const inverseWorld = worldMatrix.clone().invert();
     const inverseWorldLinear = new Matrix3().setFromMatrix4(inverseWorld);
-    const before = selected.vertices.map((vertex) =>
+    const selectedBefore = selected.vertices.map((vertex) =>
       node.mesh.getVertexPosition(vertex)
     );
-    const pivot = transformPivot(before, this.transformPivotMode);
+    const pivot = this.selectionTransformPivot(node, selectedBefore);
+    const proportional = this.proportionalVertexPlan(
+      node,
+      selected.vertices
+    );
+    const before = proportional?.before ?? selectedBefore;
+    const weights =
+      proportional?.weights ?? new Array<number>(before.length).fill(1);
     if (hit.axis === 'view' && hit.mode === 'rotate') {
       return false;
     }
@@ -19095,8 +19646,9 @@ export class EditorRuntime {
       axis: hit.axis,
       orientation: this.transformOrientation,
       node,
-      vertices: selected.vertices,
+      vertices: proportional?.vertices ?? selected.vertices,
       before,
+      weights,
       pivot,
       worldMatrix,
       inverseWorld,
@@ -19168,10 +19720,11 @@ export class EditorRuntime {
           );
         }
         for (let index = 0; index < positions.length; index += 1) {
+          const weight = drag.weights[index] ?? 1;
           positions[index] = [
-            drag.before[index][0] + localDelta.x,
-            drag.before[index][1] + localDelta.y,
-            drag.before[index][2] + localDelta.z
+            drag.before[index][0] + localDelta.x * weight,
+            drag.before[index][1] + localDelta.y * weight,
+            drag.before[index][2] + localDelta.z * weight
           ];
         }
       } else {
@@ -19207,10 +19760,11 @@ export class EditorRuntime {
           .multiplyScalar(delta)
           .applyMatrix3(drag.inverseWorldLinear);
         for (let index = 0; index < positions.length; index += 1) {
+          const weight = drag.weights[index] ?? 1;
           positions[index] = [
-            drag.before[index][0] + localDelta.x,
-            drag.before[index][1] + localDelta.y,
-            drag.before[index][2] + localDelta.z
+            drag.before[index][0] + localDelta.x * weight,
+            drag.before[index][1] + localDelta.y * weight,
+            drag.before[index][2] + localDelta.z * weight
           ];
         }
       }
@@ -19251,17 +19805,19 @@ export class EditorRuntime {
       }
       if (uniform || drag.orientation === 'local') {
         for (let index = 0; index < positions.length; index += 1) {
+          const weight = drag.weights[index] ?? 1;
+          const weightedFactor = 1 + (factor - 1) * weight;
           const offset = [
             drag.before[index][0] - drag.pivot[0],
             drag.before[index][1] - drag.pivot[1],
             drag.before[index][2] - drag.pivot[2]
           ];
           if (uniform) {
-            offset[0] *= factor;
-            offset[1] *= factor;
-            offset[2] *= factor;
+            offset[0] *= weightedFactor;
+            offset[1] *= weightedFactor;
+            offset[2] *= weightedFactor;
           } else {
-            offset[axisIndex] *= factor;
+            offset[axisIndex] *= weightedFactor;
           }
           positions[index] = [
             drag.pivot[0] + offset[0],
@@ -19276,6 +19832,8 @@ export class EditorRuntime {
           drag.pivot[2]
         ).applyMatrix4(drag.worldMatrix);
         for (let index = 0; index < positions.length; index += 1) {
+          const weight = drag.weights[index] ?? 1;
+          const weightedFactor = 1 + (factor - 1) * weight;
           const world = new Vector3(
             drag.before[index][0],
             drag.before[index][1],
@@ -19284,7 +19842,7 @@ export class EditorRuntime {
           const offset = world.sub(pivotWorld);
           offset.setComponent(
             axisIndex,
-            offset.getComponent(axisIndex) * factor
+            offset.getComponent(axisIndex) * weightedFactor
           );
           const result = pivotWorld
             .clone()
@@ -19310,11 +19868,12 @@ export class EditorRuntime {
       );
       const axisVector = GIZMO_AXIS_VECTORS[drag.axis];
       if (drag.orientation === 'local') {
-        const rotation = new Quaternion().setFromAxisAngle(
-          axisVector,
-          radians
-        );
         for (let index = 0; index < positions.length; index += 1) {
+          const weight = drag.weights[index] ?? 1;
+          const rotation = new Quaternion().setFromAxisAngle(
+            axisVector,
+            radians * weight
+          );
           const offset = new Vector3(
             drag.before[index][0] - drag.pivot[0],
             drag.before[index][1] - drag.pivot[1],
@@ -19330,16 +19889,17 @@ export class EditorRuntime {
         if (!drag.axisWorld) {
           return;
         }
-        const rotation = new Quaternion().setFromAxisAngle(
-          drag.axisWorld,
-          radians
-        );
         const pivotWorld = new Vector3(
           drag.pivot[0],
           drag.pivot[1],
           drag.pivot[2]
         ).applyMatrix4(drag.worldMatrix);
         for (let index = 0; index < positions.length; index += 1) {
+          const weight = drag.weights[index] ?? 1;
+          const rotation = new Quaternion().setFromAxisAngle(
+            drag.axisWorld,
+            radians * weight
+          );
           const world = new Vector3(
             drag.before[index][0],
             drag.before[index][1],
@@ -19904,7 +20464,25 @@ export class EditorRuntime {
       event.command instanceof SetAnimationCommand ||
       (event.command instanceof CompositeCommand &&
         event.command.label === 'Import GLB');
-    if (animationChanged && this.meshPoseEdit === null) {
+    const geometryModulationRefresh =
+      (this.workspace === 'animation' ||
+        this.workspace === 'render' ||
+        this.workspace === 'light') &&
+      (this.document.animation.activeClip.modulators.some(
+        (modulator) =>
+          modulator.enabled &&
+          (modulator.targetKind === 'modifier' ||
+            modulator.targetKind === 'shape-key')
+      ) ||
+        this.document.nodes.some((node) =>
+          node.modifiers.some(
+            (modifier) => modifier.enabled && modifier.type === 'wave'
+          )
+        ));
+    if (
+      (animationChanged || geometryModulationRefresh) &&
+      this.meshPoseEdit === null
+    ) {
       if (
         this.workspace === 'animation' ||
         this.workspace === 'render' ||
@@ -19923,22 +20501,67 @@ export class EditorRuntime {
 
   private updateSelectionGizmoFrame(): void {
     const node = this.getActiveNode();
+    const parent =
+      node && node.parentId !== null
+        ? this.document.getGroup(node.parentId)
+        : null;
+    const worldMatrix = node
+      ? parent
+        ? transformMatrix(parent.transform).multiply(
+            transformMatrix(node.transform)
+          )
+        : transformMatrix(node.transform)
+      : null;
+    const customPivot =
+      node &&
+      worldMatrix &&
+      this.transformPivotMode === 'custom' &&
+      workspaceCan(this.workspace, 'edit3d')
+        ? this.customTransformPivots.get(node.id) ?? null
+        : null;
+    this.renderer.setCustomTransformPivotMarker(
+      customPivot && worldMatrix
+        ? new Vector3(
+            customPivot[0],
+            customPivot[1],
+            customPivot[2]
+          ).applyMatrix4(worldMatrix)
+        : null
+    );
     const selected =
       node && this.getActiveGroup() === null
         ? this.modalSelectedVertices(node)
         : null;
-    if (!node || !selected || selected.vertices.length === 0) {
+    const selectedPositions =
+      node && selected
+        ? selected.vertices.map((vertex) =>
+            node.mesh.getVertexPosition(vertex)
+          )
+        : null;
+    if (
+      this.proportionalEditing &&
+      workspaceCan(this.workspace, 'edit3d') &&
+      worldMatrix &&
+      selectedPositions &&
+      selectedPositions.length > 0
+    ) {
+      const guideCenter = transformPivot(selectedPositions, 'median');
+      this.renderer.setProportionalGuide(
+        new Vector3(
+          guideCenter[0],
+          guideCenter[1],
+          guideCenter[2]
+        ).applyMatrix4(worldMatrix),
+        this.proportionalRadius
+      );
+    } else {
+      this.renderer.setProportionalGuide(null);
+    }
+    if (!node || !worldMatrix || !selectedPositions || selectedPositions.length === 0) {
       this.renderer.setSelectionGizmoFrame(null, null);
       return;
     }
-    const pivot = transformPivot(
-      selected.vertices.map((vertex) => node.mesh.getVertexPosition(vertex)),
-      this.transformPivotMode
-    );
-    const parent =
-      node.parentId !== null
-        ? this.document.getGroup(node.parentId)
-        : null;
+    const pivot = this.selectionTransformPivot(node, selectedPositions);
     const parentQuaternion = parent
       ? new Quaternion().setFromEuler(
           new Euler(
@@ -19958,11 +20581,6 @@ export class EditorRuntime {
       )
     );
     const worldQuaternion = parentQuaternion.multiply(localQuaternion);
-    const worldMatrix = parent
-      ? transformMatrix(parent.transform).multiply(
-          transformMatrix(node.transform)
-        )
-      : transformMatrix(node.transform);
     const origin = new Vector3(
       pivot[0],
       pivot[1],

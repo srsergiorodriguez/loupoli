@@ -27,7 +27,6 @@ export type CommandId =
   | 'selection.toggle'
   | 'tool.select'
   | 'tool.lasso'
-  | 'tool.cut'
   | 'tool.move'
   | 'tool.rotate'
   | 'tool.scale'
@@ -61,7 +60,9 @@ export type CommandId =
   | 'paint.sizeDown'
   | 'paint.sizeUp'
   | 'paint.hardnessDown'
-  | 'paint.hardnessUp';
+  | 'paint.hardnessUp'
+  | 'transform.proportionalRadiusDown'
+  | 'transform.proportionalRadiusUp';
 
 /** One command's presentation and ownership metadata. */
 /** One keyboard binding attached to a command. */
@@ -103,7 +104,6 @@ const definitions: Record<CommandId, Omit<CommandDefinition, 'id'>> = {
   'selection.toggle': { label: 'Multi', scope: 'active', presentation: 'text' },
   'tool.select': { label: 'Select', scope: 'active', presentation: 'icon', icon: 'cursor' },
   'tool.lasso': { label: 'Lasso', scope: 'active', presentation: 'icon', icon: 'lasso' },
-  'tool.cut': { label: 'Cut', scope: 'active', presentation: 'icon', icon: 'cut' },
   'tool.move': { label: 'Move', scope: 'active', shortcut: 'move', presentation: 'icon', icon: 'move', bindings: [{ key: 'g' }] },
   'tool.rotate': { label: 'Rotate', scope: 'active', shortcut: 'rotate', presentation: 'icon', icon: 'rotate', bindings: [{ key: 'r' }] },
   'tool.scale': { label: 'Scale', scope: 'active', shortcut: 'scale', presentation: 'icon', icon: 'scale', bindings: [{ key: 's' }] },
@@ -138,7 +138,9 @@ const definitions: Record<CommandId, Omit<CommandDefinition, 'id'>> = {
   'paint.sizeDown': { label: 'Decrease brush size', scope: 'paint', presentation: 'text', bindings: [{ key: '[', shift: false }] },
   'paint.sizeUp': { label: 'Increase brush size', scope: 'paint', presentation: 'text', bindings: [{ key: ']', shift: false }] },
   'paint.hardnessDown': { label: 'Decrease brush hardness', scope: 'paint', presentation: 'text', bindings: [{ key: '[', shift: true }] },
-  'paint.hardnessUp': { label: 'Increase brush hardness', scope: 'paint', presentation: 'text', bindings: [{ key: ']', shift: true }] }
+  'paint.hardnessUp': { label: 'Increase brush hardness', scope: 'paint', presentation: 'text', bindings: [{ key: ']', shift: true }] },
+  'transform.proportionalRadiusDown': { label: 'Decrease proportional radius', scope: '3d', presentation: 'text', bindings: [{ key: '[', shift: false }] },
+  'transform.proportionalRadiusUp': { label: 'Increase proportional radius', scope: '3d', presentation: 'text', bindings: [{ key: ']', shift: false }] }
 };
 
 /** Canonical mapping from mesh action kind to its registered command. */
@@ -245,8 +247,24 @@ function bindingMatches(binding: KeyBinding, event: KeyboardEvent): boolean {
   return binding.alt === undefined ? !event.altKey : binding.alt === event.altKey;
 }
 
-/** Resolve a keyboard event to a registered command, if one matches. */
-export function commandForKeyboardEvent(event: KeyboardEvent): CommandId | null {
+/**
+ * Resolve a keyboard event to a registered command, if one matches. The
+ * optional preferred scope wins when two workspaces share the same key.
+ */
+export function commandForKeyboardEvent(
+  event: KeyboardEvent,
+  preferredScope?: CommandScope
+): CommandId | null {
+  if (preferredScope) {
+    for (const [id, definition] of Object.entries(definitions)) {
+      if (
+        definition.scope === preferredScope &&
+        definition.bindings?.some((binding) => bindingMatches(binding, event))
+      ) {
+        return id as CommandId;
+      }
+    }
+  }
   for (const [id, definition] of Object.entries(definitions)) {
     if (definition.bindings?.some((binding) => bindingMatches(binding, event))) {
       return id as CommandId;

@@ -57,6 +57,8 @@ export interface InputRouterHost {
     clientY: number
   ): void;
   setPointerReading(sample: PointerSample | null): void;
+  canAdjustProportionalRadius(): boolean;
+  scaleProportionalRadius(factor: number): void;
   isModalTransformActive(): boolean;
   beginModalTransform(
     kind: 'translate' | 'rotate' | 'scale',
@@ -150,6 +152,7 @@ export class InputRouter {
   private lastPinchDistance = 0;
 
   private activePenPointers = 0;
+  private penHovering = false;
   private activePenLasso = false;
   private penStartX = 0;
   private penStartY = 0;
@@ -270,6 +273,9 @@ export class InputRouter {
     const sample = this.toSample(event);
     if (!sample) {
       return;
+    }
+    if (sample.pointerType !== 'touch') {
+      this.penHovering = false;
     }
     this.host.activateEditor('3d');
 
@@ -402,7 +408,10 @@ export class InputRouter {
     }
   };
 
-  private readonly onPointerLeave = (): void => {
+  private readonly onPointerLeave = (event: PointerEvent): void => {
+    if (event.pointerType === 'pen') {
+      this.penHovering = false;
+    }
     this.host.hoverToolPointer(null);
   };
 
@@ -416,6 +425,10 @@ export class InputRouter {
       this.lastMouseX = sample.clientX;
       this.lastMouseY = sample.clientY;
       this.hasMousePosition = true;
+      this.penHovering = false;
+    }
+    if (sample.pointerType === 'pen') {
+      this.penHovering = this.activePenPointers === 0 && event.buttons === 0;
     }
 
     if (this.host.isModalTransformActive()) {
@@ -515,6 +528,7 @@ export class InputRouter {
     this.releasePointerCapture(event.pointerId);
 
     if (sample.pointerType === 'pen') {
+      this.penHovering = false;
       if (this.activePenPointers > 0) {
         if (this.activePenLasso) {
           this.host.endLasso(sample.clientX, sample.clientY);
@@ -571,6 +585,7 @@ export class InputRouter {
     this.releasePointerCapture(event.pointerId);
 
     if (event.pointerType === 'pen') {
+      this.penHovering = false;
       if (this.activePenLasso) {
         this.host.cancelLasso();
       } else {
@@ -605,6 +620,11 @@ export class InputRouter {
     this.host.activateEditor('3d');
     event.preventDefault();
     if (this.host.isModalTransformActive()) {
+      if (this.host.canAdjustProportionalRadius()) {
+        this.host.scaleProportionalRadius(
+          Math.exp(-event.deltaY * 0.0012)
+        );
+      }
       return;
     }
     this.host.zoom(Math.exp(event.deltaY * 0.0012));
@@ -626,8 +646,19 @@ export class InputRouter {
       return;
     }
 
+    const matched = commandForKeyboardEvent(event, '3d');
+
     if (this.host.isModalTransformActive()) {
       event.preventDefault();
+      if (
+        matched === 'transform.proportionalRadiusDown' ||
+        matched === 'transform.proportionalRadiusUp'
+      ) {
+        this.host.scaleProportionalRadius(
+          matched === 'transform.proportionalRadiusUp' ? 1.05 : 1 / 1.05
+        );
+        return;
+      }
       this.host.modalTransformKey(event.key);
       return;
     }
@@ -639,7 +670,6 @@ export class InputRouter {
       }
     }
 
-    const matched = commandForKeyboardEvent(event);
     if (!matched) {
       return;
     }
@@ -760,6 +790,13 @@ export class InputRouter {
         event.preventDefault();
         this.host.resetView();
         return;
+      case 'transform.proportionalRadiusDown':
+      case 'transform.proportionalRadiusUp':
+        event.preventDefault();
+        this.host.scaleProportionalRadius(
+          matched === 'transform.proportionalRadiusUp' ? 1.05 : 1 / 1.05
+        );
+        return;
       default:
         // File, UV-only, and shell commands are owned by other handlers.
         return;
@@ -767,6 +804,7 @@ export class InputRouter {
   };
 
   private readonly onWindowBlur = (): void => {
+    this.penHovering = false;
     this.paneTouches.clear();
     this.paneTouchInvalid = false;
     if (this.host.isModalTransformActive()) {
@@ -1005,6 +1043,16 @@ export class InputRouter {
       this.lastPinchDistance > 0.001
         ? this.lastPinchDistance / Math.max(centroid.spread, 1)
         : 1;
+
+    if (this.penHovering && this.host.canAdjustProportionalRadius()) {
+      if (Math.abs(pinchFactor - 1) > 0.001) {
+        this.host.scaleProportionalRadius(
+          Math.min(2, Math.max(0.5, 1 / pinchFactor))
+        );
+      }
+      this.captureTouchBaseline();
+      return;
+    }
 
     if (Math.abs(dx) > 0.001 || Math.abs(dy) > 0.001) {
       this.host.pan(dx, dy);

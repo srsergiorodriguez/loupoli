@@ -8,9 +8,11 @@
   } from '../../paint/types';
   import type { IconName } from '../Icons/types';
   import IconButton from '../Primitives/IconButton.svelte';
+  import ScrubChip from '../Primitives/ScrubChip.svelte';
   import BrushPreview from './BrushPreview.svelte';
   import PaintColorSwatch from './PaintColorSwatch.svelte';
   import { commandTooltipFor, type CommandId } from '../../input/commands';
+  import { scrubNumber } from '../numberScrub';
 
   interface Props {
     session: EditorSession;
@@ -90,6 +92,25 @@
     gradient: session.snapshot.paintGradient
   });
 
+  function scrubBrushSize(deltaX: number, fine: boolean): void {
+    const current = session.snapshot.uvBrushSize;
+    const next = Math.round(
+      scrubNumber(current, deltaX, 1, fine, 1, 512)
+    );
+    if (next !== current) {
+      session.setUvBrushSize(next);
+    }
+  }
+
+  function stepBrushSize(direction: -1 | 1, fine: boolean): void {
+    const current = session.snapshot.uvBrushSize;
+    const step = fine ? 1 : Math.max(1, Math.round(current * 0.05));
+    const next = Math.min(512, Math.max(1, current + direction * step));
+    if (next !== current) {
+      session.setUvBrushSize(next);
+    }
+  }
+
 </script>
 
 <div class="paint-toolbar">
@@ -146,7 +167,16 @@
   {#if session.snapshot.paintTool !== 'gradient' && session.snapshot.paintTool !== 'clone'}
     <BrushPreview {settings} />
   {/if}
-  <span class="paint-size">{session.snapshot.uvBrushSize} texel{session.snapshot.uvBrushSize === 1 ? '' : 's'}</span>
+  <ScrubChip
+    label="Size"
+    value={`${session.snapshot.uvBrushSize} texel${session.snapshot.uvBrushSize === 1 ? '' : 's'}`}
+    valueNow={session.snapshot.uvBrushSize}
+    valueMin={1}
+    valueMax={512}
+    title="Drag horizontally to change brush size; Shift-drag for fine control"
+    onScrub={scrubBrushSize}
+    onStep={stepBrushSize}
+  />
   <span class="paint-divider" aria-hidden="true"></span>
   <IconButton
     label={session.snapshot.pixelArtMode ? 'Hide pixel grid' : 'Show pixel grid'}

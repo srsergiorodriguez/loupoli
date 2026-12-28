@@ -136,6 +136,7 @@ stack:
 - `radial-array`
 - `deform`
 - `noise-displace`
+- `wave`
 - `weld`
 - `subdivision`
 - `outline`
@@ -314,11 +315,12 @@ Background fields:
 | `skyTop`, `skyHorizon`, `skyGround` | hex | World-space sky colours at the zenith, horizon, and nadir. |
 | `cloudCoverage` | number | 0–1 cloud density for the procedural sky. |
 
-The skybox is generated at runtime with no image assets. It is a 128×64
-equirectangular map, nearest-sampled, quantized to five bits per channel, with
-procedural cloud blobs in the upper hemisphere. The same generated map feeds
-the interactive viewport, clean raster renders, render previews, and the
-ray-traced final compositor.
+The skybox is generated at runtime with no image assets. It is a 512×256
+equirectangular map with procedural cloud blobs in the upper hemisphere,
+sampled with linear filtering and mipmaps. The UI's sky style presets only fill
+the four sky fields above; no style name is stored in the file. The same
+generated map feeds the interactive viewport, clean raster renders, render
+previews, and the ray-traced final compositor.
 
 ### Version 2 example
 

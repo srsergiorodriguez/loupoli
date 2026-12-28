@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
   applyCameraModulators,
   applyNodeModulators,
+  applyScalarModulators,
   createModulator,
   modulatorSignal,
+  normalizeModulator,
   type AudioEnvelopeData
 } from './AnimationModulators';
 import type { NodeTransform } from './MeshNode';
@@ -108,5 +110,95 @@ describe('animation modulators', () => {
     });
     expect(value).toBeGreaterThan(0.45);
     expect(value).toBeLessThanOrEqual(0.5);
+  });
+
+  it('adds or replaces a modifier field only for its exact target item', () => {
+    const modulator = createModulator('lfo', 'modifier', 'node-1', {
+      targetItemId: 'modifier-1',
+      property: 'strength',
+      amplitude: 2,
+      waveform: 'sine',
+      rate: 1
+    });
+    const context = { frame: 6, fps: 24, audio: new Map() };
+    expect(
+      applyScalarModulators(
+        0.5,
+        [modulator],
+        'modifier',
+        'node-1',
+        'modifier-1',
+        'strength',
+        context
+      )
+    ).toBeCloseTo(2.5);
+    expect(
+      applyScalarModulators(
+        0.5,
+        [{ ...modulator, blend: 'replace' }],
+        'modifier',
+        'node-1',
+        'modifier-1',
+        'strength',
+        context
+      )
+    ).toBeCloseTo(2);
+    expect(
+      applyScalarModulators(
+        0.5,
+        [modulator],
+        'modifier',
+        'node-1',
+        'modifier-2',
+        'strength',
+        context
+      )
+    ).toBe(0.5);
+    expect(
+      applyScalarModulators(
+        0.5,
+        [modulator],
+        'modifier',
+        'node-1',
+        'modifier-1',
+        'frequency',
+        context
+      )
+    ).toBe(0.5);
+  });
+
+  it('targets a shape-key weight independently of node transforms', () => {
+    const modulator = createModulator('lfo', 'shape-key', 'node-1', {
+      targetItemId: 'shape-1',
+      property: 'weight',
+      amplitude: 0.25
+    });
+    const context = { frame: 6, fps: 24, audio: new Map() };
+    expect(
+      applyScalarModulators(
+        0.25,
+        [modulator],
+        'shape-key',
+        'node-1',
+        'shape-1',
+        'weight',
+        context
+      )
+    ).toBeCloseTo(0.5);
+    expect(
+      applyNodeModulators(transform, [modulator], 'node-1', context).position
+    ).toEqual([0, 0, 0]);
+  });
+
+  it('normalizes sub-target ids and the new target kinds', () => {
+    const modulator = normalizeModulator({
+      ...createModulator('lfo', 'modifier', 'node-1'),
+      targetKind: 'modifier',
+      targetItemId: 'modifier-1',
+      property: 'evolution'
+    });
+    expect(modulator.targetKind).toBe('modifier');
+    expect(modulator.targetItemId).toBe('modifier-1');
+    expect(modulator.property).toBe('evolution');
   });
 });

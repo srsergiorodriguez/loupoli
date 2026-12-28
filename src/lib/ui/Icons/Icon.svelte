@@ -228,6 +228,16 @@
   {:else if name === 'seam'}
     <path d="M4 8h4M16 8h4M4 16h4M16 16h4" />
     <path d="M12 3v18" stroke-dasharray="2.5 3" />
+  {:else if name === 'seam-boundary'}
+    <rect x="5" y="5" width="14" height="14" rx="1.5" stroke-dasharray="2.5 2.5" />
+    <rect x="9" y="9" width="6" height="6" rx=".5" fill="currentColor" stroke="none" opacity=".55" />
+  {:else if name === 'seam-angle'}
+    <path d="M4.5 19 19.5 5M4.5 19h15" />
+    <path d="M12.5 19a8 8 0 0 0-2.3-5.5" />
+  {:else if name === 'seam-clear'}
+    <path d="M4 8h4M16 8h4M4 16h4M16 16h4" />
+    <path d="M12 3v18" stroke-dasharray="2.5 3" opacity=".55" />
+    <path d="m5.5 5.5 13 13" />
   {:else if name === 'eye'}
     <path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z" />
     <circle cx="12" cy="12" r="2.7" />
@@ -249,10 +259,6 @@
   {:else if name === 'lasso'}
     <path d="M19.2 12.8c1.1 1.5.3 3.4-1.7 4.4-2.8 1.4-7.5 1.2-10.4-.5-2.2-1.3-2.6-3.5-.9-5.1 1.8-1.7 5.5-2.2 8.4-1.2 2.3.8 3.6 2.3 3.2 3.8-.3 1.2-1.8 2.1-3.6 2.1-1.8 0-3.3-.9-3.6-2.1" stroke-dasharray="2.5 2.5" />
     <path d="m14.5 15.8 4.8 4.7" />
-  {:else if name === 'cut'}
-    <circle cx="6" cy="7" r="2.2" />
-    <circle cx="6" cy="17" r="2.2" />
-    <path d="M8 8.4 20 19M8 15.6 20 5" />
   {:else if name === 'brush'}
     <path d="M5 19c2.6-.3 3.8-2.1 5.4-3.7L20 5.7a1.4 1.4 0 0 0-2-2l-9.6 9.6C6.8 14.9 5 16.1 5 19Z" />
     <path d="M5 19c2.6.2 4.2-1.4 5.4-3.7" />

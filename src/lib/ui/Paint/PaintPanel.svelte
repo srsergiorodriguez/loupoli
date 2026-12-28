@@ -10,6 +10,7 @@
   import { paintPressure, type PaintSample } from '../../paint/types';
   import { paintBounds } from '../../texture/paintView';
   import { commandForKeyboardEvent } from '../../input/commands';
+  import { acceleratedSizeStep } from '../../input/sizeAdjust';
   import { SnapPolicy } from '../../editor/snapPolicy';
 
   /** Session projection for the dedicated texture-paint workspace. */
@@ -41,6 +42,8 @@
   let pinchLastCenter = { x: 0, y: 0 };
   let pinchLastDistance = 0;
   let penActive = false;
+  let penHovering = false;
+  let sizeKeyRepeat: { key: string; repeats: number } | null = null;
   let activePointerType: string | null = null;
   let lastPenUpAt = -Infinity;
   let selecting = $state(false);
@@ -976,6 +979,7 @@
     }
     if (event.pointerType === 'pen') {
       penActive = true;
+      penHovering = false;
       // A missed pointerup from a previous pencil stroke must be committed
       // before starting another stroke, not silently discarded.
       if (painting) {
@@ -1074,6 +1078,9 @@
   }
 
   function pointerTrack(event: PointerEvent): void {
+    if (event.pointerType === 'pen') {
+      penHovering = event.buttons === 0;
+    }
     if (
       (event.pointerType === 'touch' && session.pencilMode && !painting) ||
       session.snapshot.paintSelectionMode !== null
@@ -1086,6 +1093,15 @@
     brushY = point.y;
     updateBrushTilt(event);
     brushVisible = true;
+  }
+
+  function pointerLeave(event: PointerEvent): void {
+    if (event.pointerType === 'pen') {
+      penHovering = false;
+    }
+    if (!painting) {
+      brushVisible = false;
+    }
   }
 
   function windowPointerMove(event: PointerEvent): void {
@@ -1138,6 +1154,7 @@
     }
     if (event.pointerType === 'pen' || activePointerType === 'pen') {
       penActive = false;
+      penHovering = false;
       lastPenUpAt = performance.now();
     }
     endPointer(false);
@@ -1230,6 +1247,27 @@
       points[1].x - points[0].x,
       points[1].y - points[0].y
     );
+    if (
+      penHovering &&
+      pinchLastDistance > 0 &&
+      paintSelectionMode === null &&
+      !imagePlacement &&
+      !eyedropper
+    ) {
+      const ratio = Math.min(2, Math.max(0.5, distance / pinchLastDistance));
+      const currentSize = session.snapshot.uvBrushSize;
+      const nextSize = Math.min(
+        512,
+        Math.max(1, Math.round(currentSize * ratio))
+      );
+      if (nextSize !== currentSize) {
+        session.setUvBrushSize(nextSize);
+        showBrushReading('Size', `${nextSize} texels`);
+      }
+      pinchLastCenter = center;
+      pinchLastDistance = distance;
+      return;
+    }
     if (pinchLastDistance > 0) {
       session.zoomPaint(
         distance / pinchLastDistance,
@@ -1347,14 +1385,26 @@
     if (brushCommand === 'paint.sizeDown' || brushCommand === 'paint.sizeUp') {
       event.preventDefault();
       const direction = brushCommand === 'paint.sizeDown' ? -1 : 1;
+      const repeats =
+        !event.repeat ||
+        !sizeKeyRepeat ||
+        sizeKeyRepeat.key !== event.key
+          ? 0
+          : sizeKeyRepeat.repeats + 1;
+      sizeKeyRepeat = { key: event.key, repeats };
       const nextSize = Math.min(
         512,
-        Math.max(1, session.snapshot.uvBrushSize + direction)
+        Math.max(
+          1,
+          session.snapshot.uvBrushSize +
+            direction * acceleratedSizeStep(repeats)
+        )
       );
       session.setUvBrushSize(nextSize);
       showBrushReading('Size', `${nextSize} texels`);
       return;
     }
+    sizeKeyRepeat = null;
     if (brushCommand === 'paint.hardnessDown' || brushCommand === 'paint.hardnessUp') {
       event.preventDefault();
       const direction = brushCommand === 'paint.hardnessDown' ? -1 : 1;
@@ -1520,11 +1570,7 @@
       onpointercancel={windowPointerCancel}
       onpointermove={pointerTrack}
       onpointerenter={pointerTrack}
-      onpointerleave={() => {
-        if (!painting) {
-          brushVisible = false;
-        }
-      }}
+      onpointerleave={pointerLeave}
       onkeydown={keyDown}
       onwheel={wheel}
       oncontextmenu={(event) => event.preventDefault()}

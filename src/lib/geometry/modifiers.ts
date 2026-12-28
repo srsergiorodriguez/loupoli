@@ -99,7 +99,32 @@ export interface NoiseDisplaceModifier {
   readonly strength: number;
   /** Noise cycles per local unit. */
   readonly frequency: number;
+  /** Continuous noise-offset coordinate; may be driven by a modulator. */
+  readonly evolution: number;
   readonly seed: number;
+}
+
+/** Traveling sinusoidal displacement along a local axis. */
+export interface WaveModifier {
+  readonly id: string;
+  readonly type: 'wave';
+  readonly enabled: boolean;
+  /** Local axis along which the wave travels. */
+  readonly axis: ModifierAxis;
+  /** Local axis along which vertices move. */
+  readonly direction: ModifierAxis;
+  /** Peak displacement in local units. */
+  readonly amplitude: number;
+  /** Local units per complete wave cycle. */
+  readonly wavelength: number;
+  /** Wave cycles traveled per second of animation time. */
+  readonly speed: number;
+  /** Static phase offset in cycles. */
+  readonly phase: number;
+  /** Seed that decorrelates otherwise identical waves. */
+  readonly seed: number;
+  /** 0 = uniform, 1 = no motion at the negative end and full motion at the positive end. */
+  readonly falloff: number;
 }
 
 /** Simplified Catmull-Clark subdivision surface. */
@@ -129,6 +154,7 @@ export type Modifier =
   | SolidifyModifier
   | DeformModifier
   | NoiseDisplaceModifier
+  | WaveModifier
   | WeldModifier
   | SubdivisionModifier;
 
@@ -139,6 +165,7 @@ export const MODIFIER_KINDS = [
   'radial-array',
   'deform',
   'noise-displace',
+  'wave',
   'weld',
   'subdivision',
   'outline',
@@ -150,6 +177,12 @@ export type ModifierKind = (typeof MODIFIER_KINDS)[number];
 
 /** Whether a modifier changes geometry or is a render-only effect. */
 export type ModifierCategory = 'geometry' | 'render';
+
+/** Per-evaluation time context for time-based geometry modifiers. */
+export interface ModifierEvaluationContext {
+  /** Animation time in seconds; zero outside an animation pose. */
+  readonly seconds: number;
+}
 
 /** One self-contained modifier implementation used by creation, validation, and evaluation. */
 export interface ModifierDefinition {
@@ -166,7 +199,8 @@ export interface ModifierDefinition {
   readonly evaluate?: (
     mesh: HalfEdgeMesh,
     provenance: ModifierProvenance,
-    modifier: Modifier
+    modifier: Modifier,
+    context: ModifierEvaluationContext
   ) => EvaluatedModifierMesh;
 }
 
@@ -177,6 +211,7 @@ export const MODIFIER_LABELS: Readonly<Record<ModifierKind, string>> = {
   'radial-array': 'Radial Array',
   deform: 'Deform',
   'noise-displace': 'Noise Displace',
+  wave: 'Wave',
   weld: 'Weld',
   subdivision: 'Subdivision',
   outline: 'Outline',
@@ -1080,11 +1115,50 @@ function noiseDisplaceEvaluated(
     const x = mesh.positions[offset] * modifier.frequency;
     const y = mesh.positions[offset + 1] * modifier.frequency;
     const z = mesh.positions[offset + 2] * modifier.frequency;
+    const evolution = modifier.evolution;
     const displacement =
-      valueNoise3D(x, y, z, modifier.seed) * modifier.strength;
+      valueNoise3D(
+        x + evolution,
+        y - evolution * 0.37,
+        z + evolution * 0.71,
+        modifier.seed
+      ) * modifier.strength;
     positions[offset] += normals[offset] * displacement;
     positions[offset + 1] += normals[offset + 1] * displacement;
     positions[offset + 2] += normals[offset + 2] * displacement;
+  }
+  return { mesh: mesh.withPositions(positions), provenance };
+}
+
+function waveEvaluated(
+  mesh: HalfEdgeMesh,
+  provenance: ModifierProvenance,
+  modifier: WaveModifier,
+  seconds: number
+): EvaluatedModifierMesh {
+  if (Math.abs(modifier.amplitude) < 1e-9) {
+    return { mesh, provenance };
+  }
+  const axis = modifier.axis === 'x' ? 0 : modifier.axis === 'y' ? 1 : 2;
+  const direction =
+    modifier.direction === 'x' ? 0 : modifier.direction === 'y' ? 1 : 2;
+  const bounds = mesh.getBounds();
+  const span = Math.max(1e-6, bounds.max[axis] - bounds.min[axis]);
+  const wavelength = Math.max(0.001, modifier.wavelength);
+  const seedPhase = hashNoise(modifier.seed, 7) * Math.PI;
+  const positions = mesh.positions.slice();
+  for (let vertex = 0; vertex < mesh.vertexCount; vertex += 1) {
+    const offset = vertex * 3;
+    const along = mesh.positions[offset + axis];
+    const t = (along - bounds.min[axis]) / span;
+    const weight = 1 - modifier.falloff * (1 - t);
+    const cycle =
+      along / wavelength -
+      modifier.speed * seconds +
+      modifier.phase;
+    const displacement =
+      modifier.amplitude * weight * Math.sin(cycle * Math.PI * 2 + seedPhase);
+    positions[offset + direction] += displacement;
   }
   return { mesh: mesh.withPositions(positions), provenance };
 }
@@ -1547,6 +1621,7 @@ const NOISE_DISPLACE_DEFINITION: ModifierDefinition = {
     enabled: true,
     strength: 0.15,
     frequency: 2,
+    evolution: 0,
     seed: 1
   }),
   validate: (value, id, enabled) => {
@@ -1562,12 +1637,17 @@ const NOISE_DISPLACE_DEFINITION: ModifierDefinition = {
       typeof value.seed === 'number' && Number.isFinite(value.seed)
         ? Math.round(value.seed)
         : 1;
+    const evolution =
+      typeof value.evolution === 'number' && Number.isFinite(value.evolution)
+        ? Math.min(10000, Math.max(-10000, value.evolution))
+        : 0;
     return {
       id,
       type: 'noise-displace',
       enabled,
       strength,
       frequency,
+      evolution,
       seed
     };
   },
@@ -1576,6 +1656,56 @@ const NOISE_DISPLACE_DEFINITION: ModifierDefinition = {
       throw new Error('Noise displace evaluator received another modifier kind.');
     }
     return noiseDisplaceEvaluated(mesh, provenance, modifier);
+  }
+};
+
+const WAVE_DEFINITION: ModifierDefinition = {
+  kind: 'wave',
+  label: MODIFIER_LABELS.wave,
+  category: 'geometry',
+  create: () => ({
+    id: createModifierId(),
+    type: 'wave',
+    enabled: true,
+    axis: 'z',
+    direction: 'x',
+    amplitude: 0.25,
+    wavelength: 1,
+    speed: 0.5,
+    phase: 0,
+    seed: 1,
+    falloff: 0.5
+  }),
+  validate: (value, id, enabled) => {
+    if (!isModifierAxis(value.axis)) {
+      throw new Error('Wave travel axis is invalid.');
+    }
+    if (!isModifierAxis(value.direction)) {
+      throw new Error('Wave displacement axis is invalid.');
+    }
+    const finite = (input: unknown, fallback: number): number =>
+      typeof input === 'number' && Number.isFinite(input)
+        ? input
+        : fallback;
+    return {
+      id,
+      type: 'wave',
+      enabled,
+      axis: value.axis,
+      direction: value.direction,
+      amplitude: Math.min(100, Math.max(-100, finite(value.amplitude, 0.25))),
+      wavelength: Math.min(1000, Math.max(0.001, finite(value.wavelength, 1))),
+      speed: Math.min(100, Math.max(-100, finite(value.speed, 0.5))),
+      phase: Math.min(10000, Math.max(-10000, finite(value.phase, 0))),
+      seed: Math.round(finite(value.seed, 1)),
+      falloff: Math.min(1, Math.max(0, finite(value.falloff, 0.5)))
+    };
+  },
+  evaluate: (mesh, provenance, modifier, context) => {
+    if (modifier.type !== 'wave') {
+      throw new Error('Wave evaluator received another modifier kind.');
+    }
+    return waveEvaluated(mesh, provenance, modifier, context.seconds);
   }
 };
 
@@ -1613,6 +1743,7 @@ export const MODIFIER_DEFINITIONS: Readonly<
   'radial-array': RADIAL_ARRAY_DEFINITION,
   deform: DEFORM_DEFINITION,
   'noise-displace': NOISE_DISPLACE_DEFINITION,
+  wave: WAVE_DEFINITION,
   weld: WELD_DEFINITION,
   subdivision: SUBDIVISION_DEFINITION,
   outline: OUTLINE_DEFINITION,
@@ -1631,7 +1762,8 @@ export const MODIFIER_DEFINITIONS: Readonly<
  */
 export function evaluateModifiersWithProvenance(
   base: HalfEdgeMesh,
-  modifiers: readonly Modifier[]
+  modifiers: readonly Modifier[],
+  context: ModifierEvaluationContext = { seconds: 0 }
 ): EvaluatedModifierMesh {
   const active = modifiers.filter((modifier) => modifier.enabled);
   if (active.length === 0) {
@@ -1650,7 +1782,12 @@ export function evaluateModifiersWithProvenance(
     if (!definition.evaluate) {
       throw new Error(`${definition.label} has no geometry evaluator.`);
     }
-    current = definition.evaluate(current.mesh, current.provenance, modifier);
+    current = definition.evaluate(
+      current.mesh,
+      current.provenance,
+      modifier,
+      context
+    );
   }
 
   // Seams are authored on the base DCEL. Carry them onto every evaluated edge
@@ -1669,9 +1806,10 @@ export function evaluateModifiersWithProvenance(
 /** Evaluate a modifier stack for rendering/persistence without provenance. */
 export function evaluateModifiers(
   base: HalfEdgeMesh,
-  modifiers: readonly Modifier[]
+  modifiers: readonly Modifier[],
+  context: ModifierEvaluationContext = { seconds: 0 }
 ): HalfEdgeMesh {
-  return evaluateModifiersWithProvenance(base, modifiers).mesh;
+  return evaluateModifiersWithProvenance(base, modifiers, context).mesh;
 }
 
 /** Validate one stored modifier and return a normalized copy. */

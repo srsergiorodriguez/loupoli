@@ -31,6 +31,15 @@ describe('transformPivot', () => {
     ).toEqual([0, 0, 0]);
   });
 
+  it('uses an explicit custom pivot and otherwise falls back to the median', () => {
+    const positions: [number, number, number][] = [
+      [0, 0, 0],
+      [4, 0, 0]
+    ];
+    expect(transformPivot(positions, 'custom', [1, 2, 3])).toEqual([1, 2, 3]);
+    expect(transformPivot(positions, 'custom')).toEqual([2, 0, 0]);
+  });
+
   it('falls back to the origin for an empty selection', () => {
     expect(transformPivot([], 'median')).toEqual([0, 0, 0]);
   });

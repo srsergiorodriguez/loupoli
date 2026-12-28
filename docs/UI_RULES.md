@@ -29,13 +29,13 @@ These are implementation constraints, not style suggestions. A change that viola
 Every command has exactly one visible home. Contextual behavior changes the target, not the location of the control.
 
 - Selection modes and combination: Selection Bar.
-- Pointer tools: Tool Rail. Cut is Model-only. In Model, ActionDock contains exactly four primary topology commands: Extrude, Inset, Bevel, Loop Cut; in UV it becomes one contextual Seam toggle action for selected edges.
+- Pointer tools: Tool Rail. In Model, ActionDock contains exactly four primary topology commands: Extrude, Inset, Bevel, Loop Cut; in UV it becomes an always-available 2×2 seam dock (Seam, Boundary, By angle…, Unseam all) while a mesh is active.
 - Paint uses a fixed two-row toolbar: icon tool strip, then brush preview/quick controls. The Paint toolbar contains drawing tools only, including Clone stamp. Face, Island, Rectangle, and Lasso are selection modes owned by the Selection Bar, never paint-tool buttons. The compact Brush Inspector owns tool mode, the brush preset, and Size, Opacity, Hardness, and Smoothing. Advanced brush character controls live in the Brush Studio modal, which also owns the brush library and test pad; the Clone Stamp source status/Clear source action stays in the compact Brush Inspector. Clone source is never a Paint-toolbar or footer action. Tool changes must not resize the canvas.
 - Inspector sections are filtered and ordered by the shared workspace capability policy. Never hardcode workspace checks inside a section; require a capability and let the Inspector shell order the visible sections. Hidden sections keep their open state.
 - Edge-loop selection is a sticky toggle shown only in 3D Edge mode; it expands an edge pick through the connected quad loop, following an open boundary and stopping at poles or non-quad junctions.
-- UV-only operations: UV Toolbar.
+- UV layout and transform operations: UV Toolbar. Seam authoring: ActionDock.
 - Document actions: Application Bar, including project import/export.
-- Primary topology one-shots: Action Dock in Model. Secondary topology commands and bevel parameters live in the Selection Inspector’s **Topology** section. In UV the same viewport Action Dock becomes one contextual **Seam** action for selected edges; the UV pane never owns a seam-marking command. UV owns seam visualization and UV editing only.
+- Primary topology one-shots: Action Dock in Model. Secondary topology commands and bevel parameters live in the Selection Inspector’s **Topology** section. In UV the same viewport Action Dock hosts the four seam actions and stays visible while a mesh is active; the UV pane never owns a seam-marking command. UV owns seam visualization and UV editing only.
 
 Do not add a duplicate button to a pane because it is convenient. Shared primitives (`InspectorSection`, `SegmentedControl`, `NumberField`, `Vector3Field`, `ToolButton`, `IconButton`) cover repeated structures.
 

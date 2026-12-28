@@ -20,6 +20,7 @@ import {
   type RadialArrayModifier,
   type DeformModifier,
   type NoiseDisplaceModifier,
+  type WaveModifier,
   type WeldModifier,
   validateModifier
 } from './modifiers';
@@ -399,6 +400,87 @@ describe('deform, noise displace, and weld modifiers', () => {
     expect(a.getVertexPosition(1)).toEqual(b.getVertexPosition(1));
     expect(a.getVertexPosition(1)).not.toEqual(c.getVertexPosition(1));
     expect(a.vertexCount).toBe(grid.vertexCount);
+  });
+
+  it('evolves noise displacement continuously from its evolution coordinate', () => {
+    const grid = createGridMesh(2, 2);
+    const noise = createModifier('noise-displace') as NoiseDisplaceModifier;
+    const evolved = { ...noise, evolution: 1.5 };
+    const a = evaluateModifiers(grid, [noise]);
+    const b = evaluateModifiers(grid, [evolved]);
+    expect(a.getVertexPosition(1)).not.toEqual(b.getVertexPosition(1));
+    expect(
+      (validateModifier({ ...noise, evolution: 4 }) as NoiseDisplaceModifier)
+        .evolution
+    ).toBe(4);
+    expect(
+      (validateModifier({
+        id: noise.id,
+        type: 'noise-displace',
+        enabled: true,
+        strength: 0.15,
+        frequency: 2,
+        seed: 1
+      }) as NoiseDisplaceModifier).evolution
+    ).toBe(0);
+  });
+
+  it('advances Wave displacement with time and changes only its displacement axis', () => {
+    const grid = createGridMesh(2, 2);
+    const wave: WaveModifier = {
+      ...(createModifier('wave') as WaveModifier),
+      axis: 'x',
+      direction: 'y',
+      amplitude: 0.5,
+      wavelength: 2,
+      speed: 1,
+      phase: 0.25,
+      falloff: 0
+    };
+    const first = evaluateModifiers(grid, [wave], { seconds: 0 });
+    const later = evaluateModifiers(grid, [wave], { seconds: 0.125 });
+    let changed = false;
+    for (let vertex = 0; vertex < grid.vertexCount; vertex += 1) {
+      const before = grid.getVertexPosition(vertex);
+      const atStart = first.getVertexPosition(vertex);
+      const after = later.getVertexPosition(vertex);
+      expect(atStart[0]).toBeCloseTo(before[0]);
+      expect(atStart[2]).toBeCloseTo(before[2]);
+      if (Math.abs(atStart[1] - after[1]) > 1e-6) changed = true;
+    }
+    expect(changed).toBe(true);
+    expect(first.vertexCount).toBe(grid.vertexCount);
+  });
+
+  it('weights Wave displacement from a still negative end toward its positive end', () => {
+    const grid = createGridMesh(2, 2);
+    const bounds = grid.getBounds();
+    const wave: WaveModifier = {
+      ...(createModifier('wave') as WaveModifier),
+      axis: 'x',
+      direction: 'y',
+      amplitude: 0.5,
+      wavelength: 2,
+      speed: 0,
+      phase: 0.25,
+      falloff: 1
+    };
+    const weighted = evaluateModifiers(grid, [wave]);
+    let rootMax = 0;
+    let tipMax = 0;
+    for (let vertex = 0; vertex < grid.vertexCount; vertex += 1) {
+      const before = grid.getVertexPosition(vertex);
+      const after = weighted.getVertexPosition(vertex);
+      const moved = Math.abs(after[1] - before[1]);
+      if (Math.abs(before[0] - bounds.min[0]) < 1e-6) {
+        rootMax = Math.max(rootMax, moved);
+      }
+      if (Math.abs(before[0] - bounds.max[0]) < 1e-6) {
+        tipMax = Math.max(tipMax, moved);
+      }
+    }
+    expect(rootMax).toBeLessThan(1e-6);
+    expect(tipMax).toBeGreaterThan(0.1);
   });
 
   it('welds nearby vertices into shared topology', () => {

@@ -71,16 +71,18 @@ upscale:      4× nearest
 - Nearest-neighbor or smooth upscaling
 - Render size is independent of viewport CSS size and device pixel ratio
 - Output can equal virtual resolution
-- Transparent PNG background, or the document Environment background (solid, gradient, or procedural PSX/N64 skybox)
+- Transparent PNG background, or the document Environment background (solid, gradient, or procedural skybox)
 - Shading: Lit with realtime shadows, Texture/baked, or Solid
 
 The background is part of the document Environment and is shared by the Light
 and Render workspaces. Solid and gradient backgrounds are screen-space; the
-skybox is a world-space, nearest-sampled 128×64 equirect map with five-bit
-colour quantization and procedural clouds. The viewport, render preview,
-ordinary clean renders, and ray-traced finals all use the same generated sky
-map. The ray-traced compositor samples that map per camera ray. The Transparent
-background render option still overrides the Environment for clean output.
+skybox is a world-space, linear-filtered 512×256 equirect map with mipmaps and
+procedural clouds. Sky style presets supply Clear day, Golden hour, Dusk, Night,
+and Overcast palettes; editing any sky color or Clouds shows Custom. Retro color
+depth and dithering are available through Render effects. The viewport, render preview, ordinary clean renders, and ray-traced
+finals all use the same generated sky map. The ray-traced compositor samples
+that map per camera ray. The Transparent background render option still
+overrides the Environment for clean output.
 
 ## 4. Still output
 

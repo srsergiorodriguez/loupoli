@@ -1,21 +1,26 @@
 import type { Vec3 } from '../geometry/HalfEdgeMesh';
 
 /** Pivot source shared by the gizmo and keyboard transforms. */
-export type TransformPivotMode = 'median' | 'origin';
+export type TransformPivotMode = 'median' | 'origin' | 'custom';
 
 /**
  * Resolve a local-space pivot from selected vertex positions.
  *
  * Median is the arithmetic mean of the unique selected vertices; origin keeps
- * the active object's local origin. Keeping this pure makes both transform
- * paths use exactly the same center.
+ * the active object's local origin; custom uses the explicitly provided
+ * node-local point. Keeping this pure makes both transform paths use exactly
+ * the same center.
  */
 export function transformPivot(
   positions: readonly Vec3[],
-  mode: TransformPivotMode
+  mode: TransformPivotMode,
+  customPivot: Vec3 | null = null
 ): Vec3 {
-  if (mode === 'origin' || positions.length === 0) {
+  if (positions.length === 0 || mode === 'origin') {
     return [0, 0, 0];
+  }
+  if (mode === 'custom' && customPivot) {
+    return [customPivot[0], customPivot[1], customPivot[2]];
   }
   let x = 0;
   let y = 0;

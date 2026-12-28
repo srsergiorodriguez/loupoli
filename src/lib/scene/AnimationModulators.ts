@@ -10,7 +10,12 @@ export type AnimationModulatorKind =
   | 'orbit';
 
 /** Document target types that can receive a modulator. */
-export type ModulatorTargetKind = 'node' | 'camera' | 'light';
+export type ModulatorTargetKind =
+  | 'node'
+  | 'camera'
+  | 'light'
+  | 'modifier'
+  | 'shape-key';
 
 /** Scalar/vector properties that modulators can drive. */
 export type ModulatorProperty =
@@ -18,7 +23,28 @@ export type ModulatorProperty =
   | 'rotation'
   | 'scale'
   | 'fov'
-  | 'intensity';
+  | 'intensity'
+  | 'strength'
+  | 'frequency'
+  | 'evolution'
+  | 'amount'
+  | 'thickness'
+  | 'weight'
+  | 'amplitude'
+  | 'wavelength'
+  | 'speed'
+  | 'phase'
+  | 'falloff';
+
+/** Display/editing unit for a modulated scalar property. */
+export type ModulatorPropertyUnit =
+  | 'length'
+  | 'angle'
+  | 'scale'
+  | 'frequency'
+  | 'cycles'
+  | 'weight'
+  | 'plain';
 
 /** Axis used for scalar modulation of a vector property. */
 export type ModulatorAxis = 'x' | 'y' | 'z';
@@ -38,6 +64,8 @@ export interface AnimationModulatorSnapshot {
   readonly kind: AnimationModulatorKind;
   readonly targetKind: ModulatorTargetKind;
   readonly targetId: string;
+  /** Modifier or shape-key id when the target is a node sub-object. */
+  readonly targetItemId: string;
   readonly property: ModulatorProperty;
   readonly axis: ModulatorAxis;
   readonly blend: ModulatorBlend;
@@ -119,6 +147,7 @@ export function createModulator(
     targetKind,
     targetId,
     property: kind === 'orbit' ? 'position' : 'position',
+    targetItemId: '',
     axis: 'z',
     blend: kind === 'orbit' ? 'replace' : 'add',
     enabled: true,
@@ -154,14 +183,28 @@ export function normalizeModulator(
       ? value.kind
       : 'lfo';
   const targetKind: ModulatorTargetKind =
-    value.targetKind === 'camera' || value.targetKind === 'light'
+    value.targetKind === 'camera' ||
+    value.targetKind === 'light' ||
+    value.targetKind === 'modifier' ||
+    value.targetKind === 'shape-key'
       ? value.targetKind
       : 'node';
   const property: ModulatorProperty =
     value.property === 'rotation' ||
     value.property === 'scale' ||
     value.property === 'fov' ||
-    value.property === 'intensity'
+    value.property === 'intensity' ||
+    value.property === 'strength' ||
+    value.property === 'frequency' ||
+    value.property === 'evolution' ||
+    value.property === 'amount' ||
+    value.property === 'thickness' ||
+    value.property === 'weight' ||
+    value.property === 'amplitude' ||
+    value.property === 'wavelength' ||
+    value.property === 'speed' ||
+    value.property === 'phase' ||
+    value.property === 'falloff'
       ? value.property
       : 'position';
   const axis: ModulatorAxis =
@@ -181,6 +224,8 @@ export function normalizeModulator(
     kind,
     targetKind,
     targetId: typeof value.targetId === 'string' ? value.targetId : '',
+    targetItemId:
+      typeof value.targetItemId === 'string' ? value.targetItemId : '',
     property,
     axis,
     blend: value.blend === 'replace' ? 'replace' : 'add',
@@ -390,4 +435,38 @@ export function applyLightModulators(
     }
   }
   return { position, direction, intensity };
+}
+
+/**
+ * Apply scalar modulators to one modifier field or shape-key weight.
+ *
+ * Targets are addressed by the owning node plus the modifier/shape-key id.
+ * Modulators are applied in clip order, matching transform modulators.
+ */
+export function applyScalarModulators(
+  base: number,
+  modulators: readonly AnimationModulatorSnapshot[],
+  targetKind: 'modifier' | 'shape-key',
+  targetId: string,
+  targetItemId: string,
+  property: ModulatorProperty,
+  context: ModulatorContext
+): number {
+  let value = base;
+  for (const modulator of modulators) {
+    if (
+      !modulator.enabled ||
+      modulator.kind === 'orbit' ||
+      modulator.targetKind !== targetKind ||
+      modulator.targetId !== targetId ||
+      modulator.targetItemId !== targetItemId ||
+      modulator.property !== property
+    ) {
+      continue;
+    }
+    const signal = modulator.offset + modulatorSignal(modulator, context) *
+      modulator.amplitude;
+    value = modulator.blend === 'replace' ? signal : value + signal;
+  }
+  return value;
 }

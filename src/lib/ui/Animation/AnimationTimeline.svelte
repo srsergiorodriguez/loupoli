@@ -12,6 +12,7 @@
   import { shortcut } from '../../input/shortcuts';
   import { formatAnimationDuration } from '../../animation/formatDuration';
   import type { AnimationTrackSummary } from '../../editor/types';
+  import type { AnimationModulatorSnapshot } from '../../scene/AnimationModulators';
 
   /** Animation transport and scrubbable keyframe lane. */
   interface Props {
@@ -64,17 +65,26 @@
           : 'Orbit';
   }
 
-  function modulatorTargetName(modulator: {
-    targetKind: string;
-    targetId: string;
-  }): string {
-    if (modulator.targetKind === 'camera') {
-      return snapshot.cameras.find((camera) => camera.id === modulator.targetId)?.name ?? 'Camera';
+  function modulatorTargetName(
+    modulator: AnimationModulatorSnapshot
+  ): string {
+    const target = snapshot.modulatorTargets.find(
+      (item) =>
+        item.kind === modulator.targetKind &&
+        item.targetId === modulator.targetId &&
+        item.targetItemId === modulator.targetItemId
+    );
+    if (!target) {
+      return 'Missing target';
     }
-    if (modulator.targetKind === 'light') {
-      return snapshot.lights.find((light) => light.id === modulator.targetId)?.name ?? 'Light';
-    }
-    return snapshot.nodes.find((node) => node.id === modulator.targetId)?.name ?? 'Object';
+    const label = target.label
+      .split(' · ')
+      .slice(1)
+      .join(' · ');
+    const property =
+      target.properties.find((item) => item.value === modulator.property)
+        ?.label ?? modulator.property;
+    return label ? `${label} · ${property}` : property;
   }
 
   const animationClips = $derived(snapshot.animationClips);

@@ -12,7 +12,6 @@ import {
   triangulatedFillBoundaryLoops,
   insetSelectedFace,
   insetSelectedFaces,
-  cutFacesByPlane,
   loopCutFromEdge,
   mergeSelectedVertices
 } from './topology';
@@ -573,17 +572,6 @@ describe('destructive element deletion', () => {
     expect(() => extrudeSelectedEdges(cube, [0], 0.25)).toThrow(
       /boundary edges/
     );
-  });
-
-  it('cuts a mesh with a plane and stays manifold', () => {
-    const cube = createCubeMesh(2);
-    const result = cutFacesByPlane(cube, [0, 0, 0], [1, 0, 0]);
-    result.validate();
-    expect(result.boundaryEdgeCount).toBe(0);
-    expect(result.faceCount).toBeGreaterThan(cube.faceCount);
-    expect(() =>
-      cutFacesByPlane(cube, [10, 0, 0], [1, 0, 0])
-    ).toThrow(/does not cross/);
   });
 
   it('insets one face into an inner face and ring', () => {

@@ -318,6 +318,14 @@ These are checked in development builds and in tests after every structural oper
 | Bevel | Chamfer for any number of interior manifold edges with arbitrary vertex valence; edge chamfers plus vertex-cap polygons. A single selected edge supports 1–16 Segments and a 0–1 Profile; other selections remain one segment. Surviving seams follow shortened edges, and a beveled seam propagates to both long chamfer boundaries. | Amount limits, connected/shared endpoints, open boundaries, and cap winding. Clamp Overlap and Loop Slide options are not implemented. |
 | Seam toggle | Flip an edge flag only. | No topology effect; still a command for undo and persistence. |
 
+Seam helpers read the active base mesh without mutating it. Boundary candidates
+are unseamed edges whose two adjacent faces are split by a selected UV face
+region; open boundaries are already chart boundaries. Angle candidates are
+unseamed, two-face edges whose Newell face normals bend by at least the chosen
+angle, optionally restricted to edges with both faces selected. Unseam all
+collects every set seam bit. Each helper commits one `SetEdgeSeamsCommand`, so
+an entire batch is one undo step and never changes UVs or topology.
+
 **Seam-retention invariant:** a topology operation must carry an existing seam to its coherent surviving or successor edge. Shortened edges keep their seam; split edges propagate it to descendants; removed edges propagate to all unambiguous successor boundaries (for example both long chamfer boundaries of a bevel). A rebuild must not silently clear seams globally. If no defensible successor exists, the operation must state that specific loss.
 
 Triangulation is a rendering concern:
@@ -409,6 +417,17 @@ shape-key mix → modifier 1 → modifier 2 → … → validate → triangulate
 - **Provenance:** each evaluated element may carry a `sourceVertex`/`sourceEdge`/`sourceFace` mapping back to the base. This is required for reliable selection when Mirror/Array instances are visible. When a pick lands on a duplicate, the editor operates on the source base element. If an operation cannot be mapped safely, the tool explains and refuses rather than editing the wrong vertex.
 - **Winding:** any reflection (mirror or negative array transform) reverses face winding. This is mandatory even if face normals are recomputed later, because the DCEL's next/twin relationships encode orientation.
 
+Animation modulators can address a stable `node.id / modifier.id / field`
+target in addition to transform, camera, and light properties. The runtime
+resolves these scalar targets into temporary per-modifier parameter overrides
+and replaces the node's base modifier inputs only for that evaluation; it never
+edits the saved modifier objects. Shape-key weight modulation joins the
+existing weight-track overrides in the same temporary map, clamped to 0–1.
+Wave uses the animation frame time passed through the evaluator context and
+changes its cache key with that time. Modifying a base field in Animate
+re-evaluates the pose so the base-plus-modulator result stays current. Apply
+modifier is blocked while a geometry-field modulator targets that object.
+
 ### Mirror seam specifics
 
 1. Reflect vertices and topology across the local axis.
@@ -442,9 +461,29 @@ is editor-only and is excluded from renders and interchange.
 
 ### Element transforms on modifier stacks
 
-Element transforms deliberately operate in **base space** and use the base
-selection median as the pivot. The evaluated result may contain multiple copies
-of every selected base element, and the selection overlays highlight all copies.
+Element transforms deliberately operate in **base space**. The active pivot is
+the base selection median, the object origin, or a session custom node-local
+point captured from selected vertices. The evaluated result may contain multiple
+copies of every selected base element, and the selection overlays highlight all
+copies.
+
+Proportional editing captures its weighted vertex set once at the start of an
+element gesture. Selected vertices have weight 1; other vertices within Radius
+use a smooth, linear, or sharp falloff based on world-space distance to the
+nearest selected vertex, or shortest edge-path distance when Connected only is
+enabled. Translation scales displacement by weight, while rotation and scale
+interpolate the per-vertex angle or factor. The selected and affected vertices
+commit together as one `TransformVerticesCommand`, so modifiers re-evaluate and
+Undo restores the whole falloff in one step. The radius ring is an editor-only
+overlay that stays visible while proportional editing is active for a
+selection, and it never enters renders or exports.
+
+Radius input from a scrubbable HUD chip, bracket keys, the modal wheel, or an
+Apple Pencil hover-pinch can change a modal gesture before commit. It restores
+the current weighted set to its captured start positions, rebuilds falloff from
+the stored selected vertices, and replays the same modal transform. Commit
+still produces one `TransformVerticesCommand`. When no adjustable proportional
+selection exists, Pencil-hover pinch keeps its normal camera-zoom behavior.
 
 An evaluated-copy pivot is not generally representable as one base-space
 transform: a rotation or scale around a copy's visible median would have to be
@@ -452,9 +491,9 @@ inverted through each modifier stage, and a cross-copy selection has no single
 base pivot. Moving the gizmo to an evaluated median would therefore make
 Translate look plausible while Rotate/Scale became misleading.
 
-Evaluation (2026-11-02): keep the base-space pivot and label it in the status
-hint. A future explicit active-copy mode could add per-copy mapping, but it
-needs a selected-copy identity and a defined cross-copy policy; it is not a
+Evaluation (2026-11-02): keep the selected base-space pivot and label it in the
+status hint. A future explicit active-copy mode could add per-copy mapping, but
+it needs a selected-copy identity and a defined cross-copy policy; it is not a
 local math fix.
 
 ---

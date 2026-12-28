@@ -15,7 +15,6 @@
     onFocusViewport();
     session.closeInspector();
     session.setLassoMode(false);
-    session.setCutMode(false);
     session.setTransformMode('select');
   }
 
@@ -24,21 +23,9 @@
     session.closeInspector();
     const next = !session.snapshot.lassoMode;
     if (next) {
-      session.setCutMode(false);
       session.setTransformMode('select');
     }
     session.setLassoMode(next);
-  }
-
-  function toggleCut(): void {
-    onFocusViewport();
-    session.closeInspector();
-    const next = !session.snapshot.cutMode;
-    if (next) {
-      session.setLassoMode(false);
-      session.setTransformMode('select');
-    }
-    session.setCutMode(next);
   }
 
   function chooseTransform(mode: TransformMode): void {
@@ -48,7 +35,6 @@
     onFocusViewport();
     session.closeInspector();
     session.setLassoMode(false);
-    session.setCutMode(false);
     session.setTransformMode(mode);
     session.setUvTransformMode(
       mode === 'translate' ? 'move' : mode === 'rotate' ? 'rotate' : 'scale'
@@ -68,13 +54,6 @@
       active={session.snapshot.lassoMode}
       onActivate={toggleLasso}
     />
-    {#if session.snapshot.workspace === 'model'}
-      <ToolButton
-        command="tool.cut"
-          active={session.snapshot.cutMode}
-        onActivate={toggleCut}
-      />
-    {/if}
   </div>
   {#if session.can('edit3d')}
     <span class="rail-divider" aria-hidden="true"></span>

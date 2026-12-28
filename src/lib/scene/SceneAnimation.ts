@@ -1553,7 +1553,10 @@ export class AnimationClip {
     }
     const modulators = this.modulators.filter(
       (modulator) =>
-        modulator.targetKind === 'node' && modulator.targetId === sourceNodeId
+        modulator.targetId === sourceNodeId &&
+        (modulator.targetKind === 'node' ||
+          modulator.targetKind === 'modifier' ||
+          modulator.targetKind === 'shape-key')
     );
     for (const modulator of modulators) {
       this.modulators.push({

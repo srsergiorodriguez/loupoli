@@ -28,9 +28,11 @@ import { emptyPaintSelectionStats } from '../paint/PaintSelection';
 import type {
   AnimationModulatorKind,
   AnimationModulatorSnapshot,
+  ModulatorProperty,
   ModulatorTargetKind
 } from '../scene/AnimationModulators';
 import { nativeMp4Available } from '../platform/nativeVideo';
+import type { TransformPivotMode } from './transformPivot';
 import {
   DEFAULT_PS1_AFFINE,
   DEFAULT_PS1_SNAP,
@@ -45,6 +47,8 @@ import {
   type AnimationKeyReference,
   type TransformOrientation,
   type MeshActionKind,
+  type SeamAngleScope,
+  type ProportionalFalloff,
   type ToastKind
 } from './types';
 
@@ -55,8 +59,6 @@ const INITIAL_SNAPSHOT: EditorSnapshot = {
   lassoMode: false,
   lassoPath: [],
   paintScreenSelectionPath: [],
-  cutMode: false,
-  cutLine: null,
   snapEnabled: false,
   geometrySnapEnabled: true,
   geometrySnapTarget: 'auto',
@@ -145,6 +147,11 @@ const INITIAL_SNAPSHOT: EditorSnapshot = {
   transformOrientation: 'global',
   transformValueSpace: 'local',
   transformPivotMode: 'median',
+  customTransformPivot: null,
+  proportionalEditing: false,
+  proportionalRadius: 0.5,
+  proportionalFalloff: 'smooth',
+  proportionalConnectedOnly: false,
   modalTransform: null,
   actionState: null,
   loopSlideAvailable: false,
@@ -245,6 +252,7 @@ const INITIAL_SNAPSHOT: EditorSnapshot = {
     keyCount: 0
   },
   animationModulators: [],
+  modulatorTargets: [],
   annotationMode: false,
   annotationCount: 0,
   animationInterpolation: 'linear',
@@ -377,10 +385,6 @@ export class EditorSession {
 
   setLassoMode(enabled: boolean): void {
     this.runtime?.setLassoMode(enabled);
-  }
-
-  setCutMode(enabled: boolean): void {
-    this.runtime?.setCutMode(enabled);
   }
 
   setProjectionMode(mode: 'perspective' | 'orthographic'): void {
@@ -1284,8 +1288,32 @@ export class EditorSession {
     this.runtime?.setTransformValueSpace(space);
   }
 
-  setTransformPivotMode(mode: 'median' | 'origin'): void {
+  setTransformPivotMode(mode: TransformPivotMode): void {
     this.runtime?.setTransformPivotMode(mode);
+  }
+
+  setCustomTransformPivotFromSelection(): void {
+    this.runtime?.setCustomTransformPivotFromSelection();
+  }
+
+  setCustomTransformPivot(pivot: [number, number, number]): void {
+    this.runtime?.setCustomTransformPivot(pivot);
+  }
+
+  setProportionalEditing(enabled: boolean): void {
+    this.runtime?.setProportionalEditing(enabled);
+  }
+
+  setProportionalRadius(radius: number): void {
+    this.runtime?.setProportionalRadius(radius);
+  }
+
+  setProportionalFalloff(falloff: ProportionalFalloff): void {
+    this.runtime?.setProportionalFalloff(falloff);
+  }
+
+  setProportionalConnectedOnly(enabled: boolean): void {
+    this.runtime?.setProportionalConnectedOnly(enabled);
   }
 
   orbitView(dx: number, dy: number): void {
@@ -1500,9 +1528,17 @@ export class EditorSession {
   addAnimationModulator(
     kind: AnimationModulatorKind,
     targetKind?: ModulatorTargetKind,
-    targetId?: string
+    targetId?: string,
+    targetItemId = '',
+    property?: ModulatorProperty
   ): void {
-    this.runtime?.addAnimationModulator(kind, targetKind, targetId);
+    this.runtime?.addAnimationModulator(
+      kind,
+      targetKind,
+      targetId,
+      targetItemId,
+      property
+    );
   }
 
   updateAnimationModulator(
@@ -1989,6 +2025,18 @@ export class EditorSession {
 
   clearAllSeams(): void {
     this.runtime?.clearAllSeams();
+  }
+
+  markFaceBoundarySeams(): void {
+    this.runtime?.markFaceBoundarySeams();
+  }
+
+  seamAnglePreview(angleDegrees: number, scope: SeamAngleScope): number {
+    return this.runtime?.seamAnglePreview(angleDegrees, scope) ?? 0;
+  }
+
+  markSeamsByAngle(angleDegrees: number, scope: SeamAngleScope): void {
+    this.runtime?.markSeamsByAngle(angleDegrees, scope);
   }
 
   armAction(kind: MeshActionKind): void {

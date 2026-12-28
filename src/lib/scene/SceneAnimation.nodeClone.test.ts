@@ -55,4 +55,38 @@ describe('AnimationClip.cloneNodeTracks', () => {
       )
     ).toBe(true);
   });
+
+  it('remaps modifier-field and shape-key modulators to the cloned node', () => {
+    const animation = new SceneAnimation();
+    const clip = animation.activeClip;
+    clip.modulators.push(
+      createModulator('lfo', 'modifier', 'source', {
+        targetItemId: 'modifier-1',
+        property: 'strength'
+      }),
+      createModulator('lfo', 'shape-key', 'source', {
+        targetItemId: 'shape-1',
+        property: 'weight'
+      })
+    );
+
+    animation.cloneNodeTracks('source', 'copy', false);
+
+    expect(
+      clip.modulators.some(
+        (modulator) =>
+          modulator.targetKind === 'modifier' &&
+          modulator.targetId === 'copy' &&
+          modulator.targetItemId === 'modifier-1'
+      )
+    ).toBe(true);
+    expect(
+      clip.modulators.some(
+        (modulator) =>
+          modulator.targetKind === 'shape-key' &&
+          modulator.targetId === 'copy' &&
+          modulator.targetItemId === 'shape-1'
+      )
+    ).toBe(true);
+  });
 });

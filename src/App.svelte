@@ -5,6 +5,7 @@
   import ShadingControl from './lib/ui/Chrome/ShadingControl.svelte';
   import SelectionModeControl from './lib/ui/Chrome/SelectionModeControl.svelte';
   import TransformHud from './lib/ui/Chrome/TransformHud.svelte';
+  import ProportionalRadiusChip from './lib/ui/Chrome/ProportionalRadiusChip.svelte';
   import ActionDock from './lib/ui/Chrome/ActionDock.svelte';
   import ActionHud from './lib/ui/Chrome/ActionHud.svelte';
   import OrientationGizmo from './lib/ui/Chrome/OrientationGizmo.svelte';
@@ -46,6 +47,13 @@
     session.snapshot.nodes.find(
       (node) => node.id === session.snapshot.activeNodeId
     )?.reference ?? null
+  );
+  const proportionalRadiusChipVisible = $derived(
+    !session.snapshot.paneMaximized &&
+      session.snapshot.proportionalEditing &&
+      session.snapshot.selectedElements.length > 0 &&
+      (session.snapshot.workspace === 'model' ||
+        session.snapshot.workspace === 'animation')
   );
   const activeSubdivisionLevel = $derived.by(() => {
     let level = 0;
@@ -336,7 +344,7 @@
       gizmo at their median; drag its axes with the Pencil, mouse, or touch. In Model the
       ActionDock exposes Extrude, Inset, Bevel, and Loop Cut. In UV it becomes a
       single Seam toggle action for selected edges. Secondary topology operations
-      live in Topology. Cut is available only in Model. Desktop G/R/S transforms selections or the active object. Use one finger to orbit, two fingers to pan and pinch,
+      live in Topology. Desktop G/R/S transforms selections or the active object. Use one finger to orbit, two fingers to pan and pinch,
       two-finger tap to undo, and three-finger tap to redo.
     </p>
     <canvas
@@ -476,16 +484,7 @@
         </div>
       {/if}
 
-      {#if session.snapshot.cutMode && session.snapshot.cutLine}
-        <svg class="lasso-overlay" aria-hidden="true">
-          <line
-            x1={session.snapshot.cutLine[0][0]}
-            y1={session.snapshot.cutLine[0][1]}
-            x2={session.snapshot.cutLine[1][0]}
-            y2={session.snapshot.cutLine[1][1]}
-          />
-        </svg>
-      {:else if session.snapshot.lassoMode && session.snapshot.lassoPath.length > 1}
+      {#if session.snapshot.lassoMode && session.snapshot.lassoPath.length > 1}
         <svg class="lasso-overlay" aria-hidden="true">
           <polygon
             points={session.snapshot.lassoPath
@@ -507,6 +506,9 @@
         modal={session.snapshot.modalTransform}
         lengthUnit={session.snapshot.lengthUnit}
       />
+      {#if proportionalRadiusChipVisible}
+        <ProportionalRadiusChip {session} />
+      {/if}
       {#if ((!session.snapshot.uvOpen &&
         session.snapshot.workspace === 'model') ||
         session.snapshot.workspace === 'uv') &&
@@ -698,13 +700,6 @@
     width: 100%;
     height: 100%;
     pointer-events: none;
-  }
-
-  .lasso-overlay line {
-    stroke: var(--accent-primary);
-    stroke-width: 1.5;
-    stroke-dasharray: 6 4;
-    vector-effect: non-scaling-stroke;
   }
 
   .lasso-overlay polygon {

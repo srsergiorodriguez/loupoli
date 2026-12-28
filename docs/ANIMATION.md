@@ -1,6 +1,6 @@
 # Animation workspace
 
-**Status:** Implemented. The Animation workspace has transform, shape-weight, mesh-motion, keyed deformation, texture, camera, and light tracks; keyframe insertion/deletion; linear/step interpolation; grouped scrubbable timeline; procedural modulators; and explicit scheduler-driven playback. Camera-targeted modulation is edited in Render → Camera animation.
+**Status:** Implemented. The Animation workspace has transform, shape-weight, mesh-motion, keyed deformation, texture, camera, and light tracks; keyframe insertion/deletion; linear/step interpolation; grouped scrubbable timeline; procedural modulators, including modifier-field and shape-key-weight geometry modulation; and explicit scheduler-driven playback. Camera-targeted modulation is edited in Render → Camera animation.
 
 ## Model
 
@@ -39,8 +39,10 @@ The `Animate` workspace is a 3D workspace with a bottom timeline.
 - **Clip** owns the active clip name, actions, start/end frame, and audio. Project timing is not clip data: **Playback** owns project FPS, the interpolation used for new keys, loop playback, and playback preferences.
 - **Keying** is the selected-lane and key context. It exposes Auto-key, the transform-channel keying set, Key at playhead, Delete key, selected-key interpolation, and Delete track. Without a selected lane it points to the Transform section's direct key control. A stale lane is cleared when the active target changes.
 - **Transform** exposes Key transform and Delete key beside the transform values, with the current key state and channel coverage for the playhead. It writes the active keying-set channels. Modeling-only Apply transforms and Set origin controls stay in Model.
+- **Mesh motion** and **Shape keys** pose editing use the same element transforms, including a session-only node-local **Custom** Transform pivot. Select one joint vertex and use **From selection**, then rotate or scale the limb. The pivot persists while editing across frames, is not saved in `.lpoli`, and does not affect the object origin or Mirror modifier.
+- **Transform → Proportional** also applies to Shape key and Mesh motion pose edits. Selected vertices move fully and nearby unselected vertices follow at the chosen falloff weight; the affected vertices stay unselected. A thick radius ring stays visible whenever proportional editing is on for the current selection.
 - **Shape keys**, **Mesh motion**, **Deformation**, and **Texture animation** are separate channel sections with their own key counts and key actions. Shape-weight key editing and interpolation use Keying.
-- **Modulators** owns object-targeted modulators. Camera-targeted modulators live in Render → Camera animation.
+- **Modulators** owns object-targeted modulators and geometry-field modulators. Camera-targeted modulators live in Render → Camera animation. The target list includes **Modifier** and **Shape key** entries; each field is evaluated as an ephemeral per-frame value on top of its base modifier or weight. Supported fields include Noise Displace Strength/Frequency/Evolution, Deform Amount, Solidify/Outline thickness, Wave Amplitude/Wavelength/Speed/Phase/Root falloff, and Shape key Weight. Modifier evaluation stays in stack order; Wave Speed also uses the playhead time directly, so a Wave animates without a modulator.
 - Keying is available in Animate, Render, and Light so pending camera and light lanes can be keyed where they are authored.
 - Animate always shows the timeline. Light and Render reset it to hidden on every entry; the top-bar **Timeline** toggle is the only way to reveal it, even when the scene or camera has animation. On compact layouts the Inspector stacks above the timeline instead of covering it.
 - Timeline:
@@ -93,3 +95,4 @@ The `Animate` workspace is a 3D workspace with a bottom timeline.
 - Material tracks are not implemented.
 - Transform keys support independent Position, Rotation, and Scale channels. Other track types remain whole-value tracks. Auto-key applies to transforms, cameras, and lights only.
 - Keyed deformation is included in the viewport, stills, frame sequences, video, and OBJ frame export. GLB export does not yet bake it into morph targets or glTF animation, so GLB keeps the rest mesh for keyed deformation.
+- Geometry-field and shape-weight modulators are ephemeral evaluation overrides: editing them is undoable in the document, but playback does not write the overridden values. GLB export does not yet sample procedural modifier geometry or shape-weight modulator output; use the viewport, stills, video, or OBJ frame export for those.

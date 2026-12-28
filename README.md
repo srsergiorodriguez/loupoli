@@ -134,19 +134,23 @@ See [docs/PWA.md](docs/PWA.md) for the full deployment and browser limitations.
 
 - **Mesh and modeling:** Z-up WebGL2 viewport, columnar half-edge DCEL with
   explicit boundaries, per-corner UVs, seams, materials, adaptive bilinear
-  quads, selection, transforms, topology tools, groups, and modifiers.
-- **UV and paint:** seam charts, LSCM unwrap, pinned unwrap, optional pixel-art cell packing, shared atlases,
+  quads, selection, transforms with median/origin/session-custom pivots,
+  proportional falloff with a scrubbable radius chip and modal wheel control,
+  topology tools, groups, and modifiers.
+- **UV and paint:** seam charts, boundary/angle seam helpers, one-step seam clearing, LSCM unwrap, pinned unwrap, optional pixel-art cell packing, shared atlases,
   layered textures, paint/eraser/shapes/gradient/fill, projection painting,
-  brush presets, pressure and tilt, a broad hardness range for very soft brushes, texture eyedropper, Pencil hover
+  brush presets, pressure and tilt, keyboard/hover-pinch size adjustment, size-chip scrubbing with hold acceleration, a broad hardness range for very soft brushes, texture eyedropper, Pencil hover
   and tilt-oriented cursors, adjustable hardness/smoothing/noise, and
   pressure-aware stamp size and spacing on a shared GPU coverage-mask stroke
   surface.
 - **Lighting:** directional and point lights, hard/soft shadows, per-corner AO
   preview, direct-light and AO texture baking, and bake-atlas preparation.
 - **Animation and render:** transform/shape-weight/texture/camera/light tracks,
-  multiple clips, mesh-motion poses, scene cameras, clip audio with waveform
+  multiple clips, mesh-motion poses, procedural geometry modulation of modifier
+  fields and Shape key weights, Wave deformation and evolving Noise Displace,
+  scene cameras, clip audio with waveform
   playback and WebM/MP4 muxing, clean still/frame/MP4 rendering, document
-  environment backgrounds (solid, gradient, or procedural PSX/N64 skybox), and
+  environment backgrounds (solid, gradient, or procedural skybox with style presets), and
   cancellable jobs.
 - **Persistence and interchange:** `.lpoli` v14 with binary texture, audio, and rigged-GLB chunks,
   IndexedDB autosave/recovery, shared OBJ/GLB export options, render-only skinned GLB assets, export-time texture atlases, evaluated animation, and native file I/O.
@@ -189,7 +193,7 @@ Key boundaries:
 Current checks:
 
 - `npm run check`: 0 errors, 0 warnings.
-- `npm test`: **596 tests across 111 files**.
+- `npm test`: **620 tests across 115 files**.
 - `npm run build`: passes.
 - `cargo test` in `src-tauri`: **9 passing tests**.
 - Signed iPad release installed and launched on an iPad Air with iPadOS 26.6.1.

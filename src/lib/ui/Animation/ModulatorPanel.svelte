@@ -5,9 +5,11 @@
     AnimationModulatorSnapshot,
     ModulatorAxis,
     ModulatorProperty,
+    ModulatorPropertyUnit,
     ModulatorTargetKind,
     ModulatorWaveform
   } from '../../scene/AnimationModulators';
+  import type { ModulatorTargetSummary } from '../../scene/modulationTargets';
   import CreateRow from '../Primitives/CreateRow.svelte';
   import IconButton from '../Primitives/IconButton.svelte';
   import NumberField from '../Primitives/NumberField.svelte';
@@ -64,35 +66,62 @@
         ? ' This panel targets cameras.'
         : scope === 'non-camera'
           ? ' Camera-targeted modulators live in Render → Camera animation.'
-          : ' Target an object, camera, or light.')
+        : ' Target an object, camera, light, modifier field, or shape key.')
   );
 
-  const targets = $derived.by(() => {
-    const snapshot = session.snapshot;
-    return [
-      ...snapshot.nodes.map((node) => ({
-        value: `node:${node.id}`,
-        label: `Object · ${node.name}`,
-        kind: 'node' as ModulatorTargetKind
-      })),
-      ...snapshot.cameras.map((camera) => ({
-        value: `camera:${camera.id}`,
-        label: `Camera · ${camera.name}`,
-        kind: 'camera' as ModulatorTargetKind
-      })),
-      ...snapshot.lights.map((light) => ({
-        value: `light:${light.id}`,
-        label: `Light · ${light.name}`,
-        kind: 'light' as ModulatorTargetKind
+  function targetKey(
+    target: Pick<
+      ModulatorTargetSummary,
+      'kind' | 'targetId' | 'targetItemId'
+    >
+  ): string {
+    return JSON.stringify([
+      target.kind,
+      target.targetId,
+      target.targetItemId
+    ]);
+  }
+
+  function parseTargetKey(
+    value: string
+  ): {
+    kind: ModulatorTargetKind;
+    targetId: string;
+    targetItemId: string;
+  } | null {
+    try {
+      const [kind, targetId, targetItemId] = JSON.parse(value) as [
+        ModulatorTargetKind,
+        string,
+        string
+      ];
+      if (
+        typeof kind === 'string' &&
+        typeof targetId === 'string' &&
+        typeof targetItemId === 'string'
+      ) {
+        return { kind, targetId, targetItemId };
+      }
+    } catch {
+      // Ignore stale UI option values.
+    }
+    return null;
+  }
+
+  const targets = $derived(
+    session.snapshot.modulatorTargets
+      .filter((target) =>
+        scope === 'camera'
+          ? target.kind === 'camera'
+          : scope === 'non-camera'
+            ? target.kind !== 'camera'
+            : true
+      )
+      .map((target) => ({
+        ...target,
+        value: targetKey(target)
       }))
-    ].filter((target) =>
-      scope === 'camera'
-        ? target.kind === 'camera'
-        : scope === 'non-camera'
-          ? target.kind !== 'camera'
-          : true
-    );
-  });
+  );
   const modulators = $derived(
     session.snapshot.animationModulators.filter((modulator) =>
       scope === 'camera'
@@ -116,13 +145,24 @@
   }
 
   function targetValue(modulator: AnimationModulatorSnapshot): string {
-    return `${modulator.targetKind}:${modulator.targetId}`;
+    return targetKey({
+      kind: modulator.targetKind,
+      targetId: modulator.targetId,
+      targetItemId: modulator.targetItemId
+    });
   }
 
   function targetLabel(modulator: AnimationModulatorSnapshot): string {
     return (
-      targets.find((target) => target.value === targetValue(modulator))?.label ??
+      targets.find((target) => target.value === targetValue(modulator))
+        ?.label ??
       'Missing target'
+    );
+  }
+
+  function targetFor(modulator: AnimationModulatorSnapshot) {
+    return targets.find(
+      (target) => target.value === targetValue(modulator)
     );
   }
 
@@ -132,64 +172,76 @@
       : targets;
   }
 
-  function propertyOptions(targetKind: ModulatorTargetKind) {
-    if (targetKind === 'camera') {
-      return [
-        { value: 'position', label: 'Position' },
-        { value: 'fov', label: 'Field of view' }
-      ];
-    }
-    if (targetKind === 'light') {
-      return [
-        { value: 'position', label: 'Position' },
-        { value: 'intensity', label: 'Intensity' }
-      ];
-    }
-    return [
-      { value: 'position', label: 'Position' },
-      { value: 'rotation', label: 'Rotation' },
-      { value: 'scale', label: 'Scale' }
-    ];
+  function propertyOptions(modulator: AnimationModulatorSnapshot) {
+    return targetFor(modulator)?.properties ?? [];
   }
 
   function isVectorProperty(property: ModulatorProperty): boolean {
     return property === 'position' || property === 'rotation' || property === 'scale';
   }
 
+  function propertyUnit(
+    modulator: AnimationModulatorSnapshot
+  ): ModulatorPropertyUnit {
+    return (
+      targetFor(modulator)?.properties.find(
+        (option) => option.value === modulator.property
+      )?.unit ??
+      (modulator.property === 'position'
+        ? 'length'
+        : modulator.property === 'rotation' || modulator.property === 'fov'
+          ? 'angle'
+          : modulator.property === 'scale'
+            ? 'scale'
+            : 'plain')
+    );
+  }
+
   /** Whether modulator amplitude/offset values are scene lengths. */
   function isLengthProperty(modulator: AnimationModulatorSnapshot): boolean {
-    return modulator.property === 'position';
+    return propertyUnit(modulator) === 'length';
   }
 
   function amplitudeLabel(modulator: AnimationModulatorSnapshot): string {
-    if (modulator.property === 'rotation' || modulator.property === 'fov') {
-      return 'Amplitude (°)';
-    }
-    if (modulator.property === 'scale') {
-      return 'Amplitude (×)';
-    }
-    return isLengthProperty(modulator) ? 'Amplitude' : 'Amplitude';
+    const unit = propertyUnit(modulator);
+    if (unit === 'angle') return 'Amplitude (°)';
+    if (unit === 'scale') return 'Amplitude (×)';
+    if (unit === 'frequency') return 'Amplitude (Hz)';
+    if (unit === 'cycles') return 'Amplitude (cycles)';
+    if (unit === 'weight') return 'Amplitude (weight)';
+    return 'Amplitude';
   }
 
   function offsetLabel(modulator: AnimationModulatorSnapshot): string {
-    if (modulator.property === 'rotation' || modulator.property === 'fov') {
-      return 'Offset (°)';
-    }
+    const unit = propertyUnit(modulator);
+    if (unit === 'angle') return 'Offset (°)';
+    if (unit === 'scale') return 'Offset (×)';
+    if (unit === 'frequency') return 'Offset (Hz)';
+    if (unit === 'cycles') return 'Offset (cycles)';
+    if (unit === 'weight') return 'Offset (weight)';
     return 'Offset';
   }
 
   function addModulator(): void {
     const target =
       targets.find(
-        (item) => item.value.split(':').slice(1).join(':') === targetId
-      ) ?? targets[0];
+        (item) =>
+          item.targetId === targetId &&
+          (item.kind === 'node' ||
+            item.kind === 'camera' ||
+            item.kind === 'light')
+      ) ??
+      targets.find((item) => item.targetId === targetId) ??
+      targets[0];
     if (!target) {
       return;
     }
     session.addAnimationModulator(
       modulatorKind,
       target.kind,
-      target.value.split(':').slice(1).join(':')
+      target.targetId,
+      target.targetItemId,
+      target.properties[0]?.value
     );
   }
 
@@ -197,19 +249,25 @@
     modulator: AnimationModulatorSnapshot,
     value: string
   ): void {
-    const [kind, ...rest] = value.split(':');
-    const targetKind = kind as ModulatorTargetKind;
-    const targetId = rest.join(':');
+    const parsed = parseTargetKey(value);
+    if (!parsed) {
+      return;
+    }
+    const { kind: targetKind, targetId, targetItemId } = parsed;
     if (targetKind === 'camera' && scope === 'camera') {
       session.selectCamera(targetId);
     }
-    const allowed = propertyOptions(targetKind).map((option) => option.value);
+    const nextTarget = targets.find((target) => target.value === value);
+    const allowed = (nextTarget?.properties ?? []).map(
+      (option) => option.value
+    );
     session.updateAnimationModulator(modulator.id, {
       targetKind,
       targetId,
+      targetItemId,
       property: allowed.includes(modulator.property)
         ? modulator.property
-        : 'position'
+        : (allowed[0] ?? 'position')
     });
   }
 
@@ -311,7 +369,7 @@
                         property: event.currentTarget.value as ModulatorProperty
                       })}
                   >
-                    {#each propertyOptions(modulator.targetKind) as property (property.value)}
+                    {#each propertyOptions(modulator) as property (property.value)}
                       <option value={property.value}>{property.label}</option>
                     {/each}
                   </select>

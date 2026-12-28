@@ -19,6 +19,7 @@
     resolutionPresetById,
     resolutionPresetValue
   } from '../../render/renderPresets';
+  import { SKYBOX_PRESETS, skyboxPresetFor } from '../../render/background';
   import ColorField from '../Primitives/ColorField.svelte';
   import ActionButton from '../Primitives/ActionButton.svelte';
   import ActionRow from '../Primitives/ActionRow.svelte';
@@ -42,6 +43,8 @@
   } from './inspectorLayout';
   import InspectorSection from './InspectorSection.svelte';
   import type { EditorSession } from '../../editor/EditorSession.svelte';
+  import type { TransformPivotMode } from '../../editor/transformPivot';
+  import type { ProportionalFalloff } from '../../editor/types';
   import { formatAnimationDuration } from '../../animation/formatDuration';
   import {
     TRANSFORM_CHANNELS,
@@ -113,6 +116,13 @@
     session.snapshot.transformOrientation
   );
   const transformPivotMode = $derived(session.snapshot.transformPivotMode);
+  const customTransformPivot = $derived(
+    session.snapshot.customTransformPivot
+  );
+  const proportionalEditing = $derived(session.snapshot.proportionalEditing);
+  const proportionalFalloff = $derived(
+    session.snapshot.proportionalFalloff
+  );
   const useGlobalOrientation = $derived(
     transformValueSpace === 'global' && session.snapshot.activeGroupId === null
   );
@@ -707,6 +717,28 @@
       id: 'origin',
       label: 'Object',
       title: 'Transform around the active object origin'
+    },
+    {
+      id: 'custom',
+      label: 'Custom',
+      title: 'Transform around a session custom pivot'
+    }
+  ] as const;
+  const proportionalFalloffOptions = [
+    {
+      id: 'smooth',
+      label: 'Smooth',
+      title: 'Soft ease from full influence to none'
+    },
+    {
+      id: 'linear',
+      label: 'Linear',
+      title: 'Straight linear falloff'
+    },
+    {
+      id: 'sharp',
+      label: 'Sharp',
+      title: 'Fast falloff near the selected vertices'
     }
   ] as const;
 
@@ -1364,7 +1396,13 @@
       | 'amount'
       | 'strength'
       | 'frequency'
+      | 'evolution'
       | 'seed'
+      | 'amplitude'
+      | 'wavelength'
+      | 'speed'
+      | 'phase'
+      | 'falloff'
       | 'threshold'
       | 'mergeThreshold'
       | 'thickness'
@@ -2863,7 +2901,7 @@
         ? 'Solid background'
         : session.snapshot.background.mode === 'gradient'
           ? 'Gradient background'
-          : 'PSX/N64 skybox'}
+          : 'Skybox'}
       open={sections.environment}
       onToggle={(open) => setSection('environment', open)}
     >
@@ -2874,7 +2912,7 @@
           options={[
             { value: 'solid', label: 'Solid' },
             { value: 'gradient', label: 'Gradient' },
-            { value: 'skybox', label: 'PSX/N64 skybox' }
+            { value: 'skybox', label: 'Skybox' }
           ]}
           onChange={(value) =>
             session.setBackground({
@@ -2901,6 +2939,21 @@
               session.setBackground({ gradientBottom: value })}
           />
         {:else}
+          <SelectField
+            label="Sky style"
+            value={skyboxPresetFor(session.snapshot.background)}
+            options={[
+              ...SKYBOX_PRESETS.map((preset) => ({
+                value: preset.id,
+                label: preset.label
+              })),
+              { value: 'custom', label: 'Custom' }
+            ]}
+            onChange={(value) => {
+              const preset = SKYBOX_PRESETS.find((item) => item.id === value);
+              if (preset) session.setBackground(preset.values);
+            }}
+          />
           <ColorField
             label="Sky top"
             value={session.snapshot.background.skyTop}
@@ -2928,7 +2981,7 @@
               session.setBackground({ cloudCoverage: value })}
           />
           <p class="texture-note">
-            Low-resolution, nearest-sampled sky with PSX-style color banding.
+            Styles set the sky colors and cloud cover. Use Color depth or Dither in Render effects for a retro look.
           </p>
         {/if}
         <Switch
@@ -3755,8 +3808,83 @@
                   value={transformPivotMode}
                   variant="workspace"
                   onSelect={(id) =>
-                    session.setTransformPivotMode(id === 'origin' ? 'origin' : 'median')}
+                    session.setTransformPivotMode(id as TransformPivotMode)}
                 />
+              </div>
+              {#if transformPivotMode === 'custom'}
+                <div class="custom-pivot-block">
+                  {#if customTransformPivot}
+                    <Vector3LengthField
+                      label="Custom pivot"
+                      values={customTransformPivot}
+                      {lengthUnit}
+                      stepMeters={0.01}
+                      onCommit={(value) =>
+                        session.setCustomTransformPivot(value)}
+                    />
+                  {:else}
+                    <p class="hint">
+                      No custom pivot is set for this object. Select a vertex, then
+                      use From selection; transforms use the selection median
+                      until a point is stored.
+                    </p>
+                  {/if}
+                  <ActionRow>
+                    <ActionButton
+                      label="From selection"
+                      onActivate={() =>
+                        session.setCustomTransformPivotFromSelection()}
+                    />
+                  </ActionRow>
+                  <p class="hint">
+                    Node-local point. Select one vertex for an exact joint, then
+                    rotate or scale the limb around it.
+                  </p>
+                </div>
+              {/if}
+              <div class="proportional-block">
+                <Switch
+                  label="Proportional"
+                  description="Unselected vertices within the radius follow the transform."
+                  checked={proportionalEditing}
+                  onChange={(value) => session.setProportionalEditing(value)}
+                />
+                {#if proportionalEditing}
+                  <div class="space-row">
+                    <span class="space-label">Radius</span>
+                    <LengthField
+                      label="Proportional radius"
+                      value={session.snapshot.proportionalRadius}
+                      {lengthUnit}
+                      stepMeters={0.05}
+                      min={0.001}
+                      max={1000}
+                      framed
+                      onCommit={(value) =>
+                        session.setProportionalRadius(value)}
+                    />
+                  </div>
+                  <div class="space-row">
+                    <span class="space-label">Falloff</span>
+                    <SegmentedControl
+                      label="Proportional falloff"
+                      options={proportionalFalloffOptions}
+                      value={proportionalFalloff}
+                      variant="workspace"
+                      onSelect={(id) =>
+                        session.setProportionalFalloff(
+                          id as ProportionalFalloff
+                        )}
+                    />
+                  </div>
+                  <Switch
+                    label="Connected only"
+                    description="Follow mesh edges; nearby disconnected parts stay still."
+                    checked={session.snapshot.proportionalConnectedOnly}
+                    onChange={(value) =>
+                      session.setProportionalConnectedOnly(value)}
+                  />
+                {/if}
               </div>
             {/if}
           </div>
@@ -4125,10 +4253,137 @@
                         />
                       </label>
                       <label class="modifier-field">
+                        <span>Evolution</span>
+                        <NumberField
+                          value={modifier.evolution}
+                          label="Noise displacement evolution"
+                          step={0.05}
+                          precision={2}
+                          min={-10000}
+                          max={10000}
+                          framed
+                          onCommit={(value) =>
+                            updateModifierNumber(modifier.id, 'evolution', value)}
+                        />
+                      </label>
+                      <label class="modifier-field">
                         <span>Seed</span>
                         <NumberField
                           value={modifier.seed}
                           label="Noise displacement seed"
+                          step={1}
+                          precision={0}
+                          framed
+                          onCommit={(value) =>
+                            updateModifierNumber(modifier.id, 'seed', value)}
+                        />
+                      </label>
+                    {:else if modifier.type === 'wave'}
+                      <label class="modifier-field">
+                        <span>Along axis</span>
+                        <select
+                          value={modifier.axis}
+                          aria-label="Wave travel axis"
+                          onchange={(event) =>
+                            updateModifierAxis(modifier.id, event)}
+                        >
+                          <option value="x">X</option>
+                          <option value="y">Y</option>
+                          <option value="z">Z</option>
+                        </select>
+                      </label>
+                      <label class="modifier-field">
+                        <span>Displace axis</span>
+                        <select
+                          value={modifier.direction}
+                          aria-label="Wave displacement axis"
+                          onchange={(event) =>
+                            session.updateModifier(modifier.id, {
+                              direction: event.currentTarget.value as ModifierAxis
+                            })}
+                        >
+                          <option value="x">X</option>
+                          <option value="y">Y</option>
+                          <option value="z">Z</option>
+                        </select>
+                      </label>
+                      <label class="modifier-field">
+                        <span>Amplitude</span>
+                        <LengthField
+                          value={modifier.amplitude}
+                          label="Wave amplitude"
+                          {lengthUnit}
+                          stepMeters={0.01}
+                          min={-100}
+                          max={100}
+                          framed
+                          onCommit={(value) =>
+                            updateModifierNumber(modifier.id, 'amplitude', value)}
+                        />
+                      </label>
+                      <label class="modifier-field">
+                        <span>Wavelength</span>
+                        <LengthField
+                          value={modifier.wavelength}
+                          label="Wave wavelength"
+                          {lengthUnit}
+                          stepMeters={0.05}
+                          min={0.001}
+                          max={1000}
+                          framed
+                          onCommit={(value) =>
+                            updateModifierNumber(modifier.id, 'wavelength', value)}
+                        />
+                      </label>
+                      <label class="modifier-field">
+                        <span>Speed</span>
+                        <NumberField
+                          value={modifier.speed}
+                          label="Wave speed"
+                          step={0.05}
+                          precision={2}
+                          min={-100}
+                          max={100}
+                          unit="Hz"
+                          framed
+                          onCommit={(value) =>
+                            updateModifierNumber(modifier.id, 'speed', value)}
+                        />
+                      </label>
+                      <label class="modifier-field">
+                        <span>Phase</span>
+                        <NumberField
+                          value={modifier.phase}
+                          label="Wave phase"
+                          step={0.05}
+                          precision={2}
+                          min={-10000}
+                          max={10000}
+                          unit="cycles"
+                          framed
+                          onCommit={(value) =>
+                            updateModifierNumber(modifier.id, 'phase', value)}
+                        />
+                      </label>
+                      <label class="modifier-field">
+                        <span>Root falloff</span>
+                        <NumberField
+                          value={modifier.falloff}
+                          label="Wave root falloff"
+                          step={0.05}
+                          precision={2}
+                          min={0}
+                          max={1}
+                          framed
+                          onCommit={(value) =>
+                            updateModifierNumber(modifier.id, 'falloff', value)}
+                        />
+                      </label>
+                      <label class="modifier-field">
+                        <span>Seed</span>
+                        <NumberField
+                          value={modifier.seed}
+                          label="Wave seed"
                           step={1}
                           precision={0}
                           framed
@@ -4897,6 +5152,18 @@
 
   .space-row :global(.segmented) {
     justify-self: end;
+  }
+
+  .custom-pivot-block {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+
+  .proportional-block {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
   }
 
   .brush-body {

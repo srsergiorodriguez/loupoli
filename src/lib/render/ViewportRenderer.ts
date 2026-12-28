@@ -20,7 +20,6 @@ import {
   Matrix4,
   Mesh,
   MeshBasicMaterial,
-  NearestFilter,
   Object3D,
   PCFShadowMap,
   OrthographicCamera,
@@ -35,6 +34,7 @@ import {
   Scene,
   SRGBColorSpace,
   LinearFilter,
+  LinearMipmapLinearFilter,
   RepeatWrapping,
   Texture,
   type Ray,
@@ -90,6 +90,8 @@ import type { OutlineModifier } from '../geometry/modifiers';
 import { LightGizmos } from './LightGizmos';
 import { CameraGizmos } from './CameraGizmos';
 import { CameraOrbitGizmo, type CameraOrbitGuide } from './CameraOrbitGizmo';
+import { TransformPivotMarker } from './TransformPivotMarker';
+import { ProportionalRadiusGizmo } from './ProportionalRadiusGizmo';
 import { SubdivisionGhostView } from './SubdivisionGhostView';
 import { ambientVisibility, bakeNormalSign } from '../lighting/bake';
 import {
@@ -205,6 +207,8 @@ export class ViewportRenderer {
   private readonly lightGizmos = new LightGizmos();
   private readonly cameraGizmos = new CameraGizmos();
   private readonly cameraOrbitGizmo = new CameraOrbitGizmo();
+  private readonly transformPivotMarker: TransformPivotMarker;
+  private readonly proportionalRadiusGizmo: ProportionalRadiusGizmo;
   private readonly annotations: AnnotationOverlay;
 
   private readonly snapMarkerGeometry = new BufferGeometry();
@@ -297,6 +301,10 @@ export class ViewportRenderer {
     options: ViewportRendererOptions = {}
   ) {
     this.canvas = canvas;
+    this.transformPivotMarker = new TransformPivotMarker(theme.accent.color);
+    this.proportionalRadiusGizmo = new ProportionalRadiusGizmo(
+      theme.accent.color
+    );
     this.onViewChanged = options.onViewChanged ?? null;
 
     const contextAttributes: WebGLContextAttributes = {
@@ -517,6 +525,8 @@ export class ViewportRenderer {
     this.scene.add(this.lightGizmos.group);
     this.scene.add(this.cameraGizmos.group);
     this.scene.add(this.cameraOrbitGizmo.group);
+    this.scene.add(this.transformPivotMarker.group);
+    this.scene.add(this.proportionalRadiusGizmo.group);
 
     this.snapMarkerGeometry.setAttribute(
       'position',
@@ -1390,6 +1400,18 @@ export class ViewportRenderer {
     this.schedule();
   }
 
+  /** Show or hide the session custom transform pivot marker. */
+  setCustomTransformPivotMarker(point: Vector3 | null): void {
+    this.transformPivotMarker.sync(point);
+    this.schedule();
+  }
+
+  /** Show or hide the proportional editing radius guide. */
+  setProportionalGuide(center: Vector3 | null, radius = 0): void {
+    this.proportionalRadiusGizmo.sync(center, radius);
+    this.schedule();
+  }
+
   /**
    * Render one clean frame to a virtual-resolution image.
    *
@@ -1415,6 +1437,8 @@ export class ViewportRenderer {
     const previousLights = this.lightGizmos.group.visible;
     const previousCameras = this.cameraGizmos.group.visible;
     const previousOrbit = this.cameraOrbitGizmo.group.visible;
+    const previousTransformPivot = this.transformPivotMarker.group.visible;
+    const previousProportionalGuide = this.proportionalRadiusGizmo.group.visible;
     const previousAnnotations = this.annotations.group.visible;
     const previousSnapMarker = this.snapMarker.visible;
     const previousPrimitivePreview = this.primitivePreviewGroup.visible;
@@ -1442,6 +1466,8 @@ export class ViewportRenderer {
     this.lightGizmos.group.visible = false;
     this.cameraGizmos.group.visible = false;
     this.cameraOrbitGizmo.group.visible = false;
+    this.transformPivotMarker.group.visible = false;
+    this.proportionalRadiusGizmo.group.visible = false;
     this.annotations.group.visible = false;
     this.snapMarker.visible = false;
     this.primitivePreviewGroup.visible = false;
@@ -1535,6 +1561,8 @@ export class ViewportRenderer {
       this.lightGizmos.group.visible = previousLights;
       this.cameraGizmos.group.visible = previousCameras;
       this.cameraOrbitGizmo.group.visible = previousOrbit;
+      this.transformPivotMarker.group.visible = previousTransformPivot;
+      this.proportionalRadiusGizmo.group.visible = previousProportionalGuide;
       this.annotations.group.visible = previousAnnotations;
       this.snapMarker.visible = previousSnapMarker;
       this.primitivePreviewGroup.visible = previousPrimitivePreview;
@@ -2017,8 +2045,8 @@ export class ViewportRenderer {
    * Apply the document background to the interactive scene.
    *
    * Solid backgrounds use a Color; gradients use a screen-space CanvasTexture;
-   * skyboxes use a tiny nearest-filtered equirectangular CanvasTexture which
-   * Three.js converts to a cube map for world-space projection.
+   * skyboxes use a linear-filtered, mipmapped equirectangular CanvasTexture
+   * which Three.js converts to a cube map for world-space projection.
    */
   setEnvironmentBackground(background: SceneBackground): void {
     const key = sceneBackgroundKey(background);
@@ -2068,9 +2096,9 @@ export class ViewportRenderer {
         texture.mapping = EquirectangularReflectionMapping;
         texture.wrapS = RepeatWrapping;
         texture.wrapT = ClampToEdgeWrapping;
-        texture.minFilter = NearestFilter;
-        texture.magFilter = NearestFilter;
-        texture.generateMipmaps = false;
+        texture.minFilter = LinearMipmapLinearFilter;
+        texture.magFilter = LinearFilter;
+        texture.generateMipmaps = true;
         texture.colorSpace = SRGBColorSpace;
         texture.needsUpdate = true;
         next = texture;
@@ -3179,6 +3207,8 @@ export class ViewportRenderer {
     this.frontWireBatch.dispose();
     disposeViewportMaterials(this.materials);
     this.cameraOrbitGizmo.dispose();
+    this.transformPivotMarker.dispose();
+    this.proportionalRadiusGizmo.dispose();
     this.environmentBackgroundTexture?.dispose();
     this.environmentBackgroundTexture = null;
 
@@ -3577,6 +3607,9 @@ export class ViewportRenderer {
     }
     this.updateFrontWireOverlay();
     this.primeShadowMaps();
+    this.proportionalRadiusGizmo.faceCamera(
+      this.cameraRig.camera.quaternion
+    );
     this.renderer.render(this.scene, this.cameraRig.camera);
     this.completeShadowMaps();
     this.renderCount += 1;
@@ -3633,6 +3666,7 @@ export class ViewportRenderer {
     this.pixelRatio = Math.min(window.devicePixelRatio || 1, cap);
     this.viewportCssWidth = width;
     this.viewportCssHeight = height;
+    this.proportionalRadiusGizmo.setResolution(width, height);
     for (const view of this.nodeViews.values()) {
       view.setOutlineResolution(width, height);
     }
@@ -3656,6 +3690,9 @@ export class ViewportRenderer {
     this.updateAmbientOcclusionPreview();
     this.updateFrontWireOverlay();
     this.primeShadowMaps();
+    this.proportionalRadiusGizmo.faceCamera(
+      this.cameraRig.camera.quaternion
+    );
     this.renderer.render(this.scene, this.cameraRig.camera);
     this.completeShadowMaps();
     this.renderCount += 1;

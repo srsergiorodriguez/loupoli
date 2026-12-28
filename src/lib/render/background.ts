@@ -1,10 +1,10 @@
 /**
  * Document-level world background.
  *
- * Solid and gradient backgrounds are screen-space. A skybox is a low-resolution,
- * nearest-sampled environment projected from the view direction. The generator
- * below deliberately quantizes sky pixels to five bits per channel to keep the
- * result in a simple PSX/N64-style palette.
+ * Solid and gradient backgrounds are screen-space. A skybox is a procedural
+ * world-space environment projected from the view direction. The generated
+ * image is linear-filtered; retro color depth and dithering remain Render
+ * effects.
  */
 
 /** Supported document background modes. */
@@ -26,21 +26,91 @@ export interface SceneBackground {
   readonly cloudCoverage: number;
 }
 
+/** Values controlled by the sky style selector. */
+type SkyStyleValues = Pick<
+  SceneBackground,
+  'skyTop' | 'skyHorizon' | 'skyGround' | 'cloudCoverage'
+>;
+
+/** One named palette for the procedural sky. */
+export interface SkyboxPreset {
+  readonly id: string;
+  readonly label: string;
+  readonly values: SkyStyleValues;
+}
+
+/**
+ * Curated sky palettes. Selecting one fills the existing sky fields; editing
+ * any of those fields makes the current sky Custom.
+ */
+export const SKYBOX_PRESETS = [
+  {
+    id: 'clear-day',
+    label: 'Clear day',
+    values: {
+      skyTop: '#6ba8df',
+      skyHorizon: '#e8f0ee',
+      skyGround: '#9fc2a5',
+      cloudCoverage: 0.35
+    }
+  },
+  {
+    id: 'golden-hour',
+    label: 'Golden hour',
+    values: {
+      skyTop: '#3f6b9e',
+      skyHorizon: '#f2b374',
+      skyGround: '#786b58',
+      cloudCoverage: 0.3
+    }
+  },
+  {
+    id: 'dusk',
+    label: 'Dusk',
+    values: {
+      skyTop: '#24294f',
+      skyHorizon: '#cf6f70',
+      skyGround: '#35303d',
+      cloudCoverage: 0.24
+    }
+  },
+  {
+    id: 'night',
+    label: 'Night',
+    values: {
+      skyTop: '#070b1a',
+      skyHorizon: '#1c2a44',
+      skyGround: '#0a1018',
+      cloudCoverage: 0.12
+    }
+  },
+  {
+    id: 'overcast',
+    label: 'Overcast',
+    values: {
+      skyTop: '#738597',
+      skyHorizon: '#c9d2d8',
+      skyGround: '#7d8786',
+      cloudCoverage: 0.78
+    }
+  }
+] as const satisfies readonly SkyboxPreset[];
+
+/** Stable ids for the built-in sky palettes. */
+export type SkyboxPresetId = (typeof SKYBOX_PRESETS)[number]['id'];
+
 /** Default environment preserves the existing dark canvas. */
 export const DEFAULT_SCENE_BACKGROUND: SceneBackground = {
   mode: 'solid',
   solid: '#121214',
   gradientTop: '#304b67',
   gradientBottom: '#121214',
-  skyTop: '#6ba8df',
-  skyHorizon: '#e8f0ee',
-  skyGround: '#9fc2a5',
-  cloudCoverage: 0.35
+  ...SKYBOX_PRESETS[0].values
 };
 
-/** Fixed equirectangular sky resolution; small on purpose. */
-export const SKYBOX_TEXTURE_WIDTH = 128;
-export const SKYBOX_TEXTURE_HEIGHT = 64;
+/** Equirectangular sky resolution, generated once per background change. */
+export const SKYBOX_TEXTURE_WIDTH = 512;
+export const SKYBOX_TEXTURE_HEIGHT = 256;
 
 const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
 const BACKGROUND_MODES: readonly SceneBackgroundMode[] = [
@@ -155,6 +225,20 @@ export function sceneBackgroundKey(background: SceneBackground): string {
   ].join('|');
 }
 
+/** Identify the built-in sky palette matching the current sky fields. */
+export function skyboxPresetFor(
+  background: SceneBackground
+): SkyboxPresetId | 'custom' {
+  const preset = SKYBOX_PRESETS.find(
+    ({ values }) =>
+      values.skyTop === background.skyTop &&
+      values.skyHorizon === background.skyHorizon &&
+      values.skyGround === background.skyGround &&
+      values.cloudCoverage === background.cloudCoverage
+  );
+  return preset?.id ?? 'custom';
+}
+
 /** Parse a six-digit hex color into sRGB bytes. */
 export function hexToRgbBytes(value: string): [number, number, number] {
   return [
@@ -229,12 +313,6 @@ function seededRandom(seed: number): () => number {
   };
 }
 
-function quantizePsxChannel(value: number): number {
-  // 5 bits per channel, with no dithering: deliberately a small, banded palette.
-  const levels = 31;
-  return Math.round(Math.round((value / 255) * levels) / levels * 255);
-}
-
 function wrapDeltaU(a: number, b: number): number {
   let delta = Math.abs(a - b);
   if (delta > 0.5) {
@@ -278,7 +356,7 @@ function buildClouds(
 }
 
 /**
- * Build the low-resolution equirectangular sky used by the viewport and final
+ * Build the procedural equirectangular sky used by the viewport and final
  * renders. Top row is the zenith; image u wraps around the horizon.
  */
 export function buildSkyboxImage(
@@ -328,9 +406,9 @@ export function buildSkyboxImage(
       }
 
       const offset = (y * width + x) * 4;
-      data[offset] = quantizePsxChannel(color[0]);
-      data[offset + 1] = quantizePsxChannel(color[1]);
-      data[offset + 2] = quantizePsxChannel(color[2]);
+      data[offset] = color[0];
+      data[offset + 1] = color[1];
+      data[offset + 2] = color[2];
       data[offset + 3] = 255;
     }
   }
@@ -353,16 +431,33 @@ export function sampleSkyboxImage(
   const y = Math.max(-1, Math.min(1, sourceY));
   const u = Math.atan2(sourceZ, sourceX) / (Math.PI * 2) + 0.5;
   const v = Math.asin(y) / Math.PI + 0.5;
-  let x = Math.floor(u * image.width);
-  x = ((x % image.width) + image.width) % image.width;
-  const row = Math.max(
-    0,
-    Math.min(image.height - 1, Math.floor((1 - v) * image.height))
-  );
-  const offset = (row * image.width + x) * 4;
-  return [
-    image.data[offset],
-    image.data[offset + 1],
-    image.data[offset + 2]
-  ];
+
+  // Bilinear sampling with wrapping across the seam and clamped poles. This
+  // matches the linear-filtered equirect texture used by the WebGL viewport.
+  const fx = u * image.width - 0.5;
+  const fy = (1 - v) * image.height - 0.5;
+  const x0 = Math.floor(fx);
+  const y0 = Math.floor(fy);
+  const tx = fx - x0;
+  const ty = fy - y0;
+  const xa = ((x0 % image.width) + image.width) % image.width;
+  const xb = (xa + 1) % image.width;
+  const ya = Math.max(0, Math.min(image.height - 1, y0));
+  const yb = Math.max(0, Math.min(image.height - 1, y0 + 1));
+  const topLeft = (ya * image.width + xa) * 4;
+  const topRight = (ya * image.width + xb) * 4;
+  const bottomLeft = (yb * image.width + xa) * 4;
+  const bottomRight = (yb * image.width + xb) * 4;
+
+  const sample = (channel: number): number => {
+    const top =
+      image.data[topLeft + channel] * (1 - tx) +
+      image.data[topRight + channel] * tx;
+    const bottom =
+      image.data[bottomLeft + channel] * (1 - tx) +
+      image.data[bottomRight + channel] * tx;
+    return top * (1 - ty) + bottom * ty;
+  };
+
+  return [sample(0), sample(1), sample(2)];
 }
