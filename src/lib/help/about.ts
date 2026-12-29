@@ -33,6 +33,12 @@ export const APP_ABOUT = {
       url: 'https://github.com/sveltejs/svelte'
     },
     {
+      name: 'gifenc',
+      version: '1.0.3',
+      license: 'MIT',
+      url: 'https://github.com/mattdesl/gifenc'
+    },
+    {
       name: 'Tauri API',
       version: '2.12.4',
       license: 'Apache-2.0 OR MIT',

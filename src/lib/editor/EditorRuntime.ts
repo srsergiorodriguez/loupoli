@@ -419,6 +419,21 @@ import {
   canvasToJpeg
 } from '../render/renderImage';
 import {
+  createRenderCameraMetadata,
+  createRenderMetadataManifest,
+  embedRenderCameraMetadata,
+  renderManifestJson,
+  renderMetadataJson,
+  type RenderCameraMetadata
+} from '../render/renderMetadata';
+import {
+  createGifEncoder,
+  encodeGifFrame,
+  GIF_MAX_FRAMES,
+  gifFrameDelayMilliseconds,
+  writeGifFrame
+} from '../render/gifExport';
+import {
   planVideoLoops,
   videoExtension,
   videoLabel,
@@ -463,8 +478,11 @@ import {
   openModelFile,
   openProjectFile,
   PROJECT_EXTENSION,
+  cameraMetadataSidecarName,
   saveBinaryFile,
+  saveBinaryWithCameraMetadata,
   saveFrameSequence,
+  savePngWithCameraMetadata,
   hasNativeProjectFiles,
   saveProjectFile
 } from '../platform/projectFiles';
@@ -1087,7 +1105,7 @@ export class EditorRuntime {
   private jobCancelled = false;
   private renderCameraView = false;
   private cameraViewSavedProjection: 'perspective' | 'orthographic' | null = null;
-  private renderKind: 'still' | 'sequence' | 'webm' | 'mp4' = 'still';
+  private renderKind: 'still' | 'sequence' | 'gif' | 'webm' | 'mp4' = 'still';
   private renderPreviewSplit = 0.38;
   private renderPreviewRevision = 0;
   private renderPreviewSource: HTMLCanvasElement | null = null;
@@ -8668,7 +8686,7 @@ export class EditorRuntime {
       renderShading: RenderShading;
       renderShadowMode: RenderShadowMode;
       renderTransparent: boolean;
-      renderKind: 'still' | 'sequence' | 'webm' | 'mp4';
+      renderKind: 'still' | 'sequence' | 'gif' | 'webm' | 'mp4';
       renderStartFrame: number;
       renderEndFrame: number;
       renderRepeats: number;
@@ -8780,6 +8798,13 @@ export class EditorRuntime {
     this.projectError = null;
     this.publish();
     try {
+      const fileName = `${this.projectName}-render.png`;
+      const metadata = this.renderCameraMetadata(
+        view,
+        camera.id,
+        camera.name,
+        fileName
+      );
       const image = this.renderStillImage({
         width: this.renderVirtualWidth,
         height: this.renderVirtualHeight,
@@ -8789,7 +8814,7 @@ export class EditorRuntime {
         transparent: this.renderTransparent,
         background: this.document.background
       }, true);
-      await this.saveRenderImage(image, 'render');
+      await this.saveRenderImage(image, 'render', metadata);
     } catch (error) {
       const message = this.errorMessage(error);
       this.projectError = message;
@@ -8810,25 +8835,33 @@ export class EditorRuntime {
     this.publish();
     try {
       const view = this.renderer.captureCameraView();
+      const pose: RenderCameraPose = {
+        position: view.position,
+        target: view.target,
+        fov: view.fov,
+        projection: view.projection,
+        orthoScale: view.orthoScale
+      };
+      const fileName = `${this.projectName}-view.png`;
+      const metadata = this.renderCameraMetadata(
+        pose,
+        null,
+        'Viewport',
+        fileName
+      );
       const image = this.renderStillImage(
         {
           width: this.renderVirtualWidth,
           height: this.renderVirtualHeight,
           shading: this.renderShading,
           shadowMode: this.renderShadowMode,
-          camera: {
-            position: view.position,
-            target: view.target,
-            fov: view.fov,
-            projection: view.projection,
-            orthoScale: view.orthoScale
-          },
+          camera: pose,
           transparent: this.renderTransparent,
           background: this.document.background
         },
         true
       );
-      await this.saveRenderImage(image, 'view');
+      await this.saveRenderImage(image, 'view', metadata);
     } catch (error) {
       const message = this.errorMessage(error);
       this.projectError = message;
@@ -8842,7 +8875,8 @@ export class EditorRuntime {
   /** Upscale and save one rendered ImageData through the shared render path. */
   private async saveRenderImage(
     image: ImageData,
-    suffix: string
+    suffix: string,
+    metadata: RenderCameraMetadata
   ): Promise<void> {
     const canvas = upscaleRenderImage(
       image,
@@ -8854,20 +8888,53 @@ export class EditorRuntime {
         background: backgroundFallbackColor(this.document.background)
       }
     );
-    const bytes = await canvasToPng(canvas);
-    const saved = await saveBinaryFile(
+    const fileName = `${this.projectName}-${suffix}.png`;
+    const bytes = embedRenderCameraMetadata(
+      await canvasToPng(canvas),
+      metadata
+    );
+    const jsonName = cameraMetadataSidecarName(fileName);
+    const saved = await savePngWithCameraMetadata(
       bytes,
-      `${this.projectName}-${suffix}.png`,
-      'png',
-      'PNG image'
+      fileName,
+      new TextEncoder().encode(renderMetadataJson(metadata)),
+      jsonName
     );
     if (saved) {
       this.notify(
         'success',
         'Render exported',
-        `${this.renderOutputWidth}×${this.renderOutputHeight} PNG`
+        `${this.renderOutputWidth}×${this.renderOutputHeight} PNG + camera JSON · ${fileName}`
       );
     }
+  }
+
+  /** Capture the exact camera and render settings for one exported image. */
+  private renderCameraMetadata(
+    camera: RenderCameraPose,
+    cameraId: string | null,
+    cameraName: string,
+    fileName: string
+  ): RenderCameraMetadata {
+    const clip = this.document.animation.activeClip;
+    return createRenderCameraMetadata({
+      camera,
+      cameraId,
+      cameraName,
+      fileName,
+      virtualWidth: this.renderVirtualWidth,
+      virtualHeight: this.renderVirtualHeight,
+      outputWidth: this.renderOutputWidth,
+      outputHeight: this.renderOutputHeight,
+      upscale: this.renderUpscale,
+      shading: this.renderShading,
+      shadowMode: this.renderShadowMode,
+      transparent: this.renderTransparent,
+      clipId: clip.id,
+      clipName: clip.name,
+      frame: this.animationFrame,
+      fps: this.document.animation.fps
+    });
   }
 
   /** Reactive-safe animation track summaries with resolved target names. */
@@ -11758,6 +11825,7 @@ export class EditorRuntime {
     );
     await this.yieldForJobPaint();
     const frames: { name: string; bytes: Uint8Array }[] = [];
+    const metadataFrames: RenderCameraMetadata[] = [];
     try {
       const base = (this.projectName || 'render')
         .replace(/[^a-z0-9_-]+/gi, '-')
@@ -11769,6 +11837,13 @@ export class EditorRuntime {
         if (!view) {
           throw new Error('The active render camera is unavailable.');
         }
+        const fileName = `${base}_${String(frame - start).padStart(4, '0')}.png`;
+        const metadata = this.renderCameraMetadata(
+          view,
+          fixedView === null ? (camera?.id ?? null) : null,
+          fixedView === null ? (camera?.name ?? 'Camera') : 'Viewport',
+          fileName
+        );
         const image = this.renderStillImage({
           width: this.renderVirtualWidth,
           height: this.renderVirtualHeight,
@@ -11789,19 +11864,26 @@ export class EditorRuntime {
           }
         );
         frames.push({
-          name: `${base}_${String(frame - start).padStart(4, '0')}.png`,
-          bytes: await canvasToPng(canvas)
+          name: fileName,
+          bytes: embedRenderCameraMetadata(await canvasToPng(canvas), metadata)
         });
+        metadataFrames.push(metadata);
         this.updateJob(frame - start + 1);
       }
       this.throwIfJobCancelled();
+      frames.push({
+        name: 'render-manifest.json',
+        bytes: new TextEncoder().encode(
+          renderManifestJson(createRenderMetadataManifest(metadataFrames))
+        )
+      });
       this.endJob();
       const saved = await saveFrameSequence(frames, `${base}-frames.zip`);
       if (saved) {
         this.notify(
           'success',
           'Frame sequence exported',
-          `${frames.length} PNG frame${frames.length === 1 ? '' : 's'}`
+          `${metadataFrames.length} PNG frame${metadataFrames.length === 1 ? '' : 's'} + camera manifest`
         );
       }
     } catch (error) {
@@ -11902,6 +11984,155 @@ export class EditorRuntime {
         destination.stream.getTracks().forEach((track) => track.stop());
       }
     };
+  }
+
+  /**
+   * Encode the current render range as a looping 256-color GIF.
+   *
+   * GIF has one-bit alpha and no audio. Frames use the same clean-render,
+   * post-effect, and resolution path as PNG/video output. The frame delay is
+   * accumulated in centiseconds to avoid timing drift at arbitrary FPS.
+   */
+  async renderGif(): Promise<void> {
+    if (this.renderBusy) {
+      return;
+    }
+    const camera = this.getActiveCamera();
+    if (!camera) {
+      this.projectError = 'Add a camera before rendering.';
+      this.notify('warning', 'Render unavailable', 'Add a camera before rendering.');
+      this.publish();
+      return;
+    }
+    const start = Math.min(this.renderStartFrame, this.renderEndFrame);
+    const end = Math.max(this.renderStartFrame, this.renderEndFrame);
+    const sourceFrames = end - start + 1;
+    if (sourceFrames > GIF_MAX_FRAMES) {
+      this.projectError = `GIF export is limited to ${GIF_MAX_FRAMES} frames.`;
+      this.notify(
+        'warning',
+        'GIF limited',
+        `The maximum is ${GIF_MAX_FRAMES} source frames.`
+      );
+      this.publish();
+      return;
+    }
+    this.renderBusy = true;
+    this.projectError = null;
+    this.pauseAnimation();
+    const originalFrame = this.animationFrame;
+    const fps = Math.max(1, this.document.animation.fps);
+    const base =
+      (this.projectName || 'render')
+        .replace(/[^a-z0-9_-]+/gi, '-')
+        .replace(/^-+|-+$/g, '') || 'render';
+    const fileName = `${base}.gif`;
+    this.publish();
+    this.beginJob(
+      'video',
+      'Rendering animated GIF',
+      `${this.renderOutputWidth} × ${this.renderOutputHeight} · ${sourceFrames} frame${
+        sourceFrames === 1 ? '' : 's'
+      }`,
+      sourceFrames
+    );
+    try {
+      await this.yieldForJobPaint();
+      const encoder = createGifEncoder();
+      const metadataFrames: RenderCameraMetadata[] = [];
+      for (let frame = start; frame <= end; frame += 1) {
+        this.throwIfJobCancelled();
+        this.prepareRenderFrame(frame);
+        const view = this.activeCameraRenderPose();
+        if (!view) {
+          throw new Error('The active render camera is unavailable.');
+        }
+        const metadata = this.renderCameraMetadata(
+          view,
+          camera.id,
+          camera.name,
+          fileName
+        );
+        const image = this.renderStillImage(
+          {
+            width: this.renderVirtualWidth,
+            height: this.renderVirtualHeight,
+            shading: this.renderShading,
+            shadowMode: this.renderShadowMode,
+            camera: view,
+            transparent: this.renderTransparent,
+            background: this.document.background
+          },
+          frame === start
+        );
+        const canvas = upscaleRenderImage(
+          image,
+          this.renderOutputWidth,
+          this.renderOutputHeight,
+          this.renderUpscale,
+          {
+            transparent: this.renderTransparent,
+            background: backgroundFallbackColor(this.document.background)
+          }
+        );
+        const context = canvas.getContext('2d');
+        if (!context) {
+          throw new Error('The GIF frame canvas could not be read.');
+        }
+        const pixels = context.getImageData(
+          0,
+          0,
+          this.renderOutputWidth,
+          this.renderOutputHeight
+        ).data;
+        writeGifFrame(
+          encoder,
+          encodeGifFrame(pixels, this.renderTransparent),
+          this.renderOutputWidth,
+          this.renderOutputHeight,
+          gifFrameDelayMilliseconds(frame - start, fps)
+        );
+        metadataFrames.push(metadata);
+        this.updateJob(frame - start + 1);
+      }
+      this.throwIfJobCancelled();
+      encoder.finish();
+      const bytes = encoder.bytes();
+      this.endJob();
+      const manifestBytes = new TextEncoder().encode(
+        renderManifestJson(createRenderMetadataManifest(metadataFrames))
+      );
+      const saved = await saveBinaryWithCameraMetadata(
+        bytes,
+        fileName,
+        'gif',
+        'Animated GIF',
+        manifestBytes,
+        cameraMetadataSidecarName(fileName)
+      );
+      if (saved) {
+        this.notify(
+          'success',
+          'Animated GIF exported',
+          `${sourceFrames} frame${
+            sourceFrames === 1 ? '' : 's'
+          } · ${this.renderOutputWidth}×${this.renderOutputHeight} · loops forever · camera manifest`
+        );
+      }
+    } catch (error) {
+      if (error instanceof JobCancelledError) {
+        this.notify('info', 'GIF export cancelled', 'No file was written.');
+      } else {
+        const message = this.errorMessage(error);
+        this.projectError = message;
+        this.notify('error', 'GIF export failed', message);
+      }
+    } finally {
+      this.endJob();
+      this.setAnimationFrame(originalFrame);
+      this.renderBusy = false;
+      this.publish();
+    }
   }
 
   /** Encode the render range to WebM or MP4 through native or WebView paths. */

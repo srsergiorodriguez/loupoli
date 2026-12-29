@@ -150,6 +150,8 @@ See [docs/PWA.md](docs/PWA.md) for the full deployment and browser limitations.
   fields and Shape key weights, Wave deformation and evolving Noise Displace,
   scene cameras, clip audio with waveform
   playback and WebM/MP4 muxing, clean still/frame/MP4 rendering, document
+  camera metadata embedded in PNGs and JSON sidecars/manifests, looping GIF
+  export with one-bit transparency,
   environment backgrounds (solid, gradient, or procedural skybox with style presets), and
   cancellable jobs.
 - **Persistence and interchange:** `.lpoli` v14 with binary texture, audio, and rigged-GLB chunks,
@@ -193,7 +195,7 @@ Key boundaries:
 Current checks:
 
 - `npm run check`: 0 errors, 0 warnings.
-- `npm test`: **620 tests across 115 files**.
+- `npm test`: **630 tests across 117 files**.
 - `npm run build`: passes.
 - `cargo test` in `src-tauri`: **9 passing tests**.
 - Signed iPad release installed and launched on an iPad Air with iPadOS 26.6.1.

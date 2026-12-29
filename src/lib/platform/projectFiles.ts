@@ -323,6 +323,82 @@ export async function saveBinaryFile(
   return true;
 }
 
+/** Derive the camera-sidecar filename that sits beside a rendered image. */
+export function cameraMetadataSidecarName(imageName: string): string {
+  return `${imageName.replace(/\.[^./\\]+$/, '')}.camera.json`;
+}
+
+/** Derive the local path of a camera sidecar from a chosen image path. */
+export function cameraMetadataSidecarPath(imagePath: string): string {
+  return cameraMetadataSidecarName(imagePath);
+}
+
+/**
+ * Save a rendered image plus its camera JSON sidecar.
+ *
+ * Native builds use one image save dialog and write the companion beside it.
+ * Browser builds download the two files in sequence.
+ */
+export async function saveBinaryWithCameraMetadata(
+  imageBytes: Uint8Array,
+  imageName: string,
+  extension: string,
+  filterName: string,
+  jsonBytes: Uint8Array,
+  jsonName: string
+): Promise<boolean> {
+  if (isTauriRuntime()) {
+    const [{ save }, { invoke }] = await Promise.all([
+      import('@tauri-apps/plugin-dialog'),
+      import('@tauri-apps/api/core')
+    ]);
+    const path = await save({
+      defaultPath: imageName,
+      filters: [{ name: filterName, extensions: [extension] }]
+    });
+    if (typeof path !== 'string') {
+      return false;
+    }
+    await invoke('write_export_file', {
+      path,
+      data: Array.from(imageBytes)
+    });
+    await invoke('write_export_file', {
+      path: cameraMetadataSidecarPath(path),
+      data: Array.from(jsonBytes)
+    });
+    return true;
+  }
+  const saved = await saveBinaryFile(
+    imageBytes,
+    imageName,
+    extension,
+    filterName
+  );
+  if (!saved) {
+    return false;
+  }
+  await saveBinaryFile(jsonBytes, jsonName, 'json', 'Camera metadata JSON');
+  return true;
+}
+
+/** Save a rendered PNG plus its camera JSON sidecar. */
+export async function savePngWithCameraMetadata(
+  pngBytes: Uint8Array,
+  pngName: string,
+  jsonBytes: Uint8Array,
+  jsonName: string
+): Promise<boolean> {
+  return saveBinaryWithCameraMetadata(
+    pngBytes,
+    pngName,
+    'png',
+    'PNG image',
+    jsonBytes,
+    jsonName
+  );
+}
+
 /**
  * Save `.lpoli` bytes through the Tauri save dialog or a browser download.
  * Returns false when the user cancels.

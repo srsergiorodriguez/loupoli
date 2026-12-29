@@ -1443,7 +1443,7 @@ export class EditorSession {
     renderShading: 'lit' | 'texture' | 'solid';
     renderShadowMode: 'pcf' | 'raytraced' | 'baked';
     renderTransparent: boolean;
-    renderKind: 'still' | 'sequence' | 'webm' | 'mp4';
+    renderKind: 'still' | 'sequence' | 'gif' | 'webm' | 'mp4';
     renderStartFrame: number;
     renderEndFrame: number;
     renderRepeats: number;
@@ -1477,6 +1477,10 @@ export class EditorSession {
 
   renderFramesFromView(): void {
     void this.runtime?.renderFramesFromView();
+  }
+
+  renderGif(): Promise<void> {
+    return this.runtime?.renderGif() ?? Promise.resolve();
   }
 
   renderVideo(): Promise<void> {

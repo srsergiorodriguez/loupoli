@@ -51,7 +51,13 @@ import type { MeshNode, NodeTransform, SelectionMode } from '../scene/MeshNode';
 import type { HalfEdgeMesh } from '../geometry/HalfEdgeMesh';
 import type { SceneGroup } from '../scene/SceneGroup';
 import type { LightSummary } from '../scene/SceneLight';
-import type { RenderStillOptions } from './renderSettings';
+import {
+  RENDER_ORTHOGRAPHIC_FAR,
+  RENDER_ORTHOGRAPHIC_NEAR,
+  RENDER_PERSPECTIVE_FAR,
+  RENDER_PERSPECTIVE_NEAR,
+  type RenderStillOptions
+} from './renderSettings';
 import {
   FinalShadowTracer,
   type FinalAlphaMask,
@@ -1492,14 +1498,14 @@ export class ViewportRenderer {
             halfHeight * (width / height),
             halfHeight,
             -halfHeight,
-            0.01,
-            1000
+            RENDER_ORTHOGRAPHIC_NEAR,
+            RENDER_ORTHOGRAPHIC_FAR
           )
         : new PerspectiveCamera(
             options.camera.fov,
             width / height,
-            0.01,
-            500
+            RENDER_PERSPECTIVE_NEAR,
+            RENDER_PERSPECTIVE_FAR
           );
       camera.up.set(0, 0, 1);
       camera.position.set(...options.camera.position);

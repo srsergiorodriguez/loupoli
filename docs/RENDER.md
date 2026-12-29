@@ -97,6 +97,38 @@ The still path:
 
 Rendered focus shadows are baked by the renderer's current light state; baked lighting remains a static-texture result. The offscreen target is sRGB so PNG, sequence, and video colors match the editor preview path.
 
+### Render camera metadata
+
+Every clean still PNG is accompanied by a JSON sidecar named `<image>.camera.json` (for example `Scene-render.png` and `Scene-render.camera.json`). The PNG also embeds the identical UTF-8 JSON in an `iTXt` chunk keyed `loupoli.camera`, plus a readable `Comment` chunk. The schema is `loupoli.render-camera.v1`.
+
+The metadata records:
+
+- World convention: **Z-up**, right-handed, **1 unit = 1 meter**, camera up `[0,0,1]`
+- The evaluated camera actually rendered: name/id, position, target, perspective/orthographic, vertical FOV, orthographic height, and perspective or orthographic near/far planes
+- Virtual and output dimensions, **aspect = virtualWidth / virtualHeight**, upscale mode, shading, shadow mode, and transparency
+- Active clip name/id plus frame, FPS, and time in seconds
+- A plain-language comment explaining the axes, vertical FOV, orthographic height, aspect, and clip planes
+
+The comment is duplicated in the PNG's standard `Comment` text and in the JSON `comment` field. This makes the projection reproducible in another engine: match position/target/up, use the **virtual** aspect, set a vertical FOV in perspective or the full view height in orthographic mode, and use matching near/far clipping. `Render view` output uses the viewport framing and records camera name `Viewport` with a null id. Browser still export downloads the PNG and JSON separately; native export writes the sidecar beside the chosen PNG.
+
+PNG text chunks are ancillary data: some image editors may drop them when re-saving. Keep the JSON sidecar as the durable copy; the embedded payload is there so a single PNG is still self-describing.
+
+Frame-sequence export embeds the same per-frame metadata in every PNG and also writes `render-manifest.json` (schema `loupoli.render-manifest.v1`) inside the browser ZIP or native output folder. The manifest's `frames` array is in frame order and matches the embedded payloads. An engine can use the manifest for camera animation without opening every PNG. PNG stills and frame metadata are deterministic and do not themselves create undo steps.
+
+### Animated GIF
+
+Choose **Animated GIF** as the Render output kind and press **Render GIF**. It uses the same start/end frame range, clean-render path, shading, post effects, virtual aspect, upscale, and output dimensions as other animated exports, and saves `<project>.gif` plus `<project>.camera.json` (schema `loupoli.render-manifest.v1`, with one camera entry per GIF frame).
+
+- GIF89a, looping forever
+- Up to 1200 source frames (the existing 1200-frame source cap)
+- 256-color palette converted per frame; earlier render effects (including dither) run before indexing
+- One-bit transparency when Transparent background is enabled; partial alpha becomes transparent or opaque
+- No audio
+- Frame delays rounded through cumulative centiseconds to avoid drift
+- One shared clean-render job with Cancel support and one undo-free export action
+
+The `gifenc` encoder is a small MIT-licensed runtime dependency. The GIF's loop count is fixed; the **Loop repeats** field is a video-only control. Animated WebP and APNG are not export kinds.
+
 ## 5. Camera animation
 
 Camera-targeted modulators are authored in Render:

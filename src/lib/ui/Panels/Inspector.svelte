@@ -361,7 +361,8 @@
   const renderKindOptions = $derived.by(() => {
     const options: { value: string; label: string }[] = [
       { value: 'still', label: 'Still PNG' },
-      { value: 'sequence', label: 'PNG frame sequence' }
+      { value: 'sequence', label: 'PNG frame sequence' },
+      { value: 'gif', label: 'Animated GIF' }
     ];
     if (videoMimeFor('webm')) options.push({ value: 'webm', label: 'WebM video' });
     if (
@@ -2648,7 +2649,7 @@
           options={renderKindOptions}
           onChange={(value) =>
             session.updateRenderSettings({
-              renderKind: value as 'still' | 'sequence' | 'webm' | 'mp4'
+              renderKind: value as 'still' | 'sequence' | 'gif' | 'webm' | 'mp4'
             })}
         />
         <SelectField
@@ -2789,6 +2790,11 @@
               {/if}
             </p>
           {/if}
+          {#if session.snapshot.renderKind === 'gif'}
+            <p class="texture-note">
+              Animated GIF loops forever at up to 256 colors with one-bit transparency and no audio.
+            </p>
+          {/if}
         {/if}
         <SelectField
           label="Upscale"
@@ -2870,7 +2876,9 @@
               ? 'Rendering…'
               : session.snapshot.renderKind === 'sequence'
                 ? 'Render frames'
-                : session.snapshot.renderKind === 'webm' ||
+                : session.snapshot.renderKind === 'gif'
+                  ? 'Render GIF'
+                  : session.snapshot.renderKind === 'webm' ||
                     session.snapshot.renderKind === 'mp4'
                   ? `Render ${session.snapshot.renderKind.toUpperCase()}`
                   : 'Render PNG'}
@@ -2884,6 +2892,8 @@
                 session.snapshot.renderKind === 'mp4'
               ) {
                 void session.renderVideo();
+              } else if (session.snapshot.renderKind === 'gif') {
+                void session.renderGif();
               } else {
                 void session.renderStill();
               }

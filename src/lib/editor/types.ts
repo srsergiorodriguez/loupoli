@@ -504,7 +504,7 @@ export interface EditorSnapshot {
   readonly job: ActiveJobSnapshot | null;
   readonly jobCancelling: boolean;
   readonly renderCameraView: boolean;
-  readonly renderKind: 'still' | 'sequence' | 'webm' | 'mp4';
+  readonly renderKind: 'still' | 'sequence' | 'gif' | 'webm' | 'mp4';
   readonly renderStartFrame: number;
   readonly renderEndFrame: number;
   readonly renderRepeats: number;
